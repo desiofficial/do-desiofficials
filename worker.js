@@ -2388,7 +2388,7 @@ async function handleRequest(request, env) {
     return submitStoreOrderPayment(request, env);
   }
 
-  const storeOrderMatch = path.match(/^\\/api\\/order\\/([^/]+)$/);
+  const storeOrderMatch = path.match(/^\/api\/order\/([^/]+)$/);
   if (storeOrderMatch && method === "GET") {
     let orderId;
     try {
