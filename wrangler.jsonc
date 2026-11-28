@@ -7,7 +7,9 @@
   "assets": {
     "directory": "./",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": [
+      "/api/*"
+    ]
   },
   "d1_databases": [
     {
@@ -29,9 +31,15 @@
       "enabled": false,
       "head_sampling_rate": 1,
       "persist": false
-    },
-    "issue_detection": {
-      "enabled": false
     }
+  },
+  "previews": {
+    "d1_databases": [
+      {
+        "binding": "DB",
+        "database_name": "do-desiofficials-test",
+        "database_id": "558093c7-a4a5-4d1f-8409-f7f846c26948"
+      }
+    ]
   }
 }
