@@ -607,10 +607,17 @@ const prodById=id=>PRODUCTS.find(p=>p.id===id);
 function cleanProduct(p){
   if(!p||typeof p.id!=="string"||typeof p.name!=="string")return null;
   const price=Number(p.price);if(!(price>0))return null;
-  return {id:p.id,code:String(p.code||""),name:p.name,tag:String(p.tag||""),price,desc:String(p.desc||""),
-    sizes:Array.isArray(p.sizes)&&p.sizes.length?p.sizes.map(String):["One Size"],
-    images:(Array.isArray(p.images)?p.images:[]).filter(okImg),
-    status:["live","soldout","archived"].includes(p.status)?p.status:"live"};
+  let sizes=p.sizes;
+  if(typeof sizes==="string"){try{sizes=JSON.parse(sizes)}catch{sizes=sizes.split(",")}}
+  let images=p.images;
+  if(typeof images==="string"){try{images=JSON.parse(images)}catch{images=[]}}
+  if(!Array.isArray(images)&&p.image_url)images=[p.image_url];
+  const status=p.status==="closed"?"soldout":(["live","soldout","archived"].includes(p.status)?p.status:"live");
+  return {id:p.id,code:String(p.code||p.slug||""),name:p.name,tag:String(p.tag||p.category||""),price,
+    desc:String(p.desc||p.description||""),
+    sizes:Array.isArray(sizes)&&sizes.length?sizes.map(String):["One Size"],
+    images:(Array.isArray(images)?images:[]).filter(okImg),
+    status};
 }
 function renderProducts(){
   grid.replaceChildren();
@@ -632,7 +639,7 @@ async function loadProducts(){
   try{
     const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),5000);
     const r=await fetch("/api/products",{signal:ctl.signal});clearTimeout(t);
-    if(r.ok&&(r.headers.get("content-type")||"").includes("json")){const d=await r.json();if(Array.isArray(d))list=d}
+    if(r.ok&&(r.headers.get("content-type")||"").includes("json")){const d=await r.json();if(Array.isArray(d))list=d;else if(d&&Array.isArray(d.products))list=d.products}
   }catch{}
   PRODUCTS=(list||FALLBACK_PRODUCTS).map(cleanProduct).filter(Boolean);
   cart=cart.filter(l=>{const p=prodById(l.id);return p&&p.status==="live"&&p.sizes.includes(l.size)});
