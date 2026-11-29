@@ -702,7 +702,7 @@ $("#cartBtn").onclick=openCart;
 /* ============ checkout + UPI payment ============ */
 const IS_MOBILE=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 const STATUS={
-  awaiting_payment:["Awaiting payment","wait"],payment_submitted:["Payment being verified","wait"],paid:["Paid · preparing your order","ok"],
+  awaiting_payment:["Awaiting payment","wait"],payment_submitted:["Payment being verified","wait"],payment_rejected:["Payment reference rejected","bad"],paid:["Paid · preparing your order","ok"],processing:["Paid · preparing your order","ok"],
   shipped:["Shipped","ok"],delivered:["Delivered","ok"],cancelled:["Cancelled","bad"]
 };
 const myOrders=()=>store.get("do-orders",[]);
