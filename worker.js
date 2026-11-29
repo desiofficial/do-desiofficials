@@ -1202,6 +1202,227 @@ async function settleExpiredAuctions(env) {
    PRODUCT APIs
 ========================================= */
 
+
+/* =========================================
+   STORE CHECKOUT / ORDER APIs
+   Uses isolated tables so existing site data is untouched.
+========================================= */
+
+function storeOrderId() {
+  return Array.from(
+    crypto.getRandomValues(new Uint8Array(12)),
+    byte => byte.toString(16).padStart(2, "0")
+  ).join("");
+}
+
+async function createStoreOrder(request, env) {
+  let body;
+  try {
+    body = await readJSON(request);
+  } catch (error) {
+    return json({ error: errorMessage(error) }, 400);
+  }
+
+  const customer = body.customer || {};
+  const name = String(customer.name || "").trim();
+  const phone = String(customer.phone || "").replace(/\D/g, "");
+  const pin = String(customer.pin || "").trim();
+  const address = String(customer.address || "").trim();
+  const items = Array.isArray(body.items) ? body.items : [];
+
+  if (
+    name.length < 2 || name.length > 100 ||
+    !/^[6-9]\d{9}$/.test(phone) ||
+    !/^\d{6}$/.test(pin) ||
+    address.length < 10 || address.length > 500 ||
+    items.length < 1 || items.length > 20
+  ) {
+    return json({ error: "Please provide valid delivery details and cart items." }, 400);
+  }
+
+  const normalized = [];
+  const seen = new Set();
+  let total = 0;
+
+  for (const item of items) {
+    const productId = String(item?.id || "");
+    const size = String(item?.size || "").trim();
+    const qty = Number(item?.qty);
+
+    if (
+      !isValidId(productId) ||
+      !/^[A-Za-z0-9._ -]{1,12}$/.test(size) ||
+      !Number.isInteger(qty) || qty < 1 || qty > 10
+    ) {
+      return json({ error: "One or more cart items are invalid." }, 400);
+    }
+
+    const key = productId + "|" + size;
+    if (seen.has(key)) {
+      return json({ error: "Duplicate cart lines are not allowed." }, 400);
+    }
+    seen.add(key);
+
+    const product = await env.DB.prepare(`
+      SELECT id, name, slug, price, status
+      FROM products
+      WHERE id = ?
+      LIMIT 1
+    `).bind(productId).first();
+
+    if (!product || product.status !== "live") {
+      return json({ error: "A product in your cart is no longer available. Please refresh your cart." }, 409);
+    }
+
+    const unitPrice = Number(product.price);
+    if (!Number.isSafeInteger(unitPrice) || unitPrice < 0) {
+      return json({ error: "A product price is currently invalid. Please contact DO." }, 409);
+    }
+
+    const lineTotal = unitPrice * qty;
+    if (!Number.isSafeInteger(lineTotal)) {
+      return json({ error: "Cart total is invalid." }, 400);
+    }
+
+    total += lineTotal;
+    if (!Number.isSafeInteger(total) || total > 100000000) {
+      return json({ error: "Order total is outside the supported range." }, 400);
+    }
+
+    normalized.push({
+      productId,
+      code: product.slug || product.id,
+      name: product.name,
+      size,
+      qty,
+      unitPrice,
+      lineTotal
+    });
+  }
+
+  const id = storeOrderId();
+  const createdAt = new Date().toISOString();
+  const statements = [
+    env.DB.prepare(`
+      INSERT INTO store_orders (
+        id, customer_name, customer_phone, delivery_pincode,
+        delivery_address, total_amount, order_status, payment_status, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, 'awaiting_payment', 'pending', ?)
+    `).bind(id, name, phone, pin, address, total, createdAt),
+    ...normalized.map(line => env.DB.prepare(`
+      INSERT INTO store_order_items (
+        id, order_id, product_id, product_code, product_name,
+        size, quantity, unit_price, line_total
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).bind(
+      storeOrderId(), id, line.productId, line.code, line.name,
+      line.size, line.qty, line.unitPrice, line.lineTotal
+    ))
+  ];
+
+  try {
+    await env.DB.batch(statements);
+  } catch (error) {
+    return databaseError(error);
+  }
+
+  return json({
+    id,
+    ts: createdAt,
+    total,
+    lines: normalized.map(line => ({
+      code: line.code,
+      name: line.name,
+      size: line.size,
+      qty: line.qty,
+      price: line.unitPrice
+    })),
+    status: "awaiting_payment",
+    upi: {
+      id: String(env.UPI_ID || ""),
+      name: String(env.UPI_PAYEE_NAME || "DO DESI OFFICIALS")
+    }
+  }, 201);
+}
+
+async function submitStoreOrderPayment(request, env) {
+  let body;
+  try {
+    body = await readJSON(request);
+  } catch (error) {
+    return json({ error: errorMessage(error) }, 400);
+  }
+
+  const id = String(body.id || "").trim();
+  const utr = String(body.utr || "").replace(/\s/g, "");
+
+  if (!/^[a-f0-9]{24}$/i.test(id) || !/^\d{12}$/.test(utr)) {
+    return json({ error: "A valid order ID and 12-digit payment reference are required." }, 400);
+  }
+
+  const order = await env.DB.prepare(`
+    SELECT id, payment_status, payment_reference
+    FROM store_orders
+    WHERE id = ?
+    LIMIT 1
+  `).bind(id).first();
+
+  if (!order) return json({ error: "Order not found." }, 404);
+  if (order.payment_status === "paid") {
+    return json({ error: "This order has already been marked as paid." }, 409);
+  }
+  if (order.payment_reference === utr) {
+    return json({ success: true, status: "payment_submitted" });
+  }
+  if (order.payment_reference) {
+    return json({ error: "A payment reference has already been submitted for this order." }, 409);
+  }
+
+  try {
+    const result = await env.DB.prepare(`
+      UPDATE store_orders
+      SET payment_reference = ?,
+          payment_status = 'submitted',
+          order_status = 'payment_submitted',
+          payment_submitted_at = ?
+      WHERE id = ?
+        AND payment_status = 'pending'
+        AND payment_reference IS NULL
+    `).bind(utr, new Date().toISOString(), id).run();
+
+    if (!result.meta?.changes) {
+      return json({ error: "Payment reference could not be saved. Refresh the order and try again." }, 409);
+    }
+  } catch (error) {
+    return databaseError(error);
+  }
+
+  return json({ success: true, status: "payment_submitted" });
+}
+
+async function getStoreOrder(env, id) {
+  if (!/^[a-f0-9]{24}$/i.test(id)) {
+    return json({ error: "Invalid order ID." }, 400);
+  }
+
+  const order = await env.DB.prepare(`
+    SELECT id, order_status, payment_status, created_at
+    FROM store_orders
+    WHERE id = ?
+    LIMIT 1
+  `).bind(id).first();
+
+  if (!order) return json({ error: "Order not found." }, 404);
+
+  return json({
+    id: order.id,
+    status: order.order_status,
+    payment_status: order.payment_status,
+    ts: order.created_at
+  });
+}
+
+
 async function listProducts(env) {
   await settleExpiredAuctions(env);
 
@@ -2016,6 +2237,126 @@ async function adminArticles(env) {
 }
 
 /* =========================================
+   STORE ORDER ADMIN REVIEW
+========================================= */
+
+async function adminStoreOrders(env) {
+  const orders = await env.DB.prepare(`
+    SELECT id, customer_name, customer_phone, delivery_pincode,
+           delivery_address, total_amount, order_status, payment_status,
+           payment_reference, created_at, payment_submitted_at,
+           payment_verified_at
+    FROM store_orders
+    ORDER BY created_at DESC
+    LIMIT 200
+  `).all();
+
+  const items = await env.DB.prepare(`
+    SELECT order_id, product_code, product_name, size, quantity,
+           unit_price, line_total
+    FROM store_order_items
+    WHERE order_id IN (
+      SELECT id FROM store_orders ORDER BY created_at DESC LIMIT 200
+    )
+    ORDER BY order_id
+  `).all();
+
+  const byOrder = new Map();
+  for (const item of items.results || []) {
+    if (!byOrder.has(item.order_id)) byOrder.set(item.order_id, []);
+    byOrder.get(item.order_id).push(item);
+  }
+
+  return json({
+    orders: (orders.results || []).map(order => ({
+      ...order,
+      items: byOrder.get(order.id) || []
+    }))
+  });
+}
+
+async function decideStoreOrder(request, env, id) {
+  if (!/^[a-f0-9]{24}$/i.test(id)) {
+    return json({ error: "Invalid order ID." }, 400);
+  }
+
+  let body;
+  try {
+    body = await readJSON(request);
+  } catch (error) {
+    return json({ error: errorMessage(error) }, 400);
+  }
+
+  const action = String(body.action || "");
+  const allowed = ["verify_payment", "reject_payment", "cancel", "ship", "deliver"];
+  if (!allowed.includes(action)) {
+    return json({ error: "Unsupported order action." }, 400);
+  }
+
+  const order = await env.DB.prepare(`
+    SELECT id, order_status, payment_status
+    FROM store_orders WHERE id = ? LIMIT 1
+  `).bind(id).first();
+
+  if (!order) return json({ error: "Order not found." }, 404);
+
+  const now = new Date().toISOString();
+  let result;
+
+  try {
+    if (action === "verify_payment") {
+      if (order.payment_status !== "submitted") {
+        return json({ error: "Only submitted payments can be verified." }, 409);
+      }
+      result = await env.DB.prepare(`
+        UPDATE store_orders
+        SET payment_status = 'paid', order_status = 'processing',
+            payment_verified_at = ?, updated_at = ?
+        WHERE id = ? AND payment_status = 'submitted'
+      `).bind(now, now, id).run();
+    } else if (action === "reject_payment") {
+      if (order.payment_status !== "submitted") {
+        return json({ error: "Only submitted payments can be rejected." }, 409);
+      }
+      result = await env.DB.prepare(`
+        UPDATE store_orders
+        SET payment_status = 'rejected', order_status = 'payment_rejected',
+            updated_at = ?
+        WHERE id = ? AND payment_status = 'submitted'
+      `).bind(now, id).run();
+    } else if (action === "cancel") {
+      if (["shipped", "delivered"].includes(order.order_status)) {
+        return json({ error: "A shipped or delivered order cannot be cancelled here." }, 409);
+      }
+      result = await env.DB.prepare(`
+        UPDATE store_orders
+        SET order_status = 'cancelled', updated_at = ?
+        WHERE id = ? AND order_status NOT IN ('shipped', 'delivered', 'cancelled')
+      `).bind(now, id).run();
+    } else {
+      if (order.payment_status !== "paid") {
+        return json({ error: "Verify payment before fulfilment updates." }, 409);
+      }
+      const next = action === "ship" ? "shipped" : "delivered";
+      const expected = action === "ship" ? ["processing"] : ["shipped"];
+      result = await env.DB.prepare(`
+        UPDATE store_orders
+        SET order_status = ?, updated_at = ?
+        WHERE id = ? AND order_status = ?
+      `).bind(next, now, id, expected[0]).run();
+    }
+  } catch (error) {
+    return databaseError(error);
+  }
+
+  if (!result?.meta?.changes) {
+    return json({ error: "Order status changed or action is no longer valid. Refresh and try again." }, 409);
+  }
+
+  return json({ success: true, action });
+}
+
+/* =========================================
    MAIN REQUEST ROUTER
 ========================================= */
 
@@ -2148,6 +2489,34 @@ async function handleRequest(request, env) {
     }
 
     return submitMembershipPayment(request, env);
+  }
+
+
+  /* STORE CHECKOUT / ORDER ROUTES */
+
+  if (path === "/api/order" && method === "POST") {
+    if (!checkOrigin(request)) {
+      return json({ error: "Invalid request origin." }, 403);
+    }
+    return createStoreOrder(request, env);
+  }
+
+  if (path === "/api/order/pay" && method === "POST") {
+    if (!checkOrigin(request)) {
+      return json({ error: "Invalid request origin." }, 403);
+    }
+    return submitStoreOrderPayment(request, env);
+  }
+
+  const storeOrderMatch = path.match(/^\/api\/order\/([^/]+)$/);
+  if (storeOrderMatch && method === "GET") {
+    let orderId;
+    try {
+      orderId = decodeURIComponent(storeOrderMatch[1]);
+    } catch {
+      return json({ error: "Invalid order ID." }, 400);
+    }
+    return getStoreOrder(env, orderId);
   }
 
   /* PUBLIC PRODUCTS */
@@ -2346,6 +2715,22 @@ async function handleRequest(request, env) {
       if (method === "DELETE") {
         return deleteArticle(env, id);
       }
+    }
+
+    /* STORE ORDER REVIEW */
+    if (path === "/api/admin/orders" && method === "GET") {
+      return adminStoreOrders(env);
+    }
+
+    const storeAdminOrderMatch = path.match(/^\/api\/admin\/orders\/([^/]+)$/);
+    if (storeAdminOrderMatch && method === "POST") {
+      let id;
+      try {
+        id = decodeURIComponent(storeAdminOrderMatch[1]);
+      } catch {
+        return json({ error: "Invalid order ID." }, 400);
+      }
+      return decideStoreOrder(request, env, id);
     }
 
     /* MEMBERSHIP PAYMENT APPROVAL */

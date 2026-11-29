@@ -607,10 +607,17 @@ const prodById=id=>PRODUCTS.find(p=>p.id===id);
 function cleanProduct(p){
   if(!p||typeof p.id!=="string"||typeof p.name!=="string")return null;
   const price=Number(p.price);if(!(price>0))return null;
-  return {id:p.id,code:String(p.code||""),name:p.name,tag:String(p.tag||""),price,desc:String(p.desc||""),
-    sizes:Array.isArray(p.sizes)&&p.sizes.length?p.sizes.map(String):["One Size"],
-    images:(Array.isArray(p.images)?p.images:[]).filter(okImg),
-    status:["live","soldout","archived"].includes(p.status)?p.status:"live"};
+  let sizes=p.sizes;
+  if(typeof sizes==="string"){try{sizes=JSON.parse(sizes)}catch{sizes=sizes.split(",")}}
+  let images=p.images;
+  if(typeof images==="string"){try{images=JSON.parse(images)}catch{images=[]}}
+  if(!Array.isArray(images)&&p.image_url)images=[p.image_url];
+  const status=p.status==="closed"?"soldout":(["live","soldout","archived"].includes(p.status)?p.status:"live");
+  return {id:p.id,code:String(p.code||p.slug||""),name:p.name,tag:String(p.tag||p.category||""),price,
+    desc:String(p.desc||p.description||""),
+    sizes:Array.isArray(sizes)&&sizes.length?sizes.map(String):["One Size"],
+    images:(Array.isArray(images)?images:[]).filter(okImg),
+    status};
 }
 function renderProducts(){
   grid.replaceChildren();
@@ -632,7 +639,7 @@ async function loadProducts(){
   try{
     const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),5000);
     const r=await fetch("/api/products",{signal:ctl.signal});clearTimeout(t);
-    if(r.ok&&(r.headers.get("content-type")||"").includes("json")){const d=await r.json();if(Array.isArray(d))list=d}
+    if(r.ok&&(r.headers.get("content-type")||"").includes("json")){const d=await r.json();if(Array.isArray(d))list=d;else if(d&&Array.isArray(d.products))list=d.products}
   }catch{}
   PRODUCTS=(list||FALLBACK_PRODUCTS).map(cleanProduct).filter(Boolean);
   cart=cart.filter(l=>{const p=prodById(l.id);return p&&p.status==="live"&&p.sizes.includes(l.size)});
@@ -695,7 +702,7 @@ $("#cartBtn").onclick=openCart;
 /* ============ checkout + UPI payment ============ */
 const IS_MOBILE=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 const STATUS={
-  awaiting_payment:["Awaiting payment","wait"],payment_submitted:["Payment being verified","wait"],paid:["Paid · preparing your order","ok"],
+  awaiting_payment:["Awaiting payment","wait"],payment_submitted:["Payment being verified","wait"],payment_rejected:["Payment reference rejected","bad"],paid:["Paid · preparing your order","ok"],processing:["Paid · preparing your order","ok"],
   shipped:["Shipped","ok"],delivered:["Delivered","ok"],cancelled:["Cancelled","bad"]
 };
 const myOrders=()=>store.get("do-orders",[]);
@@ -732,7 +739,9 @@ $("#checkoutForm").addEventListener("submit",async e=>{
 
 function openPay(o){
   const b=$("#payBody");b.replaceChildren();
-  const link=upiLink(o.upi.id,o.upi.name,o.total,"DO "+o.id);
+  const upiId=(o.upi&&o.upi.id)||CONFIG.UPI_ID;
+  const upiName=(o.upi&&o.upi.name)||CONFIG.PAYEE_NAME;
+  const link=upiLink(upiId,upiName,o.total,"DO "+o.id);
   b.append(el("p",{class:"eyebrow"},"Order #"+o.id),el("p",{class:"payamt"},inr(o.total)));
   if(o.status!=="awaiting_payment"){
     b.append(el("p",{},"Payment reference already submitted."),statusPill(o.status),
@@ -744,8 +753,8 @@ function openPay(o){
   const qr=el("div",{class:"qr"});qr.innerHTML=qrSvg(link,230);b.append(qr);
   if(CONFIG.SHOW_UPI_ID){
     const copy=el("button",{class:"btn sm",type:"button"},"Copy");
-    copy.onclick=async()=>{try{await navigator.clipboard.writeText(o.upi.id);toast("UPI ID copied")}catch{toast("Select and copy the UPI ID manually",true)}};
-    b.append(el("div",{class:"upirow"},el("span",{class:"note"},"UPI ID"),el("code",{},o.upi.id),copy));
+    copy.onclick=async()=>{try{await navigator.clipboard.writeText(upiId);toast("UPI ID copied")}catch{toast("Select and copy the UPI ID manually",true)}};
+    b.append(el("div",{class:"upirow"},el("span",{class:"note"},"UPI ID"),el("code",{},upiId),copy));
   }
   b.append(el("ol",{class:"steps"},
     el("li",{},`Pay exactly ${inr(o.total)} — the amount is filled in for you.`),
@@ -840,7 +849,7 @@ function renderMyOrders(box){
 }
 /* Pull the latest status of the customer's orders from the server (only those placed through the API). */
 async function refreshOrders(){
-  const list=myOrders().filter(o=>!o.offline&&/^[A-F0-9]{12}$/.test(o.id)&&!["delivered","cancelled"].includes(o.status));
+  const list=myOrders().filter(o=>!o.offline&&/^[A-F0-9]{24}$/.test(o.id)&&!["delivered","cancelled"].includes(o.status));
   if(!list.length)return;
   await Promise.all(list.map(async o=>{
     try{const r=await fetch("/api/order/"+o.id);if(!r.ok)return;const d=await r.json();
