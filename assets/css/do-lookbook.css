@@ -1,7 +1,4 @@
-/* DO LOOKBOOK + COLLECTION RESTORE
-   Explicit section-scoped rules: keep the original editorial image proportions
-   and prevent generic .grid responsive rules from collapsing the catalogue. */
-
+/* DO LOOKBOOK + COLLECTION RESTORE */
 #do-lookbook{background:#0b0d09;overflow:hidden}
 #do-lookbook .do-lookbook-head{display:flex;justify-content:space-between;align-items:flex-end;gap:28px;margin-bottom:34px}
 #do-lookbook .do-lookbook-head .lead{max-width:390px}
@@ -15,17 +12,25 @@
 #do-lookbook .do-lookbook-info span{color:#b8ff24;font-size:18px}
 #do-lookbook .do-lookbook-note{margin-top:22px;color:#8e9685;font-size:9px;letter-spacing:.13em;line-height:1.7}
 
-/* Product catalogue: three editorial columns on wide screens, two on phones. */
+/* Product cards are direct button.card children in index.html (not .do-product-shell wrappers). */
 #collection #productGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(12px,2vw,24px);align-items:start;margin-top:36px}
-#collection #productGrid>.do-product-shell{display:block;min-width:0;width:100%}
-#collection #productGrid .do-product-shell>.card{display:block;width:100%;height:100%;text-align:left}
-#collection #productGrid .do-product-shell .ph{display:block;width:100%;aspect-ratio:4/5;overflow:hidden;background:#11140f;border:1px solid rgba(238,241,229,.14)}
-#collection #productGrid .do-product-shell .ph img{display:block;width:100%;height:100%;object-fit:contain;padding:5%;transition:transform .55s ease}
-#collection #productGrid .do-product-shell>.card:hover .ph img{transform:scale(1.035)}
-#collection #productGrid .do-product-shell .meta{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:12px}
-#collection #productGrid .do-product-shell .meta h3{font-size:clamp(13px,1.5vw,18px);line-height:1.2}
-#collection #productGrid .do-product-shell .meta .code{font-size:9px;letter-spacing:.12em}
-#collection #productGrid .do-product-shell .price{margin-top:5px;font-size:12px}
+#collection #productGrid>.card{display:block;min-width:0;width:100%;height:100%;text-align:left}
+#collection #productGrid>.card .ph{display:block;width:100%;aspect-ratio:4/5;overflow:hidden;background:#11140f;border:1px solid rgba(238,241,229,.14)}
+#collection #productGrid>.card .ph img{display:block;width:100%;height:100%;object-fit:contain;padding:5%;transition:transform .55s ease}
+#collection #productGrid>.card:hover .ph img{transform:scale(1.035)}
+#collection #productGrid>.card .meta{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:12px}
+#collection #productGrid>.card .meta h3{font-size:clamp(13px,1.5vw,18px);line-height:1.2}
+#collection #productGrid>.card .meta .code{font-size:9px;letter-spacing:.12em}
+#collection #productGrid>.card .price{margin-top:5px;font-size:12px}
+
+/* Unique DO hoodie: a light 3D tilt on the supplied multi-view product image. */
+#unique .unique-viewer-wrap{margin-bottom:18px}
+#unique #uniquePh{position:relative;aspect-ratio:4/5;overflow:hidden;perspective:1000px;transform-style:preserve-3d;background:#080b05;border:1px solid rgba(197,243,107,.22);transition:transform .16s ease-out}
+#unique #uniquePh .bd{opacity:.18;filter:blur(24px) brightness(.5)}
+#unique #uniquePh>img{position:relative;z-index:1;width:100%;height:100%;object-fit:contain;padding:0;transform:perspective(1000px) rotateX(var(--tilt-x,0deg)) rotateY(var(--tilt-y,0deg)) translateZ(14px);transition:transform .16s ease-out}
+#unique #uniquePh>.badge{z-index:3}
+#unique .unique-viewer-caption{margin-top:8px;color:#b8ff24;font-size:9px;letter-spacing:.18em}
+#unique .unique-release-note{margin-top:18px;padding:12px 14px;border:1px solid rgba(197,243,107,.24);color:#c5f36b;font-size:10px;letter-spacing:.16em}
 
 @media(max-width:900px){
  #do-lookbook .do-lookbook-head{align-items:flex-start;flex-direction:column;gap:12px}
@@ -36,9 +41,9 @@
  #do-lookbook .do-lookbook-grid{gap:10px}
  #do-lookbook .do-lookbook-info strong{font-size:10px}
  #collection #productGrid{gap:10px}
- #collection #productGrid .do-product-shell .meta{display:block}
- #collection #productGrid .do-product-shell .meta .code{display:block;margin-top:4px}
+ #collection #productGrid>.card .meta{display:block}
+ #collection #productGrid>.card .meta .code{display:block;margin-top:4px}
 }
 @media(prefers-reduced-motion:reduce){
- #do-lookbook .do-lookbook-art img,#collection #productGrid .do-product-shell .ph img{transition:none}
+ #do-lookbook .do-lookbook-art img,#collection #productGrid>.card .ph img,#unique #uniquePh,#unique #uniquePh>img{transition:none}
 }
