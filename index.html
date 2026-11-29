@@ -437,7 +437,8 @@ nav.main a:hover,nav.main a.on{color:var(--acc)}
         <p class="lead">Preview your DO identity card before joining. A one-time registration — not a monthly or yearly subscription.</p>
         <div class="lifetime-price">₹49 <span class="note">/ one time</span></div>
         <ul><li>Lifetime DO Desi Officials identity</li><li>Flat ₹49 off eligible DO product orders — once per order</li><li>Your digital card in your account</li></ul>
-        <p class="lifetime-separate">This lifetime DO ID is separate from the optional 1, 6 and 12-month membership plans above. Secure automatic payment activation is being prepared; no payment is collected from this preview.</p>
+        <button class="btn solid" type="button" style="margin-top:8px" onclick="window.DOMembership?.openPay('life')">GET LIFETIME DO ID ↗</button>
+        <p class="lifetime-separate">Pay through your UPI app. Your lifetime status is activated only after the payment reference is checked and approved by DESI OFFICIALS. A UPI app redirect alone does not confirm payment.</p>
       </div>
     </div>
   </div>
@@ -915,8 +916,8 @@ function openPay(o){
       el("p",{class:"note",style:"margin-top:14px"},"We're verifying your payment. You can track this order any time from the ◎ icon at the top."));
     payDlg.showModal();return;
   }
-  if(IS_MOBILE)b.append(el("a",{class:"btn solid",href:link,style:"width:100%;justify-content:center"},"PAY IN UPI APP ↗"));
-  b.append(el("p",{class:"note center",style:"margin-top:14px"},IS_MOBILE?"Or scan this QR from another phone":"Scan with any UPI app — GPay, PhonePe, Paytm, BHIM…"));
+  b.append(el("a",{class:"btn solid",href:link,style:"width:100%;justify-content:center"},IS_MOBILE?"PAY IN UPI APP ↗":"OPEN UPI APP ↗"));
+  b.append(el("p",{class:"note center",style:"margin-top:14px"},"Or scan this QR with GPay, PhonePe, Paytm, BHIM or another UPI app."));
   const qr=el("div",{class:"qr"});qr.innerHTML=qrSvg(link,230);b.append(qr);
   if(CONFIG.SHOW_UPI_ID){
     const copy=el("button",{class:"btn sm",type:"button"},"Copy");
@@ -989,7 +990,7 @@ function openAccount(){
         el("button",{class:"btn",type:"button",onclick:()=>{$("#aDlg").close();DOMembership.openAuth("login")}},"LOG IN")));
   }else{
     b.append(DOMembership.cardEl(),
-      el("p",{class:"eyebrow",style:"margin-top:18px"},u.active?"Active · valid till "+new Date(u.member_until).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"}):"Not active"),
+      el("p",{class:"eyebrow",style:"margin-top:18px"},u.active?(u.member_until?"Active · valid till "+new Date(u.member_until).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"}):"Lifetime member"):"Not active"),
       el("div",{style:"margin-top:14px"},el("a",{class:"btn solid sm",href:"#membership",onclick:()=>$("#aDlg").close()},u.active?"EXTEND MEMBERSHIP ↗":"BECOME A MEMBER ↗")));
   }
   b.append(el("p",{class:"eyebrow",style:"margin-top:26px"},"My orders"));
