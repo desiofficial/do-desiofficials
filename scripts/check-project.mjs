@@ -107,7 +107,7 @@ for (const required of ["0002_store_orders.sql", "0003_product_inventory.sql"]) 
 console.log("PASS D1 migrations: " + migrations.join(", "));
 
 const ignore = readFileSync(".assetsignore", "utf8");
-for (const entry of ["node_modules", ".github", "scripts", "migrations", "package.json", "wrangler*.jsonc", "*.sql"]) {
+for (const entry of ["node_modules/", ".github/", "scripts/", "migrations/", "package.json", "wrangler*.jsonc", "*.sql"]) {
   assert.ok(ignore.split(/\r?\n/).includes(entry), "Static asset ignore rule missing: " + entry);
 }
 console.log("PASS asset exclusions: build files and database migrations are not published as site assets");
