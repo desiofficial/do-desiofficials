@@ -215,7 +215,13 @@
     actions.append(go,clear,note);style.append(heading,options,actions);
     const empty=make("p",{id:"doShopEmpty",class:"do-shop-empty",hidden:"",text:"No pieces match that search yet. Try another word or category."});
     const anchor=grid.parentNode;
-    anchor.insertBefore(tools,grid);anchor.insertBefore(row,grid);anchor.insertBefore(result,grid);anchor.insertBefore(style,grid);grid.append(empty);
+    anchor.insertBefore(tools,grid);anchor.insertBefore(row,grid);anchor.insertBefore(result,grid);anchor.insertBefore(style,grid);
+    const mixPanel=make("section",{class:"do-mix-lab","aria-label":"Build your DO mix"});
+    const mixHead=make("div",{class:"do-mix-head"},make("div",{},make("p",{class:"eyebrow",text:"DO / YOUR PERSONAL LINEUP"}),make("h3",{text:"BUILD YOUR DO MIX."}),make("p",{text:"Bring up to four pieces together. Your mix stays on this device and never changes your cart."})),make("span",{class:"do-mix-status",id:"doMixStatus","aria-live":"polite"}));
+    const mixItems=make("div",{class:"do-mix-items",id:"doMixItems"});
+    const mixFoot=make("div",{class:"do-mix-foot"},make("strong",{id:"doMixTotal",text:"No pieces selected"}),make("span",{text:"Planning estimate only · checkout remains separate"}));
+    mixPanel.append(mixHead,mixItems,mixFoot);
+    anchor.insertBefore(mixPanel,grid);grid.append(empty);renderMix();
     const search=searchWrap.querySelector("input");
     search.addEventListener("input",()=>{searchTerm=search.value.trim().toLowerCase();applyFilters()});
     select.addEventListener("change",()=>{sortMode=select.value;applyFilters()});
