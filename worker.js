@@ -1390,6 +1390,14 @@ async function submitStoreOrderPayment(request, env) {
   if (order.payment_status === "paid") {
     return json({ error: "This order has already been marked as paid." }, 409);
   }
+  const duplicateReference = await env.DB.prepare(`
+    SELECT id FROM store_orders
+    WHERE payment_reference = ? AND id <> ?
+    LIMIT 1
+  `).bind(utr, id).first();
+  if (duplicateReference) {
+    return json({ error: "This UPI reference has already been submitted for another order." }, 409);
+  }
   if (order.payment_reference === utr) {
     return json({ success: true, status: "payment_submitted" });
   }
@@ -1413,6 +1421,9 @@ async function submitStoreOrderPayment(request, env) {
       return json({ error: "Payment reference could not be saved. Refresh the order and try again." }, 409);
     }
   } catch (error) {
+    if (String(error?.message || "").includes("UNIQUE")) {
+      return json({ error: "This UPI reference has already been submitted for another order." }, 409);
+    }
     return databaseError(error);
   }
 
