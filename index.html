@@ -923,7 +923,7 @@ const STATUS={
 };
 const myOrders=()=>store.get("do-orders",[]);
 function putOrder(o){store.set("do-orders",[o,...myOrders().filter(x=>x.id!==o.id)].slice(0,30))}
-const upiLink=(vpa,name,amt,note)=>`upi://pay?pa=${vpa}&pn=${encodeURIComponent(name)}&am=${amt.toFixed(2)}&cu=INR&tn=${encodeURIComponent(note)}`;
+const upiLink=(vpa,name,amt,note)=>`upi://pay?pa=${encodeURIComponent(String(vpa||"").trim())}&pn=${encodeURIComponent(name)}&am=${Number(amt).toFixed(2)}&cu=INR&tn=${encodeURIComponent(note)}`;
 async function postJSON(url,body){
   let r;try{r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)})}catch{return{net:true}}
   let data=null;try{data=await r.json()}catch{}
@@ -961,8 +961,12 @@ function openPay(o){
   const b=$("#payBody");b.replaceChildren();
   const upiId=(o.upi&&o.upi.id)||CONFIG.UPI_ID;
   const upiName=(o.upi&&o.upi.name)||CONFIG.PAYEE_NAME;
-  const link=upiLink(upiId,upiName,o.total,"DO "+o.id);
   b.append(el("p",{class:"eyebrow"},"Order #"+o.id),el("p",{class:"payamt"},inr(o.total)));
+  if(!upiId||!String(upiId).includes("@")){
+    b.append(el("p",{class:"stock-warning"},"UPI checkout is temporarily unavailable because the store payment address is not configured. Your order has been saved; please contact DESI OFFICIALS before making any transfer."));
+    payDlg.showModal();return;
+  }
+  const link=upiLink(upiId,upiName,o.total,"DO "+o.id);
   if(o.status!=="awaiting_payment"){
     b.append(el("p",{},"Payment reference already submitted."),statusPill(o.status),
       el("p",{class:"note",style:"margin-top:14px"},"We're verifying your payment. You can track this order any time from the ◎ icon at the top."));
@@ -1116,8 +1120,18 @@ $("#contactForm").addEventListener("submit",e=>{
 });
 
 /* ============ dialogs, nav highlight, reveal ============ */
-$$("dialog").forEach(d=>{
-  d.addEventListener("click",e=>{if(e.target===d||e.target.closest("[data-close]"))d.close()});
+$("dialog").forEach(d=>{
+  d.addEventListener("click",e=>{
+    const closeControl=e.target instanceof Element?e.target.closest("[data-close]"):null;
+    if(e.target===d||closeControl){e.preventDefault();d.close();}
+  });
+  d.addEventListener("cancel",()=>{if(d.open)d.close();});
+});
+document.addEventListener("click",e=>{
+  const closeControl=e.target instanceof Element?e.target.closest("dialog [data-close]"):null;
+  if(!closeControl)return;
+  const dialog=closeControl.closest("dialog");
+  if(dialog?.open){e.preventDefault();dialog.close();}
 });
 const links=$$("nav.main a");
 $$("main section").forEach(s=>new IntersectionObserver(es=>es.forEach(en=>{if(en.isIntersecting)links.forEach(a=>a.classList.toggle("on",a.getAttribute("href")==="#"+s.id))}),{rootMargin:"-45% 0px -50% 0px"}).observe(s));
