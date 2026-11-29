@@ -599,7 +599,7 @@
         href: upi
       }, `OPEN UPI APP · PAY ₹${plan.price}`),
 
-      h("p", { class: "dm-upi" }, `UPI ID: ${S.cfg.upi_id}`),
+      h("p", { class: "dm-upi" }, "Recipient and amount are prefilled in your UPI app. Payment is confirmed only after review."),
 
       form
     );
