@@ -15,7 +15,8 @@ const SESSION_DURATION = 7 * 24 * 60 * 60;
 const MEMBERSHIP_PLANS = {
   m1:  { label: "1 Month",   price: 99,  days: 30 },
   m6:  { label: "6 Months",  price: 499, days: 183 },
-  m12: { label: "12 Months", price: 999, days: 365 }
+  m12: { label: "12 Months", price: 999, days: 365 },
+  life: { label: "Lifetime DO ID", price: 49, days: 0, lifetime: true }
 };
 const DAY_MS = 86400000;
 
@@ -753,7 +754,7 @@ async function getDOMembership(request, env) {
       status: result.membership_status,
       joined_at: result.joined_at,
       expires_at: result.expires_at,
-      active_paid: !!(
+      active_paid: result.membership_level === "life" || !!(
         result.expires_at &&
         new Date(result.expires_at).getTime() > Date.now()
       )
@@ -1083,7 +1084,9 @@ async function decideMembershipPayment(request, env, id) {
     existing?.expires_at ? new Date(existing.expires_at).getTime() : 0
   );
 
-  const expiresAt = new Date(base + plan.days * DAY_MS).toISOString();
+  const expiresAt = plan.lifetime
+    ? null
+    : new Date(base + plan.days * DAY_MS).toISOString();
 
   try {
     if (existing) {
