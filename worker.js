@@ -1284,6 +1284,15 @@ async function createStoreOrder(request, env) {
       return json({ error: "A product in your cart is no longer available. Please refresh your cart." }, 409);
     }
 
+    const inventory = await env.DB.prepare(`
+      SELECT stock FROM product_inventory
+      WHERE product_id = ? AND size = ?
+      LIMIT 1
+    `).bind(productId, size).first();
+    if (!inventory || Number(inventory.stock) < qty) {
+      return json({ error: "Not enough stock for " + product.name + " in size " + size + ". Please update your cart." }, 409);
+    }
+
     const unitPrice = Number(product.price);
     if (!Number.isSafeInteger(unitPrice) || unitPrice < 0) {
       return json({ error: "A product price is currently invalid. Please contact DO." }, 409);
