@@ -341,19 +341,19 @@ nav.main a:hover,nav.main a.on{color:var(--acc)}
     </div>
     <div class="do-lookbook-grid rev">
       <a class="do-lookbook-card" href="#collection" aria-label="Shop the full-sleeve T-shirt in the Collection">
-        <div class="do-lookbook-art"><img src="assets/images/3.png" alt="Original DESI OFFICIALS full-sleeve T-shirt product photograph" loading="lazy"></div>
+        <div class="do-lookbook-art"><img src="assets/images/3.png" alt="Original DESI OFFICIALS full-sleeve T-shirt product photograph" loading="eager" fetchpriority="high"></div>
         <div class="do-lookbook-info"><strong>Full-Sleeve T-Shirt</strong><span>₹4,999</span></div>
       </a>
       <a class="do-lookbook-card" href="#collection" aria-label="Shop DO joggers in the Collection">
-        <div class="do-lookbook-art"><img src="assets/images/4.png" alt="Original DESI OFFICIALS joggers product photograph" loading="lazy"></div>
+        <div class="do-lookbook-art"><img src="assets/images/4.png" alt="Original DESI OFFICIALS joggers product photograph" loading="eager" fetchpriority="high"></div>
         <div class="do-lookbook-info"><strong>Joggers</strong><span>₹9,999</span></div>
       </a>
       <a class="do-lookbook-card" href="#collection" aria-label="Shop the signature hoodie in the Collection">
-        <div class="do-lookbook-art"><img src="assets/images/5.png" alt="Original DESI OFFICIALS signature hoodie product photograph" loading="lazy"></div>
+        <div class="do-lookbook-art"><img src="assets/images/5.png" alt="Original DESI OFFICIALS signature hoodie product photograph" loading="eager" fetchpriority="high"></div>
         <div class="do-lookbook-info"><strong>Signature Hoodie</strong><span>₹11,999</span></div>
       </a>
       <a class="do-lookbook-card" href="#unique" aria-label="View the exclusive Unique DO hoodie">
-        <div class="do-lookbook-art"><img src="assets/images/6.jpg" alt="Unique DO hoodie shown from front, back and detail views" loading="lazy"></div>
+        <div class="do-lookbook-art"><img src="assets/images/6.jpg" alt="Unique DO hoodie shown from front, back and detail views" loading="eager" fetchpriority="high"></div>
         <div class="do-lookbook-info"><strong>Unique DO Hoodie</strong><span>↗</span></div>
       </a>
     </div>
@@ -805,8 +805,10 @@ async function loadProducts(){
     if(r.ok&&(r.headers.get("content-type")||"").includes("json")){const d=await r.json();if(Array.isArray(d))list=d;else if(d&&Array.isArray(d.products))list=d.products}
   }catch{}
   const apiProducts=Array.isArray(list)?list.map(cleanProduct).filter(Boolean):[];
-  /* An empty API array is a valid response, but should not leave the storefront blank while the catalogue is being set up. */
-  PRODUCTS=apiProducts.length?apiProducts:FALLBACK_PRODUCTS.map(cleanProduct).filter(Boolean);
+  /* A database can contain records without any shopper-visible pieces (for example, all records are archived).
+     In that case keep the public storefront useful with the confirmed launch catalogue. */
+  const visibleApiProducts=apiProducts.filter(p=>p.status!=="archived");
+  PRODUCTS=visibleApiProducts.length?apiProducts:FALLBACK_PRODUCTS.map(cleanProduct).filter(Boolean);
   cart=cart.filter(l=>{const p=prodById(l.id);return p&&p.status==="live"&&p.sizes.includes(l.size)});
   store.set("do-cart",cart);
   renderProducts();renderCart();renderArchive();
