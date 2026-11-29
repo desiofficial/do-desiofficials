@@ -838,7 +838,22 @@ $("#pMinus").onclick=()=>{curQty=Math.max(1,curQty-1);$("#pQty").textContent=cur
 $("#pPlus").onclick=()=>{curQty=Math.min(10,curQty+1);$("#pQty").textContent=curQty};
 function needSize(){if(!curSize){$("#pSizeErr").textContent="— select a size";return true}return false}
 $("#pAdd").onclick=()=>{if(needSize())return;addToCart(cur.id,curSize,curQty);pDlg.close();toast(`${cur.name} (${curSize}) added to cart`)};
-$("#pBuy").onclick=()=>{if(needSize())return;addToCart(cur.id,curSize,curQty);pDlg.close();openCart()};
+let directCheckoutItems=null;
+function openDirectCheckout(){
+  if(!cur||!curSize)return;
+  directCheckoutItems=[{id:cur.id,size:curSize,qty:curQty}];
+  const p=cur;
+  $("#cLines").replaceChildren(
+    el("div",{class:"cartline direct-line"},
+      el("div",{},el("b",{},p.name),el("p",{class:"note"},`Size ${curSize} · Qty ${curQty}`)),
+      el("strong",{},inr(p.price*curQty))
+    )
+  );
+  $("#cTotal").textContent=inr(p.price*curQty);
+  $("#cFoot").hidden=false;
+  $("#cDlg").showModal();
+}
+$("#pBuy").onclick=()=>{if(needSize())return;pDlg.close();openDirectCheckout()};
 
 /* ============ cart ============ */
 let cart=store.get("do-cart",[]);
@@ -888,8 +903,9 @@ $("#checkoutForm").addEventListener("submit",async e=>{
   e.preventDefault();
   const f=e.target,d=Object.fromEntries(new FormData(f)),btn=f.querySelector("button[type=submit]");
   if(d.name.trim().length<2||!validPhone(d.phone)||!/^\d{6}$/.test(d.pin.trim())||d.address.trim().length<10){toast("Please enter a valid name, 10-digit phone, 6-digit pincode and full address.",true);return}
-  if(!cart.length)return;
-  const items=cart.map(({id,size,qty})=>({id,size,qty}));
+  const checkoutSource=directCheckoutItems||cart;
+  if(!checkoutSource.length)return;
+  const items=checkoutSource.map(({id,size,qty})=>({id,size,qty}));
   btn.disabled=true;
   try{
     const res=await postJSON("/api/order",{items,customer:d});
@@ -901,7 +917,10 @@ $("#checkoutForm").addEventListener("submit",async e=>{
     }else{
       toast("Orders are temporarily unavailable. Please try again in a few minutes.",true);return;
     }
-    putOrder(order);cart=[];saveCart();f.reset();cDlg.close();openPay(order);
+    putOrder(order);
+    if(directCheckoutItems){directCheckoutItems=null;renderCart()}
+    else{cart=[];saveCart()}
+    f.reset();cDlg.close();openPay(order);
   }finally{btn.disabled=false}
 });
 
