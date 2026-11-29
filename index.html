@@ -389,11 +389,7 @@ nav.main a:hover,nav.main a.on{color:var(--acc)}
       </div>
       <h3 style="font-size:26px">UNIQUE DO / HOODIE</h3>
       <p class="note" style="margin-top:8px">A 3D-tilt product preview using the original front, back and detail photograph. A true 360° spin needs separate garment-angle photographs or a 3D garment model.</p>
-      <div class="unique-release-note">EXCLUSIVE RELEASE · LIVE AUCTION DETAILS</div>
-      <p class="unique-auction-state" id="uniqueAuctionState" aria-live="polite">Checking the exclusive release…</p>
-      <div class="unique-auction-stats" id="uniqueAuctionStats"></div>
-      <div class="timer" id="timer"><div><b id="tD">00</b><span>DAYS</span></div><div><b id="tH">00</b><span>HRS</span></div><div><b id="tM">00</b><span>MIN</span></div><div><b id="tS">00</b><span>SEC</span></div></div>
-      <div id="bidArea" style="margin-top:16px"></div>
+      <div class="unique-release-note">EXCLUSIVE RELEASE · DETAILS TO BE ANNOUNCED</div>
     </div>
   </div>
 </section>
@@ -778,7 +774,6 @@ async function loadProducts(){
   const apiProducts=Array.isArray(list)?list.map(cleanProduct).filter(Boolean):[];
   /* An empty API array is a valid response, but should not leave the storefront blank while the catalogue is being set up. */
   PRODUCTS=apiProducts.length?apiProducts:FALLBACK_PRODUCTS.map(cleanProduct).filter(Boolean);
-  renderUniqueAuction(Array.isArray(list)?list:[]);
   cart=cart.filter(l=>{const p=prodById(l.id);return p&&p.status==="live"&&p.sizes.includes(l.size)});
   store.set("do-cart",cart);
   renderProducts();renderCart();renderArchive();
@@ -995,9 +990,8 @@ async function refreshOrders(){
 }
 $("#acctBtn").onclick=openAccount;
 
-/* ============ Unique DO visual preview + product auction ============ */
+/* ============ Unique DO visual preview ============ */
 const uniqueViewer=$("#uniquePh");
-let uniqueAuction=null,uniqueAuctionTimer=null;
 fillPh(uniqueViewer,"assets/images/6.jpg","Unique DO hoodie — front, back and detail study");
 if(uniqueViewer){
   uniqueViewer.addEventListener("pointermove",e=>{
@@ -1012,69 +1006,6 @@ if(uniqueViewer){
     uniqueViewer.style.setProperty("--tilt-x","0deg");
     uniqueViewer.style.setProperty("--tilt-y","0deg");
   });
-}
-function renderUniqueAuction(products){
-  const state=$("#uniqueAuctionState"),stats=$("#uniqueAuctionStats"),box=$("#bidArea"),timer=$("#timer");
-  stats.replaceChildren();box.replaceChildren();
-  const p=(products||[]).find(x=>String(x.slug||"").toLowerCase()==="unique-do-001")
-    ||(products||[]).find(x=>/unique\s*do.*hoodie/i.test(String(x.name||"")));
-  uniqueAuction=p||null;
-  if(!p){
-    state.textContent="The Unique DO hoodie auction has not been published yet.";
-    timer.hidden=true;
-    return;
-  }
-  const start=Number(p.starting_price||p.price||0);
-  const current=Number(p.current_bid||0);
-  const end=new Date(p.auction_end).getTime();
-  const begins=new Date(p.auction_start).getTime();
-  const now=Date.now();
-  const live=p.status==="live"&&Number.isFinite(end)&&now<end&&(!Number.isFinite(begins)||now>=begins);
-  const closed=p.status==="closed"||Number.isFinite(end)&&now>=end;
-  const shownBid=Math.max(start,current);
-  const stat=(label,value)=>stats.append(el("div",{class:"unique-auction-stat"},el("span",{},label),el("strong",{},value)));
-  stat("STARTING BID",inr(start));
-  stat("CURRENT HIGH BID",current?inr(current):"No bids yet");
-  stat("BIDS PLACED",String(Number(p.bid_count||0)));
-  timer.hidden=!live;
-  if(closed){state.textContent="This Unique DO auction is closed.";return}
-  if(!live){state.textContent="The Unique DO auction is scheduled to open soon.";return}
-  state.textContent="LIVE PRODUCT AUCTION · HIGHEST VALID BID WINS";
-  const tick=()=>{
-    const left=Math.max(0,end-Date.now()),pad=n=>String(n).padStart(2,"0");
-    $("#tD").textContent=pad(Math.floor(left/864e5));
-    $("#tH").textContent=pad(Math.floor(left/36e5)%24);
-    $("#tM").textContent=pad(Math.floor(left/6e4)%60);
-    $("#tS").textContent=pad(Math.floor(left/1e3)%60);
-    if(left<=0){clearInterval(uniqueAuctionTimer);state.textContent="This Unique DO auction is closed.";timer.hidden=true;box.replaceChildren()}
-  };
-  tick();clearInterval(uniqueAuctionTimer);uniqueAuctionTimer=setInterval(tick,1000);
-  if(!member()){
-    box.append(el("p",{class:"lock"},"DO members can sign in to place a bid."),el("a",{class:"btn solid",href:"#membership"},"EXPLORE DO ACCESS ↗"));
-    return;
-  }
-  const minBid=Math.max(start,current)+1;
-  const f=el("form",{class:"unique-bid-form",novalidate:""});
-  const label=el("label",{},"Your bid (₹)");
-  const input=el("input",{name:"bid",type:"number",inputmode:"numeric",min:String(minBid),step:"1",placeholder:String(minBid),required:""});
-  label.append(input);
-  const submit=el("button",{class:"btn solid",type:"submit",style:"justify-content:center"},"SUBMIT BID ↗");
-  f.append(label,submit,el("p",{class:"note"},"Your bid must be higher than the current highest bid. The server validates every submission."));
-  f.addEventListener("submit",async e=>{
-    e.preventDefault();
-    const amount=Number(input.value);
-    if(!Number.isSafeInteger(amount)||amount<minBid){toast("Enter at least "+inr(minBid),true);return}
-    submit.disabled=true;
-    try{
-      const response=await fetch("/api/bids",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({product_id:p.id,amount})});
-      const data=await response.json().catch(()=>({}));
-      if(!response.ok)throw new Error(data.error||"Bid could not be submitted.");
-      toast("Your bid was submitted.");
-      await loadProducts();
-    }catch(error){toast(error.message,true)}
-    finally{submit.disabled=false}
-  });
-  box.append(f);
 }
 
 /* ============ archive ============ */
@@ -1106,7 +1037,7 @@ const rv=new IntersectionObserver(es=>es.forEach(en=>{if(en.isIntersecting){en.t
 $$(".rev").forEach(r=>rv.observe(r));
 
 fillPh($("#uniquePh"),"assets/images/6.jpg","Unique DO — exclusive piece");
-document.addEventListener("do:member",()=>{renderJoin();if(uniqueAuction)renderUniqueAuction([uniqueAuction])});
+document.addEventListener("do:member",()=>{renderJoin()});
 renderJoin();loadProducts();
 </script>
    <script src="assets/js/assets/js/do-enhancements.js"></script>
