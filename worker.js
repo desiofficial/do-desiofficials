@@ -1079,6 +1079,12 @@ async function decideMembershipPayment(request, env, id) {
     LIMIT 1
   `).bind(payment.customer_id).first();
 
+  if (existing?.membership_level === "life") {
+    return json({
+      error: "This account already has lifetime membership. Review or reject this duplicate payment request."
+    }, 409);
+  }
+
   const base = Math.max(
     Date.now(),
     existing?.expires_at ? new Date(existing.expires_at).getTime() : 0
