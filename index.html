@@ -735,7 +735,9 @@ async function loadProducts(){
     const r=await fetch("/api/products",{signal:ctl.signal});clearTimeout(t);
     if(r.ok&&(r.headers.get("content-type")||"").includes("json")){const d=await r.json();if(Array.isArray(d))list=d;else if(d&&Array.isArray(d.products))list=d.products}
   }catch{}
-  PRODUCTS=(list||FALLBACK_PRODUCTS).map(cleanProduct).filter(Boolean);
+  const apiProducts=Array.isArray(list)?list.map(cleanProduct).filter(Boolean):[];
+  /* An empty API array is a valid response, but should not leave the storefront blank while the catalogue is being set up. */
+  PRODUCTS=apiProducts.length?apiProducts:FALLBACK_PRODUCTS.map(cleanProduct).filter(Boolean);
   cart=cart.filter(l=>{const p=prodById(l.id);return p&&p.status==="live"&&p.sizes.includes(l.size)});
   store.set("do-cart",cart);
   renderProducts();renderCart();renderArchive();
