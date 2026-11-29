@@ -42,6 +42,41 @@
     else{wishlist.unshift(item);button.setAttribute("aria-pressed","true");button.textContent="♥";button.setAttribute("aria-label","Remove "+item.name+" from saved pieces");toast("Saved to your DO wishlist")}
     saveWishlist();syncCount();
   }
+  const MIX_KEY="do-mix-v1";
+  let mix=readMix();
+  function readMix(){try{const v=JSON.parse(localStorage.getItem(MIX_KEY)||"[]");return Array.isArray(v)?v.filter(x=>x&&typeof x.key==="string").slice(0,4):[]}catch{return[]}}
+  function saveMix(){try{localStorage.setItem(MIX_KEY,JSON.stringify(mix))}catch{}}
+  function renderMix(){
+    const list=document.getElementById("doMixItems"),total=document.getElementById("doMixTotal"),status=document.getElementById("doMixStatus");
+    if(!list)return;
+    list.replaceChildren();
+    if(!mix.length)list.append(make("p",{class:"do-mix-empty",text:"Your mix starts here. Add up to four pieces from the collection."}));
+    mix.forEach(item=>{
+      const row=make("div",{class:"do-mix-item"});
+      if(item.image)row.append(make("img",{src:item.image,alt:item.name,loading:"lazy"}));
+      row.append(make("span",{text:item.name}),make("button",{type:"button","aria-label":"Remove "+item.name,text:"×"}));
+      row.querySelector("button").addEventListener("click",()=>{mix=mix.filter(x=>x.key!==item.key);saveMix();renderMix();refreshMixButtons()});
+      list.append(row);
+    });
+    const sum=mix.reduce((n,x)=>n+(Number(x.amount)||0),0);
+    if(total)total.textContent=mix.length?("Indicative total · ₹"+sum.toLocaleString("en-IN")):"No pieces selected";
+    if(status)status.textContent=mix.length+" of 4 pieces selected";
+  }
+  function refreshMixButtons(){
+    cards().forEach(shell=>{
+      const card=shell.querySelector(".card"),button=shell.querySelector(".do-mix-add");
+      if(!button)return;
+      const selected=mix.some(x=>x.key===identity(card));
+      button.setAttribute("aria-pressed",String(selected));button.textContent=selected?"ADDED TO MIX":"＋ ADD TO MIX";
+    });
+  }
+  function toggleMix(card,button){
+    const item=itemFrom(card),key=item.key;
+    if(mix.some(x=>x.key===key)){mix=mix.filter(x=>x.key!==key);toast("Removed from your DO mix")}
+    else if(mix.length>=4){toast("Your DO mix is full — remove a piece first");return}
+    else{mix.push({...item,amount:priceOf(card)});toast("Added to your DO mix")}
+    saveMix();renderMix();refreshMixButtons();
+  }
   function decorate(card){
     if(card.closest(".do-product-shell"))return;
     const name=titleOf(card),code=codeOf(card);
@@ -54,6 +89,9 @@
     const button=make("button",{type:"button",class:"do-save-piece","aria-pressed":String(saved),"aria-label":(saved?"Remove ":"Save ")+name+(saved?" from saved pieces":"")},saved?"♥":"♡");
     button.addEventListener("click",()=>toggleSave(card,button));
     shell.append(button);
+    const mixButton=make("button",{type:"button",class:"do-mix-add","aria-pressed":String(mix.some(x=>x.key===key))},mix.some(x=>x.key===key)?"ADDED TO MIX":"＋ ADD TO MIX");
+    mixButton.addEventListener("click",()=>toggleMix(card,mixButton));
+    shell.append(mixButton);
   }
   function categories(){
     const found=new Set();
@@ -186,7 +224,7 @@
   const controls=buildControls();
   function enhance(){
     [...grid.querySelectorAll(":scope > .card")].forEach(decorate);
-    renderCategoryButtons();refreshSaveButtons();syncCount();applyFilters();
+    renderCategoryButtons();refreshSaveButtons();refreshMixButtons();renderMix();syncCount();applyFilters();
   }
   if("MutationObserver"in window){
     observer=new MutationObserver(()=>{enhance()});
