@@ -942,7 +942,7 @@ function openPay(o){
     payDlg.showModal();return;
   }
   b.append(el("a",{class:"btn solid",href:link,style:"width:100%;justify-content:center"},IS_MOBILE?"PAY IN UPI APP ↗":"OPEN UPI APP ↗"));
-  b.append(el("p",{class:"note center",style:"margin-top:14px"},"Or scan this QR with GPay, PhonePe, Paytm, BHIM or another UPI app."));
+  b.append(el("div",{class:"payment-choice"},el("strong",{},"CHOOSE HOW TO PAY"),el("p",{class:"note"},"Use the UPI app button on this phone, or scan the QR from another device with GPay, PhonePe, Paytm or BHIM.")));
   const qr=el("div",{class:"qr"});qr.innerHTML=qrSvg(link,230);b.append(qr);
   if(CONFIG.SHOW_UPI_ID){
     const copy=el("button",{class:"btn sm",type:"button"},"Copy");
@@ -964,7 +964,7 @@ function openPay(o){
 function statusPill(s){const[t,c]=STATUS[s]||[s,""];return el("span",{class:"stat "+c},t)}
 
 async function confirmPay(o,utr,btn){
-  if(!/^\d{12}$/.test(utr)){toast("Enter the 12-digit UTR / reference number from your UPI app.",true);return}
+  if(!/^\d{12}$/.test(utr)){toast("Enter the UPI transaction reference shown in your payment app.",true);return}
   let offlineRoute=null;
   if(o.offline){
     const c=o.customer||{};
@@ -980,7 +980,7 @@ async function confirmPay(o,utr,btn){
   o.status="payment_submitted";o.utr=utr;putOrder(o);
   const b=$("#payBody");b.replaceChildren(
     el("div",{class:"center"},el("p",{class:"eyebrow"},"Order #"+o.id),el("h3",{style:"font-size:30px;margin:10px 0"},"PAYMENT SUBMITTED"),
-      el("p",{class:"lead",style:"margin:0 auto 18px"},"Thank you! We're verifying your payment and will confirm your order shortly. Track it any time from the ◎ icon at the top."),
+      el("p",{class:"lead",style:"margin:0 auto 18px"},"Your reference was received. This is not automatic bank confirmation. Your order remains pending until the payment is checked. Track status from the ◎ icon."),
       statusPill(o.status)));
   if(CONFIG.WHATSAPP&&!offlineRoute){
     const msg=`Hi DO, I've paid ${inr(o.total)} for order #${o.id}. UTR: ${utr}`;
