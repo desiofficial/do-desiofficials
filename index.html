@@ -851,6 +851,7 @@ function openDirectCheckout(){
   );
   $("#cTotal").textContent=inr(p.price*curQty);
   $("#cFoot").hidden=false;
+  $("#cDlg .dhead h3").textContent="DIRECT CHECKOUT";
   $("#cDlg").showModal();
 }
 $("#pBuy").onclick=()=>{if(needSize())return;pDlg.close();openDirectCheckout()};
@@ -879,7 +880,7 @@ function renderCart(){
   });
   $("#cTotal").textContent=inr(cartTotal());$("#cFoot").hidden=false;
 }
-function openCart(){renderCart();cDlg.showModal()}
+function openCart(){directCheckoutItems=null;$("#cDlg .dhead h3").textContent="YOUR CART";renderCart();cDlg.showModal()}
 $("#cartBtn").onclick=openCart;
 
 /* ============ checkout + UPI payment ============ */
