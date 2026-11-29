@@ -12,6 +12,9 @@
 <meta property="og:image" content="assets/images/1.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="membership.css">
+<link rel="stylesheet" href="assets/css/storefront-experience.css">
+<link rel="stylesheet" href="assets/css/do-discovery.css">
+<link rel="stylesheet" href="assets/css/do-universe.css">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"Organization","name":"DO — DESI OFFICIALS","email":"desioficials@gmail.com","slogan":"Beyond Fashion.","sameAs":["https://www.instagram.com/desi_officials","https://www.linkedin.com/company/desi-officials/","https://www.youtube.com/@desiofficials69"]}
 </script>
@@ -31,6 +34,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 h1,h2,h3{font-weight:900;letter-spacing:-.02em;line-height:.98;text-transform:uppercase}
 h2{font-size:clamp(34px,6vw,76px);margin:14px 0 16px}
 section{padding:90px 0;border-top:1px solid var(--line)}
+.hero-actions{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:22px}.hero-manifesto{font-size:11px;letter-spacing:.22em;color:var(--acc);font-weight:800;margin-top:-18px;margin-bottom:2px}
 .lead{color:var(--mute);max-width:560px;font-size:17px}
 .btn{display:inline-flex;align-items:center;gap:10px;padding:15px 26px;border:1px solid var(--fg);font-size:12px;letter-spacing:.22em;text-transform:uppercase;font-weight:700;transition:.25s var(--ease)}
 .btn:hover{background:var(--fg);color:#000}
@@ -188,6 +192,48 @@ dialog.pay{max-width:min(460px,94vw)}
  .row2{grid-template-columns:1fr}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}html{scroll-behavior:auto}.rev{opacity:1;transform:none}}
+
+/* DO visual refinement — compact type, clearer hierarchy, neon accents and a left navigation drawer. */
+:root{--acc:#b8ff24;--acc-soft:rgba(184,255,36,.12)}
+body{font-size:14px}
+.lead{font-size:15px;line-height:1.65}
+h2{font-size:clamp(31px,5.4vw,66px)}
+#home h1{font-size:clamp(48px,11.5vw,164px)}
+.btn{font-size:11px;letter-spacing:.16em;padding:13px 22px}
+.eyebrow{font-size:10px;letter-spacing:.22em}
+.meta h3{font-size:18px}
+.tile b{font-size:23px}
+.menu{inset:0 auto 0 0;width:min(350px,86vw);max-width:100%;height:100dvh;padding:20px 22px;gap:0;overflow-y:auto;overflow-x:hidden;border-right:1px solid rgba(184,255,36,.42);box-shadow:24px 0 80px rgba(0,0,0,.62);background:radial-gradient(110% 55% at 0 0,rgba(184,255,36,.14),transparent 62%),#070807;transform:translateX(-102%);transition:transform .42s var(--ease);display:flex;visibility:hidden}
+.menu.open{display:flex;visibility:visible;transform:translateX(0)}
+.menu::after{content:"";position:fixed;inset:0 0 0 100%;width:calc(100vw - min(350px,86vw));background:rgba(0,0,0,.72);backdrop-filter:blur(5px);pointer-events:auto}
+.menu .top{margin-bottom:18px;padding-bottom:14px;border-bottom:1px solid rgba(184,255,36,.18)}
+.menu .top .eyebrow{color:var(--acc);font-size:10px;letter-spacing:.2em}
+.menu .top .ibtn{color:var(--acc);border-color:rgba(184,255,36,.35)}
+.menu a{display:flex;align-items:center;min-height:48px;font-size:clamp(18px,4vw,22px)!important;font-weight:800;line-height:1.15;padding:10px 0;letter-spacing:.015em;color:var(--acc)!important;border-bottom:1px solid rgba(184,255,36,.13);text-shadow:0 0 12px rgba(184,255,36,.13);transition:color .2s,transform .2s,border-color .2s}
+.menu a small{font-size:9px;min-width:27px;color:#8d9a78!important;letter-spacing:.16em}
+.menu a:hover,.menu a:focus-visible{color:#e0ff9a!important;transform:translateX(5px);border-color:rgba(184,255,36,.5)}
+.burger{display:grid!important;border-color:var(--line);background:rgba(184,255,36,.045)}
+.burger:hover{border-color:var(--acc);box-shadow:0 0 18px rgba(184,255,36,.12)}
+nav.main a{font-size:10px;letter-spacing:.16em}
+nav.main a:hover,nav.main a.on{color:var(--acc)}
+.icons .ibtn{font-size:17px}
+.btn.solid,.count{background:var(--acc);border-color:var(--acc)}
+.big em,.eyebrow.neon,.neon-word{color:var(--acc);text-shadow:0 0 16px rgba(184,255,36,.18)}
+.lifetime-preview{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,.9fr);gap:34px;align-items:center;margin-top:42px;padding:28px;border:1px solid rgba(184,255,36,.25);background:radial-gradient(70% 100% at 100% 0,rgba(184,255,36,.09),transparent 65%),#090a08}
+.lifetime-card{position:relative;aspect-ratio:1.586/1;min-height:190px;overflow:hidden;padding:18px;border:1px solid var(--acc);border-radius:14px;background:radial-gradient(circle at 82% 20%,rgba(184,255,36,.25),transparent 36%),linear-gradient(135deg,#171b10,#050605 68%);box-shadow:0 0 24px rgba(184,255,36,.12),inset 0 0 28px rgba(184,255,36,.07);display:flex;flex-direction:column;justify-content:space-between}
+.lifetime-card::after{content:"DO";position:absolute;right:10px;bottom:-34px;font-size:clamp(100px,18vw,180px);font-weight:900;line-height:1;color:rgba(184,255,36,.07);pointer-events:none}
+.lifetime-card>*{position:relative;z-index:1}
+.lifetime-card-top,.lifetime-card-bottom{display:flex;justify-content:space-between;gap:8px;font-size:9px;letter-spacing:.18em;color:#cbd4bd}
+.lifetime-card-top strong{color:var(--acc)}
+.lifetime-card-name{font-size:clamp(17px,3vw,26px);font-weight:900;letter-spacing:.06em;text-transform:uppercase}
+.lifetime-card-id{color:var(--acc);font-size:clamp(14px,2.4vw,19px);font-weight:800;letter-spacing:.12em}
+.lifetime-copy h3{font-size:clamp(23px,3vw,34px);line-height:1.08;margin:8px 0 12px}
+.lifetime-price{font-size:34px;font-weight:900;color:var(--acc);margin:12px 0 2px}
+.lifetime-copy ul{list-style:none;display:grid;gap:8px;margin:16px 0;color:var(--mute);font-size:13px}
+.lifetime-copy li::before{content:"✳ ";color:var(--acc)}
+.lifetime-separate{font-size:11px;color:var(--mute);border-top:1px solid var(--line);padding-top:12px;margin-top:14px}
+@media(max-width:760px){.lifetime-preview{grid-template-columns:1fr;padding:18px;gap:22px}.lifetime-card{min-height:180px}.bar{gap:9px}.logo img{height:30px}.ibtn{width:39px;height:39px}}
+@media(prefers-reduced-motion:reduce){.menu{transition:none}.menu.open a{animation:none}}
 </style>
 </head>
 <body>
@@ -205,7 +251,7 @@ dialog.pay{max-width:min(460px,94vw)}
     <button class="ibtn burger" id="burger" aria-label="Open menu" aria-expanded="false">☰</button>
     <a class="logo" href="#home" aria-label="DO — DESI OFFICIALS home"><img src="assets/images/do-logo.png" alt="DO"></a>
     <nav class="main" aria-label="Primary">
-      <a href="#home">HOME</a><a href="#collection">COLLECTION</a><a href="#unique">UNIQUE DOs</a><a href="#archive">ARCHIVE</a><a href="#about">ABOUT</a>
+      <a href="#home">HOME</a><a href="#do-lookbook">THE DO EDIT</a><a href="#collection">COLLECTION</a><a href="#unique">UNIQUE DOs</a><a href="#archive">ARCHIVE</a><a href="#about">ABOUT</a>
     </nav>
     <div class="icons">
       <button class="ibtn" id="acctBtn" aria-label="Account">◎</button>
@@ -217,12 +263,13 @@ dialog.pay{max-width:min(460px,94vw)}
 <div class="menu" id="menu" aria-hidden="true">
   <div class="top"><span class="eyebrow">Explore the universe</span><button class="ibtn" id="menuClose" aria-label="Close menu">×</button></div>
   <a href="#home"><small>01</small>Home</a>
-  <a href="#collection"><small>02</small>Collection</a>
-  <a href="#unique"><small>03</small>Unique DOs</a>
-  <a href="#archive"><small>04</small>The Archive</a>
-  <a href="#membership"><small>05</small>Membership</a>
-  <a href="#about"><small>06</small>About DO</a>
-  <a href="#contact"><small>07</small>Contact</a>
+  <a href="#do-lookbook"><small>02</small>The DO Edit</a>
+  <a href="#collection"><small>03</small>Collection</a>
+  <a href="#unique"><small>04</small>Unique DOs</a>
+  <a href="#archive"><small>05</small>The Archive</a>
+  <a href="#membership"><small>06</small>Membership</a>
+  <a href="#about"><small>07</small>About DO</a>
+  <a href="#contact"><small>08</small>Contact</a>
 </div>
 
 <main id="main">
@@ -232,10 +279,16 @@ dialog.pay{max-width:min(460px,94vw)}
     <p class="eyebrow">DESI OFFICIALS / EST. DO</p>
     <h1>BEYOND<br>FASHION.</h1>
     <p class="tag">WEAR THE ATTITUDE. LIVE THE DO.</p>
-    <a class="btn solid" href="#collection">EXPLORE COLLECTION ↗</a>
+    <p class="hero-manifesto">DON’T FOLLOW THE DROP. BECOME THE DROP.</p>
+    <div class="hero-actions">
+      <a class="btn solid" href="#collection">EXPLORE COLLECTION ↗</a>
+      <a class="btn" href="#membership">CREATE ID / JOIN DO ↗</a>
+    </div>
   </div>
   <div class="scroll">01 / THE NEW GENERATION — SCROLL ↓</div>
 </section>
+
+<div class="brand-ticker" aria-label="Desi Officials brand message"><div class="brand-ticker-track" aria-hidden="true"><span>BEYOND FASHION</span><i>✳</i><span>LIMITED DROPS</span><i>✳</i><span>BUILT TO STAND OUT</span><i>✳</i><span>DESI OFFICIALS</span><i>✳</i><span>BEYOND FASHION</span><i>✳</i><span>LIMITED DROPS</span><i>✳</i><span>BUILT TO STAND OUT</span><i>✳</i><span>DESI OFFICIALS</span><i>✳</i></div></div>
 
 <section id="experience">
   <div class="wrap rev">
@@ -246,6 +299,63 @@ dialog.pay{max-width:min(460px,94vw)}
       <a class="tile" href="#unique"><div><span class="eyebrow">02 ✳ Members only</span><b>Unique DOs</b><span>Bid. Own. Be exclusive.</span></div><span>↗</span></a>
       <a class="tile" href="#archive"><div><span class="eyebrow">03 ▣</span><b>The Archive</b><span>Explore the history of DO.</span></div><span>↗</span></a>
     </div>
+  </div>
+</section>
+
+
+<section id="do-universe" class="do-universe" aria-labelledby="do-universe-title">
+  <div class="wrap">
+    <div class="do-universe-head">
+      <p class="eyebrow">DO / ENTER THE UNIVERSE</p>
+      <span class="do-universe-index">TRANSMISSION 001 — LIVE</span>
+    </div>
+    <div class="do-universe-stage">
+      <div class="do-universe-copy">
+        <p class="do-universe-kicker">NOT A STORE. A STATE OF MIND.</p>
+        <h2 id="do-universe-title">FIND YOUR<br><em>FREQUENCY.</em></h2>
+        <p class="do-universe-description" id="doUniverseDescription" aria-live="polite">Explore the pieces, stories and ideas shaping the DO universe. Choose a frequency to begin.</p>
+        <a class="do-universe-cta" id="doUniverseCta" href="#collection">ENTER THE COLLECTION <span aria-hidden="true">↗</span></a>
+      </div>
+      <div class="do-universe-console" aria-label="Explore DO destinations">
+        <div class="do-universe-orbit" aria-hidden="true"><span>DO</span><i></i><b></b></div>
+        <p class="do-universe-console-label">SELECT YOUR FREQUENCY</p>
+        <div class="do-universe-options" role="group" aria-label="Choose a DO destination">
+          <button type="button" class="do-universe-option is-active" data-title="THE COLLECTION" data-copy="Explore the current DO pieces and discover the details behind each design." data-href="#collection" aria-pressed="true"><span>01</span> THE COLLECTION <b>↗</b></button>
+          <button type="button" class="do-universe-option" data-title="THE DO EDIT" data-copy="Step into the garment studies: silhouettes, essentials and the visual language of DO." data-href="#do-lookbook" aria-pressed="false"><span>02</span> THE DO EDIT <b>↗</b></button>
+          <button type="button" class="do-universe-option" data-title="UNIQUE DOs" data-copy="Discover the distinctive drops and special experiences built around the DO identity." data-href="#unique" aria-pressed="false"><span>03</span> UNIQUE DOs <b>↗</b></button>
+          <button type="button" class="do-universe-option" data-title="THE ARCHIVE" data-copy="Explore the DO archive and the stories behind the brand." data-href="#archive" aria-pressed="false"><span>04</span> THE ARCHIVE <b>↗</b></button>
+        </div>
+        <p class="do-universe-foot">DESI OFFICIALS <span>•</span> BEYOND FASHION</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="do-lookbook" class="do-lookbook">
+  <div class="wrap">
+    <div class="do-lookbook-head rev">
+      <div><p class="eyebrow">DO / THE GARMENT STUDIES</p><h2>THE DO<br>UNIFORM.</h2></div>
+      <p class="lead">Four directions. One unmistakable identity. Explore the silhouettes shaping the DO wardrobe.</p>
+    </div>
+    <div class="do-lookbook-grid rev">
+      <a class="do-lookbook-card" href="#collection" aria-label="Explore heavyweight DO tees">
+        <div class="do-lookbook-art"><img src="assets/images/do-lookbook-tee.svg" alt="Black heavyweight tee with a small DO logo on the wearer's right chest" loading="lazy"></div>
+        <div class="do-lookbook-info"><strong>Heavyweight tees</strong><span>↗</span></div>
+      </a>
+      <a class="do-lookbook-card" href="#collection" aria-label="Explore DO utility shirts">
+        <div class="do-lookbook-art"><img src="assets/images/do-lookbook-shirt.svg" alt="Olive utility shirt with a small DO logo on the wearer's right chest" loading="lazy"></div>
+        <div class="do-lookbook-info"><strong>Utility shirts</strong><span>↗</span></div>
+      </a>
+      <a class="do-lookbook-card" href="#collection" aria-label="Explore DO relaxed denim">
+        <div class="do-lookbook-art"><img src="assets/images/do-lookbook-jeans.svg" alt="Relaxed dark denim jeans with a small DO logo on the wearer's right leg" loading="lazy"></div>
+        <div class="do-lookbook-info"><strong>Relaxed denim</strong><span>↗</span></div>
+      </a>
+      <a class="do-lookbook-card" href="#collection" aria-label="Explore DO joggers">
+        <div class="do-lookbook-art"><img src="assets/images/do-lookbook-joggers.svg" alt="Black relaxed joggers with a small DO logo on the wearer's right leg" loading="lazy"></div>
+        <div class="do-lookbook-info"><strong>Everyday joggers</strong><span>↗</span></div>
+      </a>
+    </div>
+    <p class="do-lookbook-note">ORIGINAL DO CONCEPT VISUALS · LOGO PLACEMENT SHOWN ON THE WEARER'S RIGHT SIDE · LIVE PRODUCT DETAILS AND AVAILABILITY APPEAR IN THE COLLECTION.</p>
   </div>
 </section>
 
@@ -293,6 +403,21 @@ dialog.pay{max-width:min(460px,94vw)}
       <div><span class="eyebrow">03 / Identity</span><h3>YOUR DO ID</h3><p>Your own account, membership status and purchase history.</p></div>
     </div>
     <div class="joinbox rev" id="joinBox"></div>
+    <div class="lifetime-preview rev" id="doLifetimePreview">
+      <div class="lifetime-card" id="doLifetimeCard" aria-label="Preview of the lifetime DO identity card">
+        <div class="lifetime-card-top"><span>DESI OFFICIALS</span><strong>✳ LIFETIME ID</strong></div>
+        <div><div class="lifetime-card-name">YOUR NAME</div><div class="lifetime-card-id">DO • 000000</div><div class="note" style="margin-top:5px">LIFETIME MEMBER · INDIA</div></div>
+        <div class="lifetime-card-bottom"><span>BEYOND FASHION.</span><span>DESIOFFICIALS.COM</span></div>
+      </div>
+      <div class="lifetime-copy">
+        <p class="eyebrow neon">A separate lifetime identity</p>
+        <h3>ONE ID.<br><span class="neon-word">FOR LIFE.</span></h3>
+        <p class="lead">Preview your DO identity card before joining. A one-time registration — not a monthly or yearly subscription.</p>
+        <div class="lifetime-price">₹49 <span class="note">/ one time</span></div>
+        <ul><li>Lifetime DO Desi Officials identity</li><li>Flat ₹49 off eligible DO product orders — once per order</li><li>Your digital card in your account</li></ul>
+        <p class="lifetime-separate">This lifetime DO ID is separate from the optional 1, 6 and 12-month membership plans above. Secure automatic payment activation is being prepared; no payment is collected from this preview.</p>
+      </div>
+    </div>
   </div>
 </section>
 
@@ -368,6 +493,8 @@ dialog.pay{max-width:min(460px,94vw)}
     <p>© 2026 DESI OFFICIALS. DESIGNED TO BE DISTINCT.</p>
   </div>
 </footer>
+
+<nav class="mobile-dock" aria-label="Quick shopping navigation"><a href="#collection"><span class="dock-icon">▦</span><span>Shop</span></a><a href="#unique"><span class="dock-icon">✳</span><span>Unique DOs</span></a><button type="button" id="dockAccount" aria-label="Open account"><span class="dock-icon">◎</span><span>Account</span></button><button type="button" id="dockCart" aria-label="Open cart"><span class="dock-icon">◇</span><span>Cart</span></button></nav>
 
 <!-- Product dialog -->
 <dialog id="pDlg" aria-label="Product details">
@@ -594,9 +721,10 @@ const sentMsg={sent:"Sent. We'll get back to you soon.",whatsapp:"Opening WhatsA
   $("#enter").onclick=close;
   document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!g.classList.contains("hide"))close()});
   const m=$("#menu"),b=$("#burger");
-  const setMenu=o=>{m.classList.toggle("open",o);b.setAttribute("aria-expanded",o);m.setAttribute("aria-hidden",!o);document.body.style.overflow=o?"hidden":""};
-  b.onclick=()=>setMenu(true);$("#menuClose").onclick=()=>setMenu(false);
-  $$("a",m).forEach(a=>a.onclick=()=>setMenu(false));
+  const setMenu=o=>{m.classList.toggle("open",o);b.setAttribute("aria-expanded",String(o));m.setAttribute("aria-hidden",String(!o));document.body.style.overflow=o?"hidden":"";if(o){m.querySelector("a")?.focus()}else if(document.activeElement&&m.contains(document.activeElement)){b.focus()}};
+  b.onclick=()=>setMenu(!m.classList.contains("open"));$("#menuClose").onclick=()=>setMenu(false);
+  $("a",m).forEach(a=>a.onclick=()=>setMenu(false));
+  m.addEventListener("click",e=>{if(e.target===m)setMenu(false)});
   document.addEventListener("keydown",e=>{if(e.key==="Escape")setMenu(false)});
   if(CONFIG.WHATSAPP){const w=$("#waLink");w.hidden=false;w.href="https://wa.me/"+CONFIG.WHATSAPP;w.target="_blank";w.rel="noopener"}
 })();
@@ -641,7 +769,9 @@ async function loadProducts(){
     const r=await fetch("/api/products",{signal:ctl.signal});clearTimeout(t);
     if(r.ok&&(r.headers.get("content-type")||"").includes("json")){const d=await r.json();if(Array.isArray(d))list=d;else if(d&&Array.isArray(d.products))list=d.products}
   }catch{}
-  PRODUCTS=(list||FALLBACK_PRODUCTS).map(cleanProduct).filter(Boolean);
+  const apiProducts=Array.isArray(list)?list.map(cleanProduct).filter(Boolean):[];
+  /* An empty API array is a valid response, but should not leave the storefront blank while the catalogue is being set up. */
+  PRODUCTS=apiProducts.length?apiProducts:FALLBACK_PRODUCTS.map(cleanProduct).filter(Boolean);
   cart=cart.filter(l=>{const p=prodById(l.id);return p&&p.status==="live"&&p.sizes.includes(l.size)});
   store.set("do-cart",cart);
   renderProducts();renderCart();renderArchive();
@@ -918,7 +1048,10 @@ fillPh($("#uniquePh"),"assets/images/6.jpg","Unique DO — exclusive piece");
 document.addEventListener("do:member",()=>{renderJoin();renderBid()});
 renderJoin();renderBid();loadProducts();
 </script>
-   <script src="assets/js/do-enhancements.js"></script>
+   <script src="assets/js/assets/js/do-enhancements.js"></script>
+   <script src="assets/js/storefront-experience.js"></script>
+   <script src="assets/js/do-discovery.js"></script>
+   <script src="assets/js/do-universe.js"></script>
    <script src="membership.js" defer></script>
 </body>
 </html>

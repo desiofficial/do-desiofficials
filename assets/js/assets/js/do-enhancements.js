@@ -17,9 +17,9 @@
   const css = document.createElement("style");
   css.textContent = `
     #home .bg { overflow:hidden; }
-    #doGalaxyCanvas {
+    #doStarsCanvas {
       position:absolute; inset:0; width:100%; height:100%;
-      z-index:1; pointer-events:none; opacity:.9;
+      z-index:1; pointer-events:none; opacity:.82;
     }
     .do-member-card {
       position:relative; isolation:isolate; overflow:hidden;
@@ -29,9 +29,8 @@
       box-shadow:0 0 35px rgba(180,255,0,.08),inset 0 0 35px rgba(180,255,0,.035);
     }
     .do-member-card:before {
-      content:""; position:absolute; inset:-60%; z-index:-1;
-      background:repeating-conic-gradient(from 0deg,transparent 0 13deg,rgba(215,255,58,.045) 14deg 14.5deg,transparent 15deg 30deg);
-      animation:doCardOrbit 34s linear infinite;
+      content:""; position:absolute; inset:0; z-index:-1;
+      background:radial-gradient(circle at 85% 15%,rgba(215,255,58,.045),transparent 35%);
     }
     .do-card-kicker {
       font-size:10px; letter-spacing:.28em; color:#d7ff3a;
@@ -60,10 +59,8 @@
     }
     .do-card-actions { display:flex; gap:10px; flex-wrap:wrap; margin-top:20px; }
     .do-auth-note { margin-top:12px; color:var(--mute); font-size:12px; }
-    @keyframes doCardOrbit { to { transform:rotate(360deg); } }
     @media(prefers-reduced-motion:reduce) {
-      #doGalaxyCanvas { opacity:.55; }
-      .do-member-card:before { animation:none; }
+      #doStarsCanvas { opacity:.45; }
     }
     @media print {
       body * { visibility:hidden!important; }
@@ -81,13 +78,13 @@
   `;
   document.head.append(css);
 
-  /* Animated green galaxy — original hero image is preserved */
-  function startGalaxy() {
+  /* Twelve tiny coloured stars: alternating groups of six glow every two seconds. */
+  function startStars() {
     const bg = $("#home .bg");
-    if (!bg || $("#doGalaxyCanvas")) return;
+    if (!bg || $("#doStarsCanvas")) return;
 
     const canvas = document.createElement("canvas");
-    canvas.id = "doGalaxyCanvas";
+    canvas.id = "doStarsCanvas";
     canvas.setAttribute("aria-hidden", "true");
     bg.append(canvas);
 
@@ -95,99 +92,59 @@
     if (!ctx) return;
 
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const palette = ["#fff4cf","#b9eaff","#ffd1e8","#d9c7ff","#d7ff8a","#ffe0a6"];
     let width = 0, height = 0, dpr = 1, frame = 0;
-    let start = performance.now();
-    let stars = [];
-
-    const rand = (a,b) => a + Math.random() * (b-a);
+    const stars = Array.from({length:12}, (_,i) => ({
+      x: Math.random(), y: .08 + Math.random()*.82,
+      r: .65 + Math.random()*.65,
+      color: palette[i%palette.length],
+      group: i < 6 ? 0 : 1,
+      phase: Math.random() * Math.PI * 2
+    }));
 
     function resize() {
       const rect = bg.getBoundingClientRect();
-      width = Math.max(1,rect.width);
-      height = Math.max(1,rect.height);
-      dpr = Math.min(devicePixelRatio || 1,2);
+      width = Math.max(1, rect.width);
+      height = Math.max(1, rect.height);
+      dpr = Math.min(devicePixelRatio || 1, 2);
       canvas.width = Math.round(width*dpr);
       canvas.height = Math.round(height*dpr);
       canvas.style.width = width+"px";
       canvas.style.height = height+"px";
       ctx.setTransform(dpr,0,0,dpr,0,0);
-
-      stars = Array.from({length:Math.min(190,Math.max(85,Math.round(width*height/8500)))},()=>({
-        x:rand(0,width), y:rand(0,height),
-        r:rand(.35,1.65), phase:rand(0,Math.PI*2),
-        speed:rand(.55,1.5)
-      }));
       draw(performance.now());
     }
 
     function draw(now) {
       ctx.clearRect(0,0,width,height);
-
-      const elapsed = (now-start)/1000;
-      const formation = Math.floor(elapsed/9);
-      const morph = (elapsed%9)/9;
-      const cx = width*(.52+Math.sin(formation*1.7)*.055);
-      const cy = height*(.43+Math.cos(formation*1.3)*.045);
-      const scale = Math.min(width,height)*(.24+.035*Math.sin(formation));
-      const rotation = elapsed*.035+formation*.7;
-
-      const glow = ctx.createRadialGradient(cx,cy,0,cx,cy,scale*2.5);
-      glow.addColorStop(0,"rgba(215,255,58,.15)");
-      glow.addColorStop(.28,"rgba(160,255,0,.075)");
-      glow.addColorStop(1,"rgba(0,0,0,0)");
-      ctx.fillStyle = glow;
-      ctx.fillRect(0,0,width,height);
-
-      /* Stars pulse approximately once per second */
-      for (const s of stars) {
-        const pulse = .22+.78*(.5+.5*Math.sin(now/620*s.speed+s.phase));
-        ctx.globalAlpha = pulse*.78;
-        ctx.fillStyle = "#d7ff3a";
+      const phase = (now % 4000) / 2000;
+      const activeGroup = phase < 1 ? 0 : 1;
+      const fade = phase < 1 ? phase : phase - 1;
+      const blend = Math.min(1, Math.max(0, Math.min(fade, 1-fade) / .16));
+      for (const star of stars) {
+        const active = star.group === activeGroup;
+        const alpha = reduced ? .58 : (active ? .22 + .72*blend : .16 - .10*blend);
+        const twinkle = reduced ? 1 : .82 + .18*Math.sin(now/260 + star.phase);
+        ctx.globalAlpha = alpha * twinkle;
+        ctx.fillStyle = star.color;
         ctx.beginPath();
-        ctx.arc(s.x,s.y,s.r*(.8+pulse*.45),0,Math.PI*2);
+        ctx.arc(star.x*width, star.y*height, star.r*(active && blend>.75 ? 1.12 : 1), 0, Math.PI*2);
         ctx.fill();
-        if (pulse>.91 && s.r>1.1) {
-          ctx.globalAlpha = pulse*.42;
-          ctx.fillRect(s.x-3,s.y-.35,6,.7);
-          ctx.fillRect(s.x-.35,s.y-3,.7,6);
-        }
       }
       ctx.globalAlpha = 1;
-
-      /* Formation switches between spiral, ring and twin-arm */
-      const arms = formation%3===0 ? 3 : formation%3===1 ? 5 : 2;
-      for (let i=0;i<720;i++) {
-        const t=i/720;
-        const arm=i%arms;
-        const angle=t*Math.PI*7+arm*(Math.PI*2/arms)+rotation;
-        const spiral=scale*(.08+.98*t);
-        const ring=scale*(.58+.13*Math.sin(t*Math.PI*2+rotation));
-        const blend=.5-.5*Math.cos(morph*Math.PI*2);
-        const radius=spiral*(1-blend)+ring*blend;
-        const scatter=(1-t)*7+1.5;
-        const x=cx+Math.cos(angle)*radius+rand(-scatter,scatter);
-        const y=cy+Math.sin(angle)*radius*.47+rand(-scatter,scatter);
-
-        ctx.globalAlpha=Math.max(.05,.16+.55*(1-t)+.18*Math.sin(now/700+i));
-        ctx.fillStyle="#cfff35";
-        ctx.beginPath();
-        ctx.arc(x,y,rand(.35,1.15),0,Math.PI*2);
-        ctx.fill();
-      }
-      ctx.globalAlpha=1;
     }
 
     function animate(now) {
       draw(now);
-      if (!reduced) frame=requestAnimationFrame(animate);
+      if (!reduced) frame = requestAnimationFrame(animate);
     }
 
     resize();
-    if (!reduced) frame=requestAnimationFrame(animate);
-    addEventListener("resize",resize,{passive:true});
-    document.addEventListener("visibilitychange",()=>{
+    if (!reduced) frame = requestAnimationFrame(animate);
+    addEventListener("resize", resize, {passive:true});
+    document.addEventListener("visibilitychange", () => {
       if (document.hidden) cancelAnimationFrame(frame);
-      else if (!reduced) frame=requestAnimationFrame(animate);
+      else if (!reduced) frame = requestAnimationFrame(animate);
     });
   }
 
@@ -380,6 +337,6 @@
   const accountButton=$("#acctBtn");
   if (accountButton) accountButton.onclick=openDOAccount;
 
-  startGalaxy();
+  startStars();
   loadMembership();
 })();
