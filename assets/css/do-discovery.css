@@ -54,3 +54,22 @@
  .do-wishlist-item button{padding:7px;font-size:9px}
 }
 @media(prefers-reduced-motion:reduce){.do-category,.do-save-piece{transition:none}}
+
+
+/* DO lookbook — original garment concept artwork */
+.do-lookbook{background:#0a0b09}
+.do-lookbook-head{display:flex;justify-content:space-between;align-items:flex-end;gap:22px;margin-bottom:28px}
+.do-lookbook-head h2{margin-bottom:0}
+.do-lookbook-head .lead{max-width:350px;font-size:13px}
+.do-lookbook-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.do-lookbook-card{display:block;min-width:0;overflow:hidden;border:1px solid rgba(238,241,229,.14);background:#11130f;transition:transform .3s,border-color .3s}
+.do-lookbook-card:hover{transform:translateY(-5px);border-color:rgba(184,255,36,.65)}
+.do-lookbook-art{aspect-ratio:4/5;overflow:hidden;background:#d9d5ca}
+.do-lookbook-art img{width:100%;height:100%;object-fit:cover;transition:transform .55s}
+.do-lookbook-card:hover .do-lookbook-art img{transform:scale(1.035)}
+.do-lookbook-info{padding:15px 14px 17px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.do-lookbook-info strong{font-size:12px;letter-spacing:.09em;text-transform:uppercase}
+.do-lookbook-info span{color:#b8ff24;font-size:18px}
+.do-lookbook-note{margin-top:16px;color:#858a7d;font-size:10px;letter-spacing:.08em;line-height:1.6}
+@media(max-width:900px){.do-lookbook-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.do-lookbook-head{display:block}.do-lookbook-head .lead{margin-top:12px}}
+@media(max-width:420px){.do-lookbook-grid{gap:8px}.do-lookbook-info{padding:12px 10px}.do-lookbook-info strong{font-size:10px}}
