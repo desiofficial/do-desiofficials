@@ -165,7 +165,8 @@ dialog.drawer{margin:0 0 0 auto;height:100vh;max-height:100vh;max-width:460px;bo
 .gate.hide{opacity:0;visibility:hidden}
 .gate button{border:1px solid var(--acc);color:var(--acc);padding:15px 28px;letter-spacing:.3em;font-size:12px;font-weight:700}
 .gate button:hover{background:var(--acc);color:#000}
-.rev{opacity:0;transform:translateY(26px);transition:.9s var(--ease)}
+/* Keep editorial content visible even if an observer is delayed or blocked. */
+.rev{opacity:1;transform:none;transition:opacity .5s var(--ease),transform .5s var(--ease)}
 .rev.in{opacity:1;transform:none}
 .orders li{list-style:none;border:1px solid var(--line);padding:12px 14px;margin-top:10px;font-size:13px}
 .social{display:flex;gap:10px;margin-top:18px}
@@ -367,7 +368,24 @@ nav.main a:hover,nav.main a.on{color:var(--acc)}
       <h2>DESIGNED TO<br>BE DISTINCT.</h2>
       <p class="lead">Not just clothing. A statement.</p>
     </div>
-    <div class="grid" id="productGrid"></div>
+    <div class="grid" id="productGrid">
+      <!-- Immediate, no-JavaScript catalogue fallback. The live product loader replaces these cards when the API responds. -->
+      <button class="card" type="button" aria-label="Full-Sleeve T-Shirt, ₹4,999">
+        <div class="ph"><img src="assets/images/3.png" alt="DESI OFFICIALS Full-Sleeve T-Shirt" loading="eager" decoding="async"></div>
+        <div class="meta"><h3>Full-Sleeve T-Shirt</h3><span class="code">DO / 001</span></div>
+        <p class="price">FROM ₹4,999</p>
+      </button>
+      <button class="card" type="button" aria-label="Joggers, ₹9,999">
+        <div class="ph"><img src="assets/images/4.png" alt="DESI OFFICIALS Joggers" loading="eager" decoding="async"></div>
+        <div class="meta"><h3>Joggers</h3><span class="code">DO / 002</span></div>
+        <p class="price">FROM ₹9,999</p>
+      </button>
+      <button class="card" type="button" aria-label="Signature Hoodie, ₹11,999">
+        <div class="ph"><img src="assets/images/5.png" alt="DESI OFFICIALS Signature Hoodie" loading="eager" decoding="async"></div>
+        <div class="meta"><h3>Signature Hoodie</h3><span class="code">DO / 003</span></div>
+        <p class="price">FROM ₹11,999</p>
+      </button>
+    </div>
   </div>
 </section>
 
