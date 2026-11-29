@@ -1,5 +1,6 @@
-const REDIRECT_URI =
-  "https://do-desiofficials.desioficials.workers.dev/auth/google/callback";
+function getRedirectUri(request) {
+  return new URL("/auth/google/callback", request.url).toString();
+}
 
 const ADMIN_EMAILS = [
   "desioficials@gmail.com",
@@ -456,7 +457,7 @@ async function googleLogin(request, env) {
 
   googleURL.searchParams.set(
     "redirect_uri",
-    REDIRECT_URI
+    getRedirectUri(request)
   );
 
   googleURL.searchParams.set("response_type", "code");
@@ -531,7 +532,7 @@ async function googleCallback(request, env) {
           code,
           client_id: env.GOOGLE_CLIENT_ID,
           client_secret: env.GOOGLE_CLIENT_SECRET,
-          redirect_uri: REDIRECT_URI,
+          redirect_uri: getRedirectUri(request),
           grant_type: "authorization_code"
         })
       }

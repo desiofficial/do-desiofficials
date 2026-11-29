@@ -4,6 +4,11 @@
   "name": "do-desiofficials",
   "main": "worker.js",
   "compatibility_date": "2026-11-21",
+  "vars": {
+    "UPI_ID": "mrlast1997@okhdfcbank",
+    "PAYEE_NAME": "DESI OFFICIALS",
+    "UPI_PAYEE_NAME": "DESI OFFICIALS"
+  },
   "assets": {
     "directory": "./",
     "binding": "ASSETS",
