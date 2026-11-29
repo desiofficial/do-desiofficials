@@ -64,3 +64,8 @@
 .dm-orbit img{width:56%;margin:0;position:relative;z-index:1;filter:drop-shadow(0 0 14px rgba(215,255,58,.6))}
 @keyframes dmPulse{50%{opacity:.4;transform:scale(1.08)}}
 @media (prefers-reduced-motion:reduce){.dm-card::before,.dm-orbit::before,.dm-orbit::after{animation:none}}
+
+/* Keep the DO identity dialog close control above all modal content. */
+.dm-dlg{z-index:1001;max-height:min(88vh,760px);overflow-y:auto;overscroll-behavior:contain}
+.dm-dlg .dm-x{z-index:2;display:grid;place-items:center;width:38px;height:38px;padding:0;position:absolute;top:8px;right:8px;border:1px solid var(--line);background:#10130e;color:var(--fg);cursor:pointer;pointer-events:auto;line-height:1}
+.dm-dlg .dm-x:hover,.dm-dlg .dm-x:focus-visible{border-color:var(--acc);color:var(--acc);outline:2px solid transparent}
