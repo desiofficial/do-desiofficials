@@ -1,0 +1,18 @@
+{
+  "name": "do-desiofficials",
+  "private": true,
+  "version": "1.0.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "check": "node scripts/check-project.mjs",
+    "build": "npm run check",
+    "preview": "wrangler preview",
+    "deploy": "wrangler deploy",
+    "migrate:preview": "wrangler d1 migrations apply PREVIEW_DB --remote --config wrangler.preview-migrations.jsonc"
+  },
+  "devDependencies": {
+    "wrangler": "4.135.0"
+  }
+}
