@@ -236,6 +236,9 @@ nav.main a:hover,nav.main a.on{color:var(--acc)}
 .lifetime-separate{font-size:11px;color:var(--mute);border-top:1px solid var(--line);padding-top:12px;margin-top:14px}
 @media(max-width:760px){.lifetime-preview{grid-template-columns:1fr;padding:18px;gap:22px}.lifetime-card{min-height:180px}.bar{gap:9px}.logo img{height:30px}.ibtn{width:39px;height:39px}}
 @media(prefers-reduced-motion:reduce){.menu{transition:none}.menu.open a{animation:none}}
+
+/* Checkout: calm, guided and thumb-friendly */
+.checkout-progress{display:flex;align-items:center;gap:8px;margin:4px 0 14px;font-size:9px;letter-spacing:.12em;color:var(--mute);white-space:nowrap}.checkout-progress span.active{color:var(--acc);font-weight:800}.checkout-progress i{height:1px;flex:1;min-width:8px;background:var(--line)}.checkout-hint{color:var(--mute);font-size:12px;line-height:1.55;margin-bottom:18px}#checkoutForm input,#checkoutForm textarea{border-radius:5px;min-height:46px}#checkoutForm input::placeholder,#checkoutForm textarea::placeholder{color:#666;font-size:13px}.checkout-submit{width:100%;min-height:50px}.payment-choice{border:1px solid var(--line);padding:12px 14px;margin-top:14px;background:var(--bg2)}.payment-choice strong{font-size:12px;letter-spacing:.12em;text-transform:uppercase}.payment-choice p{margin-top:4px}@media(max-width:480px){.checkout-progress{font-size:8px;gap:5px}.checkout-progress i{min-width:5px}}
 </style>
 </head>
 <body>
@@ -548,11 +551,13 @@ nav.main a:hover,nav.main a.on{color:var(--acc)}
     <div id="cLines"></div>
     <div id="cFoot" hidden>
       <div class="tot"><span>TOTAL</span><span id="cTotal"></span></div>
+      <div class="checkout-progress" aria-label="Checkout steps"><span class="active">01 · DELIVERY</span><i></i><span>02 · PAYMENT</span><i></i><span>03 · CONFIRMATION</span></div>
+      <p class="checkout-hint">Enter delivery details, then continue to your UPI payment screen. Your total is calculated securely on the server.</p>
       <form id="checkoutForm" novalidate>
         <label>Full name<input name="name" required autocomplete="name"></label>
         <div class="row2"><label>Phone<input name="phone" type="tel" required autocomplete="tel"></label><label>Pincode<input name="pin" required inputmode="numeric" autocomplete="postal-code"></label></div>
         <label>Delivery address<textarea name="address" required style="min-height:80px" autocomplete="street-address"></textarea></label>
-        <button class="btn solid" type="submit" style="justify-content:center">CONTINUE TO PAYMENT ↗</button>
+        <button class="btn solid" type="submit" style="justify-content:center">CONTINUE TO UPI PAYMENT ↗</button>
         <p class="note">Payment is by UPI only (GPay, PhonePe, Paytm, BHIM and more). You'll see the QR on the next step.</p>
       </form>
     </div>
@@ -583,7 +588,7 @@ const CONFIG = {
      a backup used if the orders API can't be reached. PAYEE_NAME is the brand name shown in the UPI app. */
   UPI_ID: "mrlast1997@okhdfcbank",
   PAYEE_NAME: "DO DESI OFFICIALS",
-  SHOW_UPI_ID: true        // false = show only the QR / pay button, hide the UPI ID text
+  SHOW_UPI_ID: false        // Keep the payee VPA out of the visible checkout UI.
 };
 /* ============ QR code generator (no external library) ============ */
 /* Minimal QR Code generator: byte mode, error correction M, versions 1-10 (up to ~213 bytes). */
@@ -951,7 +956,7 @@ function openPay(o){
   const f=el("form",{class:"paybox",novalidate:""});
   const inp=el("input",{name:"utr",inputmode:"numeric",maxlength:"14",placeholder:"12-digit UTR / reference number",autocomplete:"off","aria-label":"UTR number"});
   const btn=el("button",{class:"btn solid",type:"submit",style:"justify-content:center"},"I'VE PAID — CONFIRM ↗");
-  f.append(el("label",{},"UTR / transaction reference",inp),btn,el("p",{class:"note"},"Not paid yet? Close this window — you can finish payment later from the ◎ icon. Orders unpaid for 24 hours may be cancelled."));
+  f.append(el("label",{},"UPI transaction reference",inp),btn,el("p",{class:"note"},"Not paid yet? Close this window — you can finish payment later from the ◎ icon. Orders unpaid for 24 hours may be cancelled."));
   f.addEventListener("submit",ev=>{ev.preventDefault();confirmPay(o,inp.value.replace(/\s/g,""),btn)});
   b.append(f);
   payDlg.showModal();
