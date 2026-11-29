@@ -633,7 +633,7 @@
     }
 
     box.replaceChildren(
-      ...Object.entries(S.cfg.plans).map(([key, plan]) => {
+      ...Object.entries(S.cfg.plans).filter(([key]) => key !== "life").map(([key, plan]) => {
         const months = key === "m12" ? 12 : key === "m6" ? 6 : 1;
         const saving = S.cfg.plans.m1.price * months - plan.price;
 
@@ -653,7 +653,7 @@
 
           h("ul", {},
             h("li", {}, "Early access to drops"),
-            h("li", {}, "Unique DOs bidding"),
+            h("li", {}, "Members-only releases"),
             h("li", {}, "Your DO ID and history")
           ),
 
@@ -762,7 +762,7 @@
       const paid = membership.membership || {};
 
       const active = paid.status === "ACTIVE" &&
-        (!paid.expires_at ||
+        (paid.level === "life" || !!paid.expires_at &&
           new Date(paid.expires_at).getTime() > Date.now());
 
       S.user = {
@@ -790,6 +790,7 @@
 
   window.DOMembership = {
     openAuth,
+    openPay,
     cardEl,
     refresh,
 
