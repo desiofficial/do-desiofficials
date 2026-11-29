@@ -840,12 +840,12 @@ function openProduct(p){
     b.onclick=()=>{fillPh(frame,u,p.name);$$("button",th).forEach(x=>x.classList.toggle("on",x===b))};th.append(b);
   });
   $("#pAdd").disabled=sold;$("#pBuy").disabled=sold;$("#pAdd").textContent=sold?"SOLD OUT":"ADD TO CART ↗";
-  $("#pQty").textContent=1;$("#pSizeErr").textContent="";
+  $("#pQty").textContent=1;$("#pSizeErr").textContent="";$("#pMinus").disabled=true;$("#pPlus").disabled=true;
   const s=$("#pSizes");s.replaceChildren();
-  p.sizes.forEach(z=>{const stock=Number(p.stock_by_size?.[z]||0);const b=el("button",{type:"button","aria-pressed":"false",disabled:stock<1},stock>0?z:z+" · SOLD OUT");b.onclick=()=>{if(stock<1)return;curSize=z;curQty=1;$("#pQty").textContent="1";$("#pPlus").disabled=stock<=1;$("#pAdd").disabled=false;$("#pBuy").disabled=false;$("button",s).forEach(x=>{x.classList.toggle("on",x===b);x.setAttribute("aria-pressed",x===b)});$("#pSizeErr").textContent=""};s.append(b)});
+  p.sizes.forEach(z=>{const stock=Number(p.stock_by_size?.[z]||0);const b=el("button",{type:"button","aria-pressed":"false",disabled:stock<1},stock>0?z:z+" · SOLD OUT");b.onclick=()=>{if(stock<1)return;curSize=z;curQty=1;$("#pQty").textContent="1";$("#pMinus").disabled=true;$("#pPlus").disabled=stock<=1;$("#pAdd").disabled=false;$("#pBuy").disabled=false;$("button",s).forEach(x=>{x.classList.toggle("on",x===b);x.setAttribute("aria-pressed",x===b)});$("#pSizeErr").textContent=""};s.append(b)});
   pDlg.showModal();
 }
-$("#pMinus").onclick=()=>{curQty=Math.max(1,curQty-1);$("#pQty").textContent=curQty;$("#pPlus").disabled=curQty>=Number(cur?.stock_by_size?.[curSize]||0)};
+$("#pMinus").onclick=()=>{curQty=Math.max(1,curQty-1);$("#pQty").textContent=curQty;$("#pMinus").disabled=curQty<=1;$("#pPlus").disabled=curQty>=Number(cur?.stock_by_size?.[curSize]||0)};
 $("#pPlus").onclick=()=>{const max=Number(cur?.stock_by_size?.[curSize]||0);curQty=Math.min(max,curQty+1);$("#pQty").textContent=curQty;$("#pPlus").disabled=curQty>=max};
 function needSize(){if(!curSize){$("#pSizeErr").textContent="— select an available size";return true}const stock=Number(cur?.stock_by_size?.[curSize]||0);if(stock<1||curQty>stock){$("#pSizeErr").textContent="— only "+stock+" available";return true}return false}
 $("#pAdd").onclick=()=>{if(needSize())return;if(addToCart(cur.id,curSize,curQty)){pDlg.close();toast(cur.name+" ("+curSize+") added to cart")}};
@@ -864,6 +864,7 @@ function openDirectCheckout(){
   $("#cTotal").textContent=inr(p.price*curQty);
   $("#cFoot").hidden=false;
   $("#cDlg .dhead h3").textContent="DIRECT CHECKOUT";
+  $("#checkoutForm button[type=submit]").disabled=false;
   $("#cDlg").showModal();
 }
 $("#pBuy").onclick=()=>{if(needSize())return;pDlg.close();openDirectCheckout()};
