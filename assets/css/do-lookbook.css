@@ -1,0 +1,44 @@
+/* DO LOOKBOOK + COLLECTION RESTORE
+   Explicit section-scoped rules: keep the original editorial image proportions
+   and prevent generic .grid responsive rules from collapsing the catalogue. */
+
+#do-lookbook{background:#0b0d09;overflow:hidden}
+#do-lookbook .do-lookbook-head{display:flex;justify-content:space-between;align-items:flex-end;gap:28px;margin-bottom:34px}
+#do-lookbook .do-lookbook-head .lead{max-width:390px}
+#do-lookbook .do-lookbook-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;align-items:start}
+#do-lookbook .do-lookbook-card{display:block;min-width:0;color:#f3f2eb}
+#do-lookbook .do-lookbook-art{position:relative;aspect-ratio:4/5;overflow:hidden;background:#e5e1d7;border:1px solid rgba(238,241,229,.14)}
+#do-lookbook .do-lookbook-art img{display:block;width:100%;height:100%;max-width:none;object-fit:contain;padding:0;transition:transform .55s cubic-bezier(.2,.7,.2,1)}
+#do-lookbook .do-lookbook-card:hover .do-lookbook-art img{transform:scale(1.035)}
+#do-lookbook .do-lookbook-info{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:13px 2px;border-bottom:1px solid rgba(238,241,229,.18)}
+#do-lookbook .do-lookbook-info strong{font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+#do-lookbook .do-lookbook-info span{color:#b8ff24;font-size:18px}
+#do-lookbook .do-lookbook-note{margin-top:22px;color:#8e9685;font-size:9px;letter-spacing:.13em;line-height:1.7}
+
+/* Product catalogue: three editorial columns on wide screens, two on phones. */
+#collection #productGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(12px,2vw,24px);align-items:start;margin-top:36px}
+#collection #productGrid>.do-product-shell{display:block;min-width:0;width:100%}
+#collection #productGrid .do-product-shell>.card{display:block;width:100%;height:100%;text-align:left}
+#collection #productGrid .do-product-shell .ph{display:block;width:100%;aspect-ratio:4/5;overflow:hidden;background:#11140f;border:1px solid rgba(238,241,229,.14)}
+#collection #productGrid .do-product-shell .ph img{display:block;width:100%;height:100%;object-fit:contain;padding:5%;transition:transform .55s ease}
+#collection #productGrid .do-product-shell>.card:hover .ph img{transform:scale(1.035)}
+#collection #productGrid .do-product-shell .meta{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:12px}
+#collection #productGrid .do-product-shell .meta h3{font-size:clamp(13px,1.5vw,18px);line-height:1.2}
+#collection #productGrid .do-product-shell .meta .code{font-size:9px;letter-spacing:.12em}
+#collection #productGrid .do-product-shell .price{margin-top:5px;font-size:12px}
+
+@media(max-width:900px){
+ #do-lookbook .do-lookbook-head{align-items:flex-start;flex-direction:column;gap:12px}
+ #do-lookbook .do-lookbook-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+ #collection #productGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+}
+@media(max-width:420px){
+ #do-lookbook .do-lookbook-grid{gap:10px}
+ #do-lookbook .do-lookbook-info strong{font-size:10px}
+ #collection #productGrid{gap:10px}
+ #collection #productGrid .do-product-shell .meta{display:block}
+ #collection #productGrid .do-product-shell .meta .code{display:block;margin-top:4px}
+}
+@media(prefers-reduced-motion:reduce){
+ #do-lookbook .do-lookbook-art img,#collection #productGrid .do-product-shell .ph img{transition:none}
+}
