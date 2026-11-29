@@ -103,3 +103,24 @@
 @media(prefers-reduced-motion:reduce){
  #collection .do-product-shell .ph,#collection .do-product-shell .ph img{transition:none}
 }
+
+/* DO MIX LAB — local outfit planning, separate from cart and checkout */
+.do-mix-lab{margin:22px 0 28px;padding:clamp(18px,3vw,26px);border:1px solid rgba(184,255,36,.25);background:radial-gradient(80% 140% at 100% 0,rgba(184,255,36,.08),transparent 65%),#090c08}
+.do-mix-head{display:flex;justify-content:space-between;gap:18px;align-items:flex-end;margin-bottom:16px}
+.do-mix-head h3{font-size:clamp(20px,3vw,30px);letter-spacing:-.04em;margin:5px 0}
+.do-mix-head p:last-child{max-width:440px;color:#9da594;font-size:12px;line-height:1.6}
+.do-mix-status{font-size:10px;letter-spacing:.14em;color:#c5f36b;white-space:nowrap}
+.do-mix-items{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.do-mix-empty{grid-column:1/-1;padding:18px;border:1px dashed rgba(238,241,229,.18);color:#92998a;font-size:12px}
+.do-mix-item{position:relative;display:grid;grid-template-columns:46px minmax(0,1fr) 28px;gap:9px;align-items:center;min-width:0;padding:8px;border:1px solid rgba(238,241,229,.12);background:#11150e}
+.do-mix-item img{width:46px;height:54px;object-fit:contain;background:#1a1e15}
+.do-mix-item span{font-size:11px;line-height:1.35;color:#e3e9d9}
+.do-mix-item button{width:28px;height:28px;border:1px solid rgba(238,241,229,.2);color:#d8e2cc;font-size:18px}
+.do-mix-foot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:16px;padding-top:12px;border-top:1px solid rgba(238,241,229,.12)}
+.do-mix-foot strong{font-size:12px;color:#c5f36b}.do-mix-foot span{font-size:10px;color:#858d7c}
+.do-mix-add{position:relative;z-index:5;display:block;width:calc(100% - 24px);margin:0 12px 12px;padding:11px 9px;border:1px solid rgba(184,255,36,.45);background:rgba(184,255,36,.07);color:#dfffaa;font-size:9px;font-weight:800;letter-spacing:.12em;text-align:center}
+.do-mix-add[aria-pressed="true"]{background:#b8ff24;color:#080a07}
+.do-mix-add:focus-visible,.do-mix-item button:focus-visible{outline:2px solid white;outline-offset:3px}
+@media(max-width:760px){.do-mix-head{display:block}.do-mix-status{display:block;margin-top:10px}.do-mix-items{grid-template-columns:repeat(2,minmax(0,1fr))}.do-mix-foot{display:grid}}
+@media(max-width:380px){.do-mix-items{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.do-mix-add{transition:none}}
