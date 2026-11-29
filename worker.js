@@ -1793,6 +1793,20 @@ async function placeBid(request, env) {
   await settleExpiredAuctions(env);
 
   const now = new Date().toISOString();
+  const membership = await env.DB.prepare(`
+    SELECT id
+    FROM memberships
+    WHERE customer_id = ?
+      AND membership_status = 'ACTIVE'
+      AND expires_at > ?
+    LIMIT 1
+  `).bind(auth.user.customerId, now).first();
+
+  if (!membership) {
+    return json({
+      error: "An active DO membership is required to place a bid."
+    }, 403);
+  }
 
   const result = await env.DB.prepare(`
     INSERT INTO bids (
