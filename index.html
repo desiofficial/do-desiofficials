@@ -821,7 +821,8 @@ async function loadProducts(){
      In that case keep the public storefront useful with the confirmed launch catalogue. */
   const visibleApiProducts=apiProducts.filter(p=>p.status!=="archived");
   PRODUCTS=visibleApiProducts.length?apiProducts:FALLBACK_PRODUCTS.map(cleanProduct).filter(Boolean);
-  cart=cart.filter(l=>{const p=prodById(l.id);return p&&p.status==="live"&&p.sizes.includes(l.size)});
+  cart=cart.filter(l=>{const p=prodById(l.id);return p&&p.status==="live"});
+  cart=cart.map(l=>{const p=prodById(l.id),stock=Number(p?.stock_by_size?.[l.size]||0);return {...l,qty:stock>0?Math.min(l.qty,stock):l.qty}});
   store.set("do-cart",cart);
   renderProducts();renderCart();renderArchive();
 }
