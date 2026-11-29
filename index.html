@@ -188,6 +188,46 @@ dialog.pay{max-width:min(460px,94vw)}
  .row2{grid-template-columns:1fr}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}html{scroll-behavior:auto}.rev{opacity:1;transform:none}}
+
+/* DO visual refinement — compact type, clearer hierarchy, neon accents and a left navigation drawer. */
+:root{--acc:#b8ff24;--acc-soft:rgba(184,255,36,.12)}
+body{font-size:14px}
+.lead{font-size:15px;line-height:1.65}
+h2{font-size:clamp(31px,5.4vw,66px)}
+#home h1{font-size:clamp(48px,11.5vw,164px)}
+.btn{font-size:11px;letter-spacing:.16em;padding:13px 22px}
+.eyebrow{font-size:10px;letter-spacing:.22em}
+.meta h3{font-size:18px}
+.tile b{font-size:23px}
+.menu{inset:0 auto 0 0;width:min(420px,88vw);max-width:100%;padding:22px 24px;overflow-y:auto;overflow-x:hidden;border-right:1px solid rgba(184,255,36,.3);box-shadow:24px 0 80px rgba(0,0,0,.55);background:radial-gradient(110% 55% at 0 0,rgba(184,255,36,.13),transparent 62%),#070807;transform:translateX(-102%);transition:transform .42s var(--ease);display:flex;visibility:hidden}
+.menu.open{display:flex;visibility:visible;transform:translateX(0)}
+.menu::after{content:"";position:fixed;inset:0 0 0 100%;width:calc(100vw - min(420px,88vw));background:rgba(0,0,0,.68);backdrop-filter:blur(4px);pointer-events:none}
+.menu .top{margin-bottom:24px}
+.menu a{font-size:clamp(23px,5vw,30px);padding:12px 0;letter-spacing:-.02em}
+.menu a small{font-size:10px;min-width:28px}
+.menu a:hover,.menu a:focus-visible{color:var(--acc);transform:translateX(6px)}
+.burger{display:grid!important;border-color:var(--line);background:rgba(184,255,36,.045)}
+.burger:hover{border-color:var(--acc);box-shadow:0 0 18px rgba(184,255,36,.12)}
+nav.main a{font-size:10px;letter-spacing:.16em}
+nav.main a:hover,nav.main a.on{color:var(--acc)}
+.icons .ibtn{font-size:17px}
+.btn.solid,.count{background:var(--acc);border-color:var(--acc)}
+.big em,.eyebrow.neon,.neon-word{color:var(--acc);text-shadow:0 0 16px rgba(184,255,36,.18)}
+.lifetime-preview{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,.9fr);gap:34px;align-items:center;margin-top:42px;padding:28px;border:1px solid rgba(184,255,36,.25);background:radial-gradient(70% 100% at 100% 0,rgba(184,255,36,.09),transparent 65%),#090a08}
+.lifetime-card{position:relative;aspect-ratio:1.586/1;min-height:190px;overflow:hidden;padding:18px;border:1px solid var(--acc);border-radius:14px;background:radial-gradient(circle at 82% 20%,rgba(184,255,36,.25),transparent 36%),linear-gradient(135deg,#171b10,#050605 68%);box-shadow:0 0 24px rgba(184,255,36,.12),inset 0 0 28px rgba(184,255,36,.07);display:flex;flex-direction:column;justify-content:space-between}
+.lifetime-card::after{content:"DO";position:absolute;right:10px;bottom:-34px;font-size:clamp(100px,18vw,180px);font-weight:900;line-height:1;color:rgba(184,255,36,.07);pointer-events:none}
+.lifetime-card>*{position:relative;z-index:1}
+.lifetime-card-top,.lifetime-card-bottom{display:flex;justify-content:space-between;gap:8px;font-size:9px;letter-spacing:.18em;color:#cbd4bd}
+.lifetime-card-top strong{color:var(--acc)}
+.lifetime-card-name{font-size:clamp(17px,3vw,26px);font-weight:900;letter-spacing:.06em;text-transform:uppercase}
+.lifetime-card-id{color:var(--acc);font-size:clamp(14px,2.4vw,19px);font-weight:800;letter-spacing:.12em}
+.lifetime-copy h3{font-size:clamp(23px,3vw,34px);line-height:1.08;margin:8px 0 12px}
+.lifetime-price{font-size:34px;font-weight:900;color:var(--acc);margin:12px 0 2px}
+.lifetime-copy ul{list-style:none;display:grid;gap:8px;margin:16px 0;color:var(--mute);font-size:13px}
+.lifetime-copy li::before{content:"✳ ";color:var(--acc)}
+.lifetime-separate{font-size:11px;color:var(--mute);border-top:1px solid var(--line);padding-top:12px;margin-top:14px}
+@media(max-width:760px){.lifetime-preview{grid-template-columns:1fr;padding:18px;gap:22px}.lifetime-card{min-height:180px}.bar{gap:9px}.logo img{height:30px}.ibtn{width:39px;height:39px}}
+@media(prefers-reduced-motion:reduce){.menu{transition:none}.menu.open a{animation:none}}
 </style>
 </head>
 <body>
@@ -293,6 +333,21 @@ dialog.pay{max-width:min(460px,94vw)}
       <div><span class="eyebrow">03 / Identity</span><h3>YOUR DO ID</h3><p>Your own account, membership status and purchase history.</p></div>
     </div>
     <div class="joinbox rev" id="joinBox"></div>
+    <div class="lifetime-preview rev" id="doLifetimePreview">
+      <div class="lifetime-card" id="doLifetimeCard" aria-label="Preview of the lifetime DO identity card">
+        <div class="lifetime-card-top"><span>DESI OFFICIALS</span><strong>✳ LIFETIME ID</strong></div>
+        <div><div class="lifetime-card-name">YOUR NAME</div><div class="lifetime-card-id">DO • 000000</div><div class="note" style="margin-top:5px">LIFETIME MEMBER · INDIA</div></div>
+        <div class="lifetime-card-bottom"><span>BEYOND FASHION.</span><span>DESIOFFICIALS.COM</span></div>
+      </div>
+      <div class="lifetime-copy">
+        <p class="eyebrow neon">A separate lifetime identity</p>
+        <h3>ONE ID.<br><span class="neon-word">FOR LIFE.</span></h3>
+        <p class="lead">Preview your DO identity card before joining. A one-time registration — not a monthly or yearly subscription.</p>
+        <div class="lifetime-price">₹49 <span class="note">/ one time</span></div>
+        <ul><li>Lifetime DO Desi Officials identity</li><li>Flat ₹49 off eligible DO product orders — once per order</li><li>Your digital card in your account</li></ul>
+        <p class="lifetime-separate">This lifetime DO ID is separate from the optional 1, 6 and 12-month membership plans above. Secure automatic payment activation is being prepared; no payment is collected from this preview.</p>
+      </div>
+    </div>
   </div>
 </section>
 
@@ -594,9 +649,10 @@ const sentMsg={sent:"Sent. We'll get back to you soon.",whatsapp:"Opening WhatsA
   $("#enter").onclick=close;
   document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!g.classList.contains("hide"))close()});
   const m=$("#menu"),b=$("#burger");
-  const setMenu=o=>{m.classList.toggle("open",o);b.setAttribute("aria-expanded",o);m.setAttribute("aria-hidden",!o);document.body.style.overflow=o?"hidden":""};
-  b.onclick=()=>setMenu(true);$("#menuClose").onclick=()=>setMenu(false);
-  $$("a",m).forEach(a=>a.onclick=()=>setMenu(false));
+  const setMenu=o=>{m.classList.toggle("open",o);b.setAttribute("aria-expanded",String(o));m.setAttribute("aria-hidden",String(!o));document.body.style.overflow=o?"hidden":"";if(o){m.querySelector("a")?.focus()}else if(document.activeElement&&m.contains(document.activeElement)){b.focus()}};
+  b.onclick=()=>setMenu(!m.classList.contains("open"));$("#menuClose").onclick=()=>setMenu(false);
+  $("a",m).forEach(a=>a.onclick=()=>setMenu(false));
+  m.addEventListener("click",e=>{if(e.target===m)setMenu(false)});
   document.addEventListener("keydown",e=>{if(e.key==="Escape")setMenu(false)});
   if(CONFIG.WHATSAPP){const w=$("#waLink");w.hidden=false;w.href="https://wa.me/"+CONFIG.WHATSAPP;w.target="_blank";w.rel="noopener"}
 })();
