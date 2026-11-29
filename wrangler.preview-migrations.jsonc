@@ -1,0 +1,11 @@
+{
+  "$schema": "https://raw.githubusercontent.com/cloudflare/workers-sdk/main/packages/wrangler/config-schema.json",
+  "d1_databases": [
+    {
+      "binding": "PREVIEW_DB",
+      "database_name": "do-desiofficials-test",
+      "database_id": "558093c7-a4a5-4d1f-8409-f7f846c26948",
+      "migrations_dir": "migrations"
+    }
+  ]
+}
