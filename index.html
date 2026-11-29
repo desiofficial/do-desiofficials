@@ -341,15 +341,15 @@ nav.main a:hover,nav.main a.on{color:var(--acc)}
     <div class="do-lookbook-grid rev">
       <a class="do-lookbook-card" href="#collection" aria-label="Shop the full-sleeve T-shirt in the Collection">
         <div class="do-lookbook-art"><img src="assets/images/3.png" alt="Original DESI OFFICIALS full-sleeve T-shirt product photograph" loading="lazy"></div>
-        <div class="do-lookbook-info"><strong>Full-Sleeve T-Shirt</strong><span>↗</span></div>
+        <div class="do-lookbook-info"><strong>Full-Sleeve T-Shirt</strong><span>₹4,999</span></div>
       </a>
       <a class="do-lookbook-card" href="#collection" aria-label="Shop DO joggers in the Collection">
         <div class="do-lookbook-art"><img src="assets/images/4.png" alt="Original DESI OFFICIALS joggers product photograph" loading="lazy"></div>
-        <div class="do-lookbook-info"><strong>Joggers</strong><span>↗</span></div>
+        <div class="do-lookbook-info"><strong>Joggers</strong><span>₹9,999</span></div>
       </a>
       <a class="do-lookbook-card" href="#collection" aria-label="Shop the signature hoodie in the Collection">
         <div class="do-lookbook-art"><img src="assets/images/5.png" alt="Original DESI OFFICIALS signature hoodie product photograph" loading="lazy"></div>
-        <div class="do-lookbook-info"><strong>Signature Hoodie</strong><span>↗</span></div>
+        <div class="do-lookbook-info"><strong>Signature Hoodie</strong><span>₹11,999</span></div>
       </a>
       <a class="do-lookbook-card" href="#unique" aria-label="View the exclusive Unique DO hoodie">
         <div class="do-lookbook-art"><img src="assets/images/6.jpg" alt="Unique DO hoodie shown from front, back and detail views" loading="lazy"></div>
@@ -688,6 +688,13 @@ function el(tag,attrs={},...kids){const e=document.createElement(tag);for(const[
 function validEmail(v){return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)}
 function validPhone(v){return v.replace(/\D/g,"").length>=10}
 function img(src,alt){const i=el("img",{src,alt,loading:"lazy",decoding:"async"});return i}
+const normalizeProductImage=u=>{
+  if(typeof u!=="string")return "";
+  const value=u.trim().replace(/^\.\//,"").replace(/^\//,"");
+  if(/^assets\/images\/[\w.\-]{1,80}$/.test(value))return value;
+  if(/^api\/img\/[a-f0-9]{16}$/.test(value))return "/"+value;
+  return "";
+};
 const okImg=u=>typeof u==="string"&&/^(\/api\/img\/[a-f0-9]{16}|assets\/images\/[\w.\-]{1,80})$/.test(u);
 /* Fill a frame with an auto-fitted photo (full picture + blurred backdrop). */
 function fillPh(box,src,alt){
@@ -741,12 +748,20 @@ function cleanProduct(p){
   if(typeof sizes==="string"){try{sizes=JSON.parse(sizes)}catch{sizes=sizes.split(",")}}
   let images=p.images;
   if(typeof images==="string"){try{images=JSON.parse(images)}catch{images=[]}}
-  if(!Array.isArray(images)&&p.image_url)images=[p.image_url];
+  if(!Array.isArray(images))images=[];
+  if(!images.length&&p.image_url)images=[p.image_url];
   const status=p.status==="closed"?"soldout":(["live","soldout","archived"].includes(p.status)?p.status:"live");
+  const productLabel=(String(p.name||"")+" "+String(p.slug||"")).toLowerCase();
+  const fallbackImage=({"do-001":"assets/images/3.png","do-002":"assets/images/4.png","do-003":"assets/images/5.png"})[p.id]||
+    (productLabel.includes("jogger")?"assets/images/4.png":
+     productLabel.includes("hoodie")?"assets/images/5.png":
+     (productLabel.includes("t-shirt")||productLabel.includes("tshirt")||productLabel.includes("tee"))?"assets/images/3.png":"");
+  const normalizedImages=images.map(normalizeProductImage).filter(Boolean);
+  if(!normalizedImages.length&&fallbackImage)normalizedImages.push(fallbackImage);
   return {id:p.id,code:String(p.code||p.slug||""),name:p.name,tag:String(p.tag||p.category||""),price,
     desc:String(p.desc||p.description||""),
     sizes:Array.isArray(sizes)&&sizes.length?sizes.map(String):["One Size"],
-    images:(Array.isArray(images)?images:[]).filter(okImg),
+    images:normalizedImages,
     status};
 }
 function renderProducts(){
