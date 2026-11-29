@@ -56,13 +56,20 @@
   function modal(title, ...body) {
     closeModal();
 
-    const me = h("dialog", { class: "dm-dlg" },
-      h("button", {
-        class: "dm-x",
-        type: "button",
-        "aria-label": "Close",
-        onclick: closeModal
-      }, "×"),
+    let me;
+    const closeButton = h("button", {
+      class: "dm-x",
+      type: "button",
+      "aria-label": "Close",
+      onclick: event => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (me?.open) me.close();
+      }
+    }, "×");
+
+    me = h("dialog", { class: "dm-dlg", "aria-modal": "true" },
+      closeButton,
       h("h3", {}, title),
       ...body
     );
