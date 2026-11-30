@@ -26,5 +26,7 @@ jobs:
         run: npx playwright install chromium --with-deps
       - name: Check scripts, Wrangler configuration and Preview isolation
         run: npm run check
+      - name: Test fresh and existing database migration paths
+        run: npm run test:migrations
       - name: Verify Wrangler can bundle the Worker without deploying
         run: npx wrangler deploy --dry-run
