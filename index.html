@@ -408,7 +408,7 @@ nav.main a:hover,nav.main a.on{color:var(--acc)}
         <div class="ph unique-viewer" id="uniquePh" aria-label="Unique DO hoodie front, back and detail photograph">
           <span class="badge">UNIQUE / 001</span>
         </div>
-        <p class="unique-viewer-caption">FRONT · BACK · DETAIL STUDY</p>
+        <div class="unique-samples" role="group" aria-label="Unique DO samples"><button type="button" class="on" aria-pressed="true" data-sample="assets/images/6.jpg" data-caption="SAMPLE 01 · FRONT · BACK · DETAIL STUDY" data-alt="Unique DO hoodie — front, back and detail study">SAMPLE 01</button><button type="button" aria-pressed="false" data-sample="assets/images/7.gif" data-caption="SAMPLE 02 · NEON TRIM TECH SHELL" data-alt="Unique DO neon trim tech shell sample">SAMPLE 02</button></div><p class="unique-viewer-caption" id="uniqueCaption">SAMPLE 01 · FRONT · BACK · DETAIL STUDY</p>
       </div>
       <h3 style="font-size:26px">UNIQUE DO / HOODIE</h3>
       <p class="note" style="margin-top:8px">A 3D-tilt product preview using the original front, back and detail photograph. A true 360° spin needs separate garment-angle photographs or a 3D garment model.</p>
@@ -710,7 +710,7 @@ const inr=n=>"₹"+n.toLocaleString("en-IN");
 const store={get(k,d){try{const v=localStorage.getItem(k);return v===null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 const sess={get(k){try{return sessionStorage.getItem(k)}catch{return null}},set(k,v){try{sessionStorage.setItem(k,v)}catch{}}};
 function toast(msg,err){const t=$("#toast");t.textContent=msg;t.className="toast show"+(err?" err":"");clearTimeout(toast.t);toast.t=setTimeout(()=>t.className="toast",3600)}
-function el(tag,attrs={},...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(attrs)){if(k==="class")e.className=v;else if(k.startsWith("on"))e.addEventListener(k.slice(2),v);else e.setAttribute(k,v)}kids.forEach(c=>e.append(c));return e}
+function el(tag,attrs={},...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(attrs)){if(k==="class")e.className=v;else if(k.startsWith("on"))e.addEventListener(k.slice(2),v);else if(v===false||v==null)continue;else e.setAttribute(k,v===true?"":v)}kids.forEach(c=>e.append(c));return e}
 function validEmail(v){return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)}
 function validPhone(v){return v.replace(/\D/g,"").length>=10}
 function img(src,alt){const i=el("img",{src,alt,loading:"lazy",decoding:"async"});return i}
@@ -1086,6 +1086,13 @@ $("#acctBtn").onclick=openAccount;
 const uniqueViewer=$("#uniquePh");
 fillPh(uniqueViewer,"assets/images/6.jpg","Unique DO hoodie — front, back and detail study");
 if(uniqueViewer){
+  const sampleButtons=$("#unique .unique-samples [data-sample]");
+  const uniqueCaption=$("#uniqueCaption");
+  sampleButtons.forEach(btn=>btn.addEventListener("click",()=>{
+    sampleButtons.forEach(item=>{const active=item===btn;item.classList.toggle("on",active);item.setAttribute("aria-pressed",String(active))});
+    fillPh(uniqueViewer,btn.dataset.sample,btn.dataset.alt||"Unique DO sample");
+    if(uniqueCaption)uniqueCaption.textContent=btn.dataset.caption||"";
+  }));
   uniqueViewer.addEventListener("pointermove",e=>{
     if(e.pointerType==="touch")return;
     const r=uniqueViewer.getBoundingClientRect();
