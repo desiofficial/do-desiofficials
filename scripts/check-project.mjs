@@ -104,10 +104,12 @@ const root = resolve(".");
 const frameDir=mkdtempSync(join(tmpdir(),"do-unique-frames-"));
 const testFrame=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l2sAAAAASUVORK5CYII=","base64");
 for(let n=1;n<=36;n++)writeFileSync(join(frameDir,"frame-"+String(n).padStart(2,"0")+".webp"),testFrame);
+let serveFrames=false;
 const server = createServer((request, response) => {
   const pathname = decodeURIComponent(new URL(request.url, "http://127.0.0.1").pathname);
   const match=pathname.match(/^\\/assets\\/images\\/unique1\\/(frame-\\d{2}\\.webp)$/);
   if(match){
+    if(!serveFrames){response.writeHead(404).end("Frames not uploaded");return}
     const frame=join(frameDir,match[1]);
     if(!existsSync(frame)){response.writeHead(404).end("Not found");return}
     response.writeHead(200,{"Content-Type":"image/png"});
@@ -209,9 +211,23 @@ try {
   await page.locator("#unique .unique-samples [data-sample]").nth(1).click();
   assert.equal(await page.locator("#uniqueCaption").textContent(), "SAMPLE 02 · NEON TRIM TECH SHELL", "Unique DO sample switch must update the caption");
   assert.equal(await page.locator("#unique .unique-samples button.on").count(), 1, "Exactly one Unique DO sample must be active");
-  assert.equal(await page.locator("#unique360Status strong").textContent(), "360° COMING SOON", "Missing turntable assets must show a clear coming-soon state");
-  assert.equal(await page.locator("#uniquePh").getAttribute("tabindex"), "0", "Unique DO viewer must be keyboard focusable");
+  assert.match(await page.locator("#uniquePh img").getAttribute("src"), /assets\\/images\\/7\\.gif$/, "Sample 02 must use the animated sample asset");
+  await page.locator("#unique .unique-samples [data-sample]").first().click();
+  assert.equal(await page.locator("#unique360Status strong").textContent(), "360° COMING SOON", "Missing turntable assets must show the honest fallback");
   assert.equal(await page.locator("#uniquePh img").count(), 1, "Fallback product photo must remain visible without turntable assets");
+  assert.equal(await page.locator("#uniquePh").getAttribute("tabindex"), "0", "Unique DO viewer must be keyboard focusable");
+  serveFrames=true;
+  await page.reload({waitUntil:"networkidle"});
+  await page.waitForFunction(() => document.querySelector("#uniquePh img")?.src.includes("frame-01.webp"));
+  assert.equal(await page.locator("#unique360Status").isVisible(), false, "All 36 temporary HTTP frames must activate the viewer");
+  const beforeFrame=await page.evaluate(()=>uniqueFrameIndex);
+  const viewerBox=await page.locator("#uniquePh").boundingBox();
+  await page.mouse.move(viewerBox.x+viewerBox.width*.75,viewerBox.y+viewerBox.height*.5);
+  await page.mouse.down();
+  await page.mouse.move(viewerBox.x+viewerBox.width*.25,viewerBox.y+viewerBox.height*.5,{steps:8});
+  await page.mouse.up();
+  await page.waitForFunction(previous=>uniqueFrameIndex!==previous,beforeFrame);
+  assert.notEqual(await page.evaluate(()=>uniqueFrameIndex),beforeFrame,"Dragging must change the 360 frame index over the local HTTP server");
   assert.deepEqual(pageErrors, [], "The storefront must not raise uncaught page errors");
   assert.deepEqual(consoleErrors, [], "The storefront must not write browser console errors");
   console.log("PASS headless storefront: products, size selection, cart, header/dock controls, account and dialog close controls, Unique DO fallback and samples, no page or console errors");
