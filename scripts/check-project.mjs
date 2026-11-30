@@ -1,103 +1,284 @@
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { extname, resolve, sep } from "node:path";
+import { extname, resolve, sep, join } from "node:path";
+import { tmpdir } from "node:os";
+import { chromium } from "playwright";
 import { Script } from "node:vm";
 import assert from "node:assert/strict";
-import { chromium } from "playwright";
 
-for (const file of ["index.html", "admin.html", "worker.js"]) {
-  const source = readFileSync(file, "utf8");
-  if (file === "worker.js") {
-    new Script(source.replace(/\bexport\s+default\s+/, "const __worker = "), { filename: file });
-  } else {
-    let count = 0;
-    for (const [, attrs, code] of source.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
-      if (/application\/(?:ld\+)?json/i.test(attrs)) continue;
-      new Script(code, { filename: file + " inline script " + (++count) });
+function parseJsonc(source, filename) {
+  let cleaned = "";
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < source.length; i++) {
+    const ch = source[i];
+    const next = source[i + 1];
+    if (inString) {
+      cleaned += ch;
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      cleaned += ch;
+    } else if (ch === "/" && next === "/") {
+      while (i < source.length && source[i] !== "\n") i++;
+      cleaned += "\n";
+    } else if (ch === "/" && next === "*") {
+      i += 2;
+      while (i < source.length && !(source[i] === "*" && source[i + 1] === "/")) i++;
+      i++;
+    } else {
+      cleaned += ch;
     }
   }
-}
-console.log("PASS JavaScript syntax: worker and inline scripts");
 
+  let result = "";
+  inString = false;
+  escaped = false;
+  for (let i = 0; i < cleaned.length; i++) {
+    const ch = cleaned[i];
+    if (inString) {
+      result += ch;
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      result += ch;
+      continue;
+    }
+    if (ch === ",") {
+      let j = i + 1;
+      while (/\s/.test(cleaned[j] || "")) j++;
+      if (cleaned[j] === "}" || cleaned[j] === "]") continue;
+    }
+    result += ch;
+  }
+  try {
+    return JSON.parse(result);
+  } catch (error) {
+    throw new Error(filename + " is not valid JSONC: " + error.message);
+  }
+}
+
+function checkInlineScripts(path) {
+  const html = readFileSync(path, "utf8");
+  const blocks = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
+  let checked = 0;
+  for (const [, attrs, code] of blocks) {
+    if (/application\/(?:ld\+)?json/i.test(attrs)) continue;
+    new Script(code, { filename: path + " inline script " + (checked + 1) });
+    checked++;
+  }
+  console.log("PASS " + path + ": " + checked + " inline JavaScript block(s)");
+}
+
+const worker = readFileSync("worker.js", "utf8").replace(/\bexport\s+default\s+/, "const __worker = ");
+new Script(worker, { filename: "worker.js" });
+console.log("PASS worker.js: JavaScript syntax");
+assert.ok(worker.includes("product_inventory") && worker.includes("stock_by_size"), "Worker must expose per-size inventory");
+assert.ok(worker.includes("Not enough stock for"), "Order creation must reject quantities above available stock");
+const adminSource=readFileSync("admin.html","utf8");
+assert.ok(adminSource.includes('name="stock_S"') && adminSource.includes('name="stock_One_Size"'), "Admin editor must expose per-size stock fields");
+assert.ok(adminSource.includes("body.stock_by_size[size]"), "Admin editor must submit per-size stock to the Worker");
+
+checkInlineScripts("index.html");
+checkInlineScripts("admin.html");
+
+
+const storefront = readFileSync("index.html", "utf8");
+assert.ok(storefront.includes('const $=(s,r=document)=>r.querySelector'), "$ must remain querySelector");
+assert.ok(storefront.includes('$$=(s,r=document)=>[...r.querySelectorAll(s)]'), "$$ must remain querySelectorAll");
+assert.ok(storefront.includes('$$("a",m).forEach'), "Menu links must use querySelectorAll");
+assert.ok(storefront.includes('else if(v===false||v==null)continue;else e.setAttribute(k,v===true?"":v)'), "el() must skip false/null attributes");
+assert.ok(storefront.includes('$$("dialog").forEach'), "All dialogs must register close handlers");
+assert.ok(storefront.includes('dialog [data-close]'), "Dialog close delegation must be present");
+assert.ok(storefront.includes('data-sample="assets/images/6.jpg"') && storefront.includes('data-sample="assets/images/7.gif"'), "Both Unique DO sample assets must be wired");
+function scanJs(dir){let out=[];for(const entry of readdirSync(dir,{withFileTypes:true})){const p=join(dir,entry.name);if(entry.isDirectory())out=out.concat(scanJs(p));else if(entry.isFile()&&p.endsWith(".js"))out.push(p)}return out}
+for(const path of ["index.html","membership.js",...scanJs("assets/js")]){const source=readFileSync(path,"utf8");assert.ok(!/(?<!\$)\$\([^)]*\)\s*\.forEach\s*\(/.test(source),path+" has no direct $().forEach");const re=/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*\$\([^)]*\)[\s\S]{0,1200}?\b\1\s*\.forEach\s*\(/;assert.ok(!re.test(source),path+" has no assigned $().forEach")}
+console.log("PASS selector regression across storefront, membership and asset scripts");
+const mimeTypes = { ".css":"text/css", ".gif":"image/gif", ".html":"text/html", ".jpg":"image/jpeg", ".js":"text/javascript", ".png":"image/png", ".svg":"image/svg+xml" };
 const root = resolve(".");
-const mime = { ".css":"text/css", ".gif":"image/gif", ".html":"text/html", ".jpg":"image/jpeg", ".js":"text/javascript", ".png":"image/png", ".svg":"image/svg+xml", ".webp":"image/webp" };
-const server = createServer((req, res) => {
-  const pathname = decodeURIComponent(new URL(req.url, "http://127.0.0.1").pathname);
+const frameDir=mkdtempSync(join(tmpdir(),"do-unique-frames-"));
+const testFrame=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l2sAAAAASUVORK5CYII=","base64");
+for(let n=1;n<=36;n++)writeFileSync(join(frameDir,"frame-"+String(n).padStart(2,"0")+".webp"),testFrame);
+let serveFrames=false;
+const server = createServer((request, response) => {
+  const pathname = decodeURIComponent(new URL(request.url, "http://127.0.0.1").pathname);
+  const framePrefix="/assets/images/unique1/";
+  const frameName=pathname.startsWith(framePrefix)?pathname.slice(framePrefix.length):"";
+  if(/^frame-\d{2}\.webp$/.test(frameName)){
+    if(!serveFrames){response.writeHead(200,{"X-DO-Frame-Present":"false","Cache-Control":"no-store"}).end();return}
+    const frame=join(frameDir,frameName);
+    if(!existsSync(frame)){response.writeHead(200,{"X-DO-Frame-Present":"false","Cache-Control":"no-store"}).end();return}
+    if(request.method==="HEAD"){response.writeHead(200,{"X-DO-Frame-Present":"true","Cache-Control":"no-store"}).end();return}
+    response.writeHead(200,{"Content-Type":"image/png"});
+    response.end(readFileSync(frame));return;
+  }
   const target = resolve(root, "." + pathname);
-  if (target !== root && !target.startsWith(root + sep)) { res.writeHead(403).end(); return; }
+  if (target !== root && !target.startsWith(root + sep)) { response.writeHead(403).end("Forbidden"); return; }
   const file = target === root || pathname.endsWith("/") ? resolve(target, "index.html") : target;
-  if (!existsSync(file)) { res.writeHead(404).end(); return; }
-  res.writeHead(200, { "Content-Type": mime[extname(file)] || "application/octet-stream" });
-  res.end(readFileSync(file));
+  if (!existsSync(file)) { response.writeHead(404).end("Not found"); return; }
+  response.writeHead(200, { "Content-Type": mimeTypes[extname(file)] || "application/octet-stream" });
+  response.end(request.method==="HEAD"?undefined:readFileSync(file));
 });
 
 let browser;
 try {
-  await new Promise((ok, fail) => { server.once("error", fail); server.listen(0, "127.0.0.1", ok); });
+  await new Promise((resolveListen, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolveListen); });
   browser = await chromium.launch({ headless: true });
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
-  const errors = [];
-  page.on("pageerror", error => errors.push(error.message));
-  page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
-  const pixel = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l2sAAAAASUVORK5CYII=", "base64");
-  await page.route("**/assets/images/unique1/frame-*.webp", route => {
-    if (route.request().method() === "HEAD") return route.fulfill({ status: 200, headers: { "content-type": "image/webp" } });
-    return route.fulfill({ status: 200, contentType: "image/png", body: pixel });
-  });
+  const pageErrors = [];
+  const consoleErrors = [];
+  const httpErrors = [];
+  page.on("response", response => { if(response.status()>=400)httpErrors.push(response.status()+" "+response.url()) });
+  page.on("pageerror", error => pageErrors.push(error.message));
+  page.on("console", message => { if (message.type() === "error") consoleErrors.push(message.text()); });
   await page.route("**/api/**", async route => {
     const url = new URL(route.request().url());
-    if (url.pathname === "/api/products") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([
-      { id:"browser-test-tee", name:"Browser Test Tee", code:"DO-TEST-001", price:1499, desc:"Browser test product", status:"live", sizes:["S","M","L"], stock_by_size:{S:3,M:2,L:1}, images:["assets/images/3.png"] },
-      { id:"do-001", name:"Full-Sleeve T-Shirt", code:"DO-001", price:4999, desc:"T-shirt", status:"live", sizes:["S","M","L","XL","XXL"], stock_by_size:{S:3,M:2,L:1}, images:["assets/images/3.png"] },
-      { id:"do-002", name:"Joggers", code:"DO-002", price:9999, desc:"Joggers", status:"live", sizes:["S","M","L","XL","XXL"], stock_by_size:{S:3,M:2,L:1}, images:["assets/images/4.png"] },
-      { id:"do-003", name:"Signature Hoodie", code:"DO-003", price:11999, desc:"Hoodie", status:"live", sizes:["S","M","L","XL","XXL"], stock_by_size:{S:3,M:2,L:1}, images:["assets/images/5.png"] }
+    if (url.pathname === "/api/products") return route.fulfill({ status:200, contentType:"application/json", body:JSON.stringify([
+      { id:"browser-test-tee", name:"Browser Test Tee", code:"DO-TEST-001", price:1499, desc:"Headless storefront test product", status:"live", sizes:["S","M","L"], stock_by_size:{S:3,M:2,L:1}, images:["assets/images/3.png"] },
+      { id:"do-001", name:"Full-Sleeve T-Shirt", code:"DO-001", price:4999, status:"live", sizes:["S","M","L","XL","XXL"], images:["assets/images/3.png"] },
+      { id:"do-002", name:"Joggers", code:"DO-002", price:9999, status:"live", sizes:["S","M","L","XL","XXL"], images:["assets/images/4.png"] },
+      { id:"do-003", name:"Signature Hoodie", code:"DO-003", price:11999, status:"live", sizes:["S","M","L","XL","XXL"], images:["assets/images/5.png"] }
     ]) });
-    if (url.pathname === "/api/membership/plans") return route.fulfill({ status:200, contentType:"application/json", body:JSON.stringify({ upi_id:"test@upi", plans:{m1:{label:"Monthly",price:99},m6:{label:"Six months",price:499},m12:{label:"Annual",price:899}} }) });
-    return route.fulfill({ status:401, contentType:"application/json", body:JSON.stringify({ error:"Signed out in test" }) });
+    if (url.pathname === "/api/membership/plans") return route.fulfill({ status:200, contentType:"application/json", body:JSON.stringify({ plans:{m1:{label:"Monthly",price:99},m6:{label:"Six months",price:499},m12:{label:"Annual",price:899}} }) });
+    return route.fulfill({ status:200, contentType:"application/json", body:JSON.stringify({authenticated:false,user:null}) });
   });
-
   await page.goto("http://127.0.0.1:" + server.address().port + "/", { waitUntil:"networkidle" });
   await page.locator("#enter").click();
   await page.locator("#gate").waitFor({ state:"hidden" });
   await page.locator("#productGrid .card").first().waitFor({ state:"visible" });
-  assert.equal(await page.locator("#productGrid .card").count(), 4, "Collection products render");
-
+  assert.equal(await page.locator("#productGrid .card").count(), 4, "Collection grid must render all API products");
   await page.locator("#productGrid .card").first().click();
-  const size = page.locator("#pSizes button:not([disabled])").first();
-  await size.click();
-  assert.equal(await size.getAttribute("aria-pressed"), "true", "Product size selection works");
+  const availableSize = page.locator("#pSizes button:not([disabled])").first();
+  await availableSize.click();
+  assert.equal(await availableSize.getAttribute("aria-pressed"), "true", "A size must become selected");
   await page.locator("#pAdd").click();
-  assert.equal(await page.locator("#cartCount").textContent(), "1", "Add to cart updates cart count");
-  assert.equal(await page.locator("#pDlg").evaluate(d => d.open), false, "Add to cart closes product dialog");
-  await page.locator("#productGrid .card").first().click();
-  await page.locator("#pDlg [data-close]").click();
-  assert.equal(await page.locator("#pDlg").evaluate(d => d.open), false, "Dialog X closes product dialog");
-
-  const quick = page.locator('#do-lookbook .lb-buy[data-pid="do-001"]');
-  await quick.locator(".lb-size").selectOption("M");
-  await quick.locator(".lb-add").click();
-  const cart = JSON.parse(await page.evaluate(() => localStorage.getItem("do-cart")));
-  assert.ok(cart.some(line => line.id === "do-001" && line.size === "M"), "DO Uniform ADD TO CART works");
-  const joggers = page.locator('#do-lookbook .lb-buy[data-pid="do-002"]');
-  await joggers.locator(".lb-size").selectOption("L");
-  await joggers.locator(".lb-now").click();
-  assert.equal(await page.locator("#cDlg").evaluate(d => d.open), true, "DO Uniform BUY NOW opens existing cart/checkout");
+  assert.equal(await page.locator("#cartCount").textContent(), "1", "Adding the product must update the cart badge");
+  assert.equal(await page.locator("#pDlg").evaluate(dialog => dialog.open), false, "Adding to cart must close the product dialog");
+  await page.locator("#cartBtn").click();
+  assert.equal(await page.locator("#cDlg").evaluate(dialog => dialog.open), true, "Header cart control must open the cart");
   await page.locator("#cDlg [data-close]").click();
-  assert.equal(await page.locator("#cDlg").evaluate(d => d.open), false, "Cart dialog X closes");
-
-  const viewer = page.locator("#uniquePh");
-  await page.waitForFunction(() => document.querySelector("#uniquePh img")?.src.includes("frame-01.webp"));
-  const before = await viewer.locator("img").getAttribute("src");
-  const rect = await viewer.boundingBox();
-  await page.mouse.move(rect.x + rect.width * .75, rect.y + rect.height * .5);
+  assert.equal(await page.locator("#cDlg").evaluate(dialog => dialog.open), false, "Cart close control must close the cart");
+  await page.locator("#dockCart").click();
+  assert.equal(await page.locator("#cDlg").evaluate(dialog => dialog.open), true, "Bottom dock cart control must open the cart");
+  await page.locator("#cDlg [data-close]").click();
+  assert.equal(await page.locator("#cDlg").evaluate(dialog => dialog.open), false, "Bottom dock cart close control must close the cart");
+  await page.locator("#acctBtn").click();
+  assert.equal(await page.locator("#aDlg").evaluate(dialog => dialog.open), true, "Account control must open the account dialog");
+  await page.locator("#aDlg [data-close]").click();
+  assert.equal(await page.locator("#aDlg").evaluate(dialog => dialog.open), false, "Account close control must close the account dialog");
+  await page.evaluate(()=>DOMembership.openAuth("signup"));
+  await page.locator(".dm-dlg .dm-x").waitFor({state:"visible"});
+  await page.locator(".dm-dlg .dm-x").click();
+  await page.locator(".dm-dlg").waitFor({state:"detached"});
+  assert.equal(await page.locator(".dm-dlg").count(), 0, "Dynamically created YOUR DO ID panel must close and be removed");
+  for (const selector of ["#pDlg","#cDlg","#payDlg","#aDlg"]) {
+    const dialog=page.locator(selector);
+    await dialog.evaluate(node=>node.showModal());
+    await dialog.locator("[data-close]").click();
+    assert.equal(await dialog.evaluate(node=>node.open),false,selector+" close button must close its dialog");
+  }
+  // DO Uniform direct-purchase controls: inventory remains database-driven.
+  for (const pid of ["do-001","do-002","do-003"]) {
+    const box=page.locator('#do-lookbook .lb-buy[data-pid="'+pid+'"]');
+    assert.equal(await box.locator(".lb-sold").textContent(),"SOLD OUT",pid+" must show SOLD OUT without inventory");
+    assert.equal(await box.locator(".lb-size").isVisible(),false,pid+" size selector must be hidden without inventory");
+    assert.equal(await box.locator(".lb-actions button:visible").count(),0,pid+" purchase buttons must be hidden without inventory");
+  }
+  await page.evaluate(()=>{
+    for(const pid of ["do-001","do-002","do-003"]){
+      const p=PRODUCTS.find(x=>x.id===pid);
+      p.stock_by_size={S:3,M:3,L:3,XL:0,XXL:3};
+    }
+    renderLookbookBuy();
+  });
+  const teeBuy=page.locator('#do-lookbook .lb-buy[data-pid="do-001"]');
+  await teeBuy.locator(".lb-add").click();
+  assert.equal(await page.locator("#toast").textContent(),"Select a size first.","ADD TO CART without a size must show the selection toast");
+  await teeBuy.locator(".lb-size").selectOption("M");
+  await teeBuy.locator(".lb-add").click();
+  const savedCart=JSON.parse(await page.evaluate(()=>localStorage.getItem("do-cart")));
+  assert.ok(savedCart.some(line=>line.id==="do-001"&&line.size==="M"&&line.qty===1),"T-shirt M must be added to cart");
+  const joggerBuy=page.locator('#do-lookbook .lb-buy[data-pid="do-002"]');
+  await joggerBuy.locator(".lb-size").selectOption("L");
+  await joggerBuy.locator(".lb-now").click();
+  assert.equal(await page.locator("#cDlg").evaluate(dialog=>dialog.open),true,"BUY NOW must open direct checkout");
+  assert.equal(await page.locator("#cDlg .dhead h3").textContent(),"DIRECT CHECKOUT","Direct checkout heading must be shown");
+  assert.equal(await page.locator("#cTotal").textContent(),"₹9,999","Joggers direct checkout total must be ₹9,999");
+  await page.locator("#cDlg [data-close]").click();
+  assert.equal(await page.locator("#cDlg").evaluate(dialog=>dialog.open),false,"Direct checkout close control must close the dialog");
+  await page.locator("#productGrid .do-mix-add").first().click();
+  assert.match(await page.locator("#doMixStatus").textContent(),/1 of 4 pieces selected/,"Collection ADD TO MIX must still work");
+  await page.locator("#unique .unique-samples [data-sample]").nth(1).click();
+  assert.equal(await page.locator("#uniqueCaption").textContent(), "SAMPLE 02 · NEON TRIM TECH SHELL", "Unique DO sample switch must update caption");
+  assert.ok((await page.locator("#uniquePh img").getAttribute("src")).endsWith("assets/images/7.gif"), "Sample 02 must use the animated image");
+  await page.locator("#unique .unique-samples [data-sample]").first().click();
+  assert.equal(await page.locator("#unique360Status strong").textContent(), "360° COMING SOON", "Missing frames must show the honest fallback");
+  assert.equal(await page.locator("#uniquePh img").count(), 1, "Fallback photo remains visible without turntable frames");
+  serveFrames=true;
+  await page.reload({waitUntil:"load"});
+  await page.waitForFunction(() => document.querySelector("#uniquePh img")?.src.includes("frame-"));
+  await page.waitForFunction(() => document.querySelector("#unique360Status")?.hidden === true);
+  const viewerBox=await page.locator("#uniquePh").boundingBox();
+  await page.mouse.move(viewerBox.x+viewerBox.width*.75,viewerBox.y+viewerBox.height*.5);
   await page.mouse.down();
-  await page.mouse.move(rect.x + rect.width * .25, rect.y + rect.height * .5, { steps: 8 });
+  const beforeFrame=await page.evaluate(()=>uniqueFrameIndex);
+  await page.mouse.move(viewerBox.x+viewerBox.width*.25,viewerBox.y+viewerBox.height*.5,{steps:8});
   await page.mouse.up();
-  await page.waitForFunction(oldSrc => document.querySelector("#uniquePh img")?.src !== oldSrc, before);
-  assert.match(await viewer.locator("img").getAttribute("src"), /frame-\d+\.webp$/, "Dragging changes the active 360 frame");
-  assert.deepEqual(errors, [], "No page or console errors during storefront tests");
-  console.log("PASS browser: product render, size selection, cart add, dialog X, DO Uniform quick-buy, and 360° drag on local HTTP server");
+  await page.waitForFunction(previous=>uniqueFrameIndex!==previous,beforeFrame);
+  assert.notEqual(await page.evaluate(()=>uniqueFrameIndex),beforeFrame,"Dragging must change the 360 frame index over local HTTP");
+  assert.deepEqual(pageErrors, [], "The storefront must not raise uncaught page errors");
+  assert.deepEqual(consoleErrors, [], "The storefront must not write browser console errors");
+  console.log("PASS headless storefront: products, size selection, cart, header/dock controls, account and dialog close controls, Unique DO fallback and samples, no page or console errors");
 } finally {
   if (browser) await browser.close();
-  if (server.listening) await new Promise(done => server.close(done));
+  if (server.listening) await new Promise(resolveClose => server.close(resolveClose));
+  rmSync(frameDir,{recursive:true,force:true});
 }
+
+assert.ok(storefront.includes('toast("Select a size first.",true)'), "DO Uniform must prompt for a size");
+assert.ok(readFileSync("assets/js/storefront-experience.js","utf8").includes('cart?.addEventListener("click",()=>mainCart?.click())'), "Bottom dock cart must use the existing shared cart handler");
+assert.ok(storefront.includes('$("#cartBtn").onclick=openCart'), "Header cart must open the cart");
+assert.ok(storefront.includes('$("#cDlg .dhead h3").textContent="DIRECT CHECKOUT"'), "BUY NOW must open direct checkout");
+assert.ok(storefront.includes("const sourceLines=directCheckoutItems||cart"), "Direct checkout must submit its selected line");
+console.log("PASS storefront contracts: direct checkout, cart entry points and size prompt");
+
+const config = parseJsonc(readFileSync("wrangler.jsonc", "utf8"), "wrangler.jsonc");
+assert.ok(worker.includes("X-DO-Frame-Present") && worker.includes("env.ASSETS.fetch(request)"), "Worker must probe frame assets without browser-side 404s");
+assert.ok(config.assets?.run_worker_first?.includes("/assets/images/unique1/*"), "Unique DO frame HEAD probes must run through the Worker asset binding");
+const migrationConfig = parseJsonc(
+  readFileSync("wrangler.preview-migrations.jsonc", "utf8"),
+  "wrangler.preview-migrations.jsonc"
+);
+const productionDb = config.d1_databases?.find(db => db.binding === "DB");
+const previewDb = config.previews?.d1_databases?.find(db => db.binding === "DB");
+const migrationDb = migrationConfig.d1_databases?.find(db => db.binding === "PREVIEW_DB");
+
+assert.ok(productionDb?.database_id, "Production D1 binding is missing");
+assert.ok(previewDb?.database_id, "Preview D1 binding is missing");
+assert.notEqual(productionDb.database_id, previewDb.database_id, "Preview must not share the production D1 database");
+assert.equal(previewDb.database_id, migrationDb?.database_id, "Preview binding and migration config must target the same D1 database");
+assert.equal(previewDb.database_name, migrationDb?.database_name, "Preview binding and migration config database names must match");
+assert.equal(migrationDb?.migrations_dir, "migrations", "Preview migration directory must be explicit");
+console.log("PASS Wrangler configs: isolated Preview D1 and migration target match");
+
+const migrations = readdirSync("migrations").filter(name => /^\d+_.+\.sql$/.test(name)).sort();
+assert.ok(migrations.length >= 3, "Expected migrations 0002–0004 were not found");
+for (const required of ["0002_store_orders.sql", "0003_product_inventory.sql", "0004_unique_store_payment_reference.sql"]) {
+  assert.ok(migrations.includes(required), "Missing migration: " + required);
+  readFileSync("migrations/" + required, "utf8");
+}
+console.log("PASS D1 migrations: " + migrations.join(", "));
+
+const ignore = readFileSync(".assetsignore", "utf8");
+for (const entry of ["node_modules/", ".github/", "scripts/", "migrations/", "package.json", "wrangler*.jsonc", "*.sql"]) {
+  assert.ok(ignore.split(/\r?\n/).includes(entry), "Static asset ignore rule missing: " + entry);
+}
+console.log("PASS asset exclusions: build files and database migrations are not published as site assets");

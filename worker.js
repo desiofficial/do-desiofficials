@@ -1275,6 +1275,13 @@ async function createStoreOrder(request, env) {
       return json({ error: "A product in your cart is no longer available. Please refresh your cart." }, 409);
     }
 
+    const inventory = await env.DB.prepare(`
+      SELECT stock FROM product_inventory WHERE product_id = ? AND size = ? LIMIT 1
+    `).bind(productId, size).first();
+    if (!inventory || Number(inventory.stock) < qty) {
+      return json({ error: "Not enough stock for " + product.name + " in size " + size + ". Please update your cart." }, 409);
+    }
+
     const unitPrice = Number(product.price);
     if (!Number.isSafeInteger(unitPrice) || unitPrice < 0) {
       return json({ error: "A product price is currently invalid. Please contact DO." }, 409);
@@ -1372,6 +1379,12 @@ async function submitStoreOrderPayment(request, env) {
   if (order.payment_status === "paid") {
     return json({ error: "This order has already been marked as paid." }, 409);
   }
+  const duplicateReference = await env.DB.prepare(`
+    SELECT id FROM store_orders WHERE payment_reference = ? AND id <> ? LIMIT 1
+  `).bind(utr, id).first();
+  if (duplicateReference) {
+    return json({ error: "This UPI reference has already been submitted for another order." }, 409);
+  }
   if (order.payment_reference === utr) {
     return json({ success: true, status: "payment_submitted" });
   }
@@ -1395,6 +1408,9 @@ async function submitStoreOrderPayment(request, env) {
       return json({ error: "Payment reference could not be saved. Refresh the order and try again." }, 409);
     }
   } catch (error) {
+    if (String(error?.message || "").includes("UNIQUE")) {
+      return json({ error: "This UPI reference has already been submitted for another order." }, 409);
+    }
     return databaseError(error);
   }
 
@@ -1424,6 +1440,47 @@ async function getStoreOrder(env, id) {
 }
 
 
+const INVENTORY_SIZES = ["XS", "S", "M", "L", "XL", "XXL", "One Size"];
+
+function normalizeStockBySize(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const out = {};
+  for (const [size, raw] of Object.entries(value)) {
+    if (!INVENTORY_SIZES.includes(size)) return null;
+    const stock = Number(raw);
+    if (!Number.isInteger(stock) || stock < 0 || stock > 9999) return null;
+    out[size] = stock;
+  }
+  return out;
+}
+
+async function attachProductInventory(env, products) {
+  if (!products.length) return products;
+  const result = await env.DB.prepare(
+    "SELECT product_id, size, stock FROM product_inventory"
+  ).all();
+  const inventory = new Map();
+  for (const row of result.results || []) {
+    if (!inventory.has(row.product_id)) inventory.set(row.product_id, {});
+    inventory.get(row.product_id)[row.size] = Number(row.stock);
+  }
+  return products.map(product => ({
+    ...product,
+    stock_by_size: inventory.get(product.id) || {}
+  }));
+}
+
+async function saveProductInventory(env, productId, stockBySize) {
+  const statements = [
+    env.DB.prepare("DELETE FROM product_inventory WHERE product_id = ?").bind(productId),
+    ...Object.entries(stockBySize).map(([size, stock]) => env.DB.prepare(`
+      INSERT INTO product_inventory (product_id, size, stock, updated_at)
+      VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+    `).bind(productId, size, stock))
+  ];
+  await env.DB.batch(statements);
+}
+
 async function listProducts(env) {
   await settleExpiredAuctions(env);
 
@@ -1446,7 +1503,7 @@ async function listProducts(env) {
   `).all();
 
   return json({
-    products: result.results || []
+    products: await attachProductInventory(env, result.results || [])
   });
 }
 
@@ -1477,7 +1534,8 @@ async function getProduct(env, slug) {
     }, 404);
   }
 
-  return json({ product });
+  const enriched = (await attachProductInventory(env, [product]))[0];
+  return json({ product: enriched });
 }
 
 async function createProduct(request, env) {
@@ -1505,6 +1563,8 @@ async function createProduct(request, env) {
   ].includes(body.status)
     ? body.status
     : "draft";
+  const stockBySize = normalizeStockBySize(body.stock_by_size || {});
+  if (!stockBySize) return json({ error: "Stock must be whole numbers from 0 to 9999 for supported sizes." }, 400);
 
   if (
     !name ||
@@ -1567,6 +1627,7 @@ async function createProduct(request, env) {
       status
     ).run();
 
+    await saveProductInventory(env, id, stockBySize);
   } catch (error) {
     return databaseError(error);
   }
@@ -1584,7 +1645,8 @@ async function createProduct(request, env) {
       starting_price: startingPrice,
       auction_start: auctionStart.toISOString(),
       auction_end: auctionEnd.toISOString(),
-      status
+      status,
+      stock_by_size: stockBySize
     }
   }, 201);
 }
@@ -1645,6 +1707,8 @@ async function updateProduct(request, env, id) {
   const slug = slugify(body.slug || name);
 
   const status = body.status ?? existing.status;
+  const stockBySize = body.stock_by_size === undefined ? null : normalizeStockBySize(body.stock_by_size);
+  if (body.stock_by_size !== undefined && !stockBySize) return json({ error: "Stock must be whole numbers from 0 to 9999 for supported sizes." }, 400);
 
   if (
     !name ||
@@ -1705,6 +1769,7 @@ async function updateProduct(request, env, id) {
       id
     ).run();
 
+    if (stockBySize) await saveProductInventory(env, id, stockBySize);
   } catch (error) {
     return databaseError(error);
   }
@@ -2221,7 +2286,7 @@ async function adminProducts(env) {
   `).all();
 
   return json({
-    products: result.results || []
+    products: await attachProductInventory(env, result.results || [])
   });
 }
 
@@ -2365,6 +2430,18 @@ async function handleRequest(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
   const method = request.method.toUpperCase();
+
+  /* Probe optional Unique DO turntable assets without exposing browser-side 404s. */
+  if (path.startsWith("/assets/images/unique1/frame-") && path.endsWith(".webp") && method === "HEAD") {
+    const asset = await env.ASSETS.fetch(request);
+    return new Response(null, {
+      status: 200,
+      headers: {
+        "X-DO-Frame-Present": asset.ok ? "true" : "false",
+        "Cache-Control": "no-store"
+      }
+    });
+  }
 
   /* HEALTH CHECK */
 
