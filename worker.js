@@ -1465,7 +1465,7 @@ async function submitStoreOrderPayment(request, env) {
   if (paymentTime && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(paymentTime)) return json({ error: "Enter a valid approximate payment time." }, 400);
   if (payerLast4 && !/^\d{4}$/.test(payerLast4)) return json({ error: "Enter only the last four digits." }, 400);
   const order = await env.DB.prepare(`
-    SELECT id, order_status, payment_status, payment_reference, created_at
+    SELECT id, order_status, payment_status, payment_reference, created_at, hold_minutes
     FROM store_orders WHERE id = ? LIMIT 1
   `).bind(id).first();
   if (!order) return json({ error: "Order not found." }, 404);
