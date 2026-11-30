@@ -11,7 +11,7 @@ The production schema export captured on 2026-11-30 contains 18 application tabl
 
 ## Payment hold configuration
 
-Unpaid store orders use the `ORDER_HOLD_MINUTES` Worker variable. The default is 120 minutes (2 hours); the hourly Cron Trigger processes eligible unpaid orders on its next run. Orders with a submitted UTR are excluded from automatic expiry. The production Wrangler config sets the default to 120 minutes.
+New unpaid store orders record the `ORDER_HOLD_MINUTES` Worker variable at creation; the default is 120 minutes (2 hours). Existing orders keep their original 24-hour hold through the migration default, so this release does not shorten reservations already in progress. The hourly Cron Trigger processes eligible unpaid orders on its next run. Orders with a submitted UTR are excluded from automatic expiry. The production Wrangler config sets the default for new orders to 120 minutes.
 
 ## Tooling and automated validation
 
