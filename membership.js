@@ -613,6 +613,97 @@
   }
 
   /* ================================
+     DO INFINITE — NON-TRANSACTIONAL TEST FLOW
+     This preview does not create UPI intents, collect real UTRs,
+     call payment APIs, or activate membership.
+  ================================= */
+
+  function openInfiniteDemo() {
+    const appStatus = h("p", {
+      class: "dm-dim",
+      style: "text-align:center;margin:10px 0"
+    }, "No payment will be initiated. This is a test-mode preview.");
+
+    const appButtons = h("div", {
+      style: "display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:14px 0"
+    },
+      ...["Google Pay", "PhonePe", "Paytm", "BHIM / Other UPI"].map(name =>
+        h("button", {
+          class: "dm-btn",
+          type: "button",
+          style: "width:100%",
+          onclick: () => {
+            appStatus.textContent = name + " selected — test mode only; no app will open.";
+          }
+        }, name)
+      )
+    );
+
+    const demoRef = h("input", {
+      name: "demo-reference",
+      placeholder: "Enter a sample reference (e.g. DEMO123456)",
+      maxlength: "22",
+      autocomplete: "off"
+    });
+
+    const status = h("p", {
+      class: "dm-msg",
+      role: "status",
+      style: "margin-top:12px;color:#ffb020"
+    });
+
+    const form = h("form", {
+      onsubmit: event => {
+        event.preventDefault();
+        const value = demoRef.value.trim();
+        if (!/^[A-Za-z0-9-]{6,22}$/.test(value)) {
+          status.textContent = "Enter a sample reference of 6–22 letters, numbers or hyphens.";
+          return;
+        }
+        status.textContent = "DEMO SUBMISSION SAVED IN THIS SCREEN ONLY · STATUS: PENDING REVIEW. No payment was made and no membership was activated.";
+        status.className = "dm-msg";
+      }
+    },
+      h("label", {}, "Sample transaction reference (test only)", demoRef),
+      h("button", {
+        class: "dm-btn",
+        type: "submit",
+        style: "width:100%;margin-top:12px"
+      }, "SIMULATE REFERENCE SUBMISSION"),
+      status
+    );
+
+    modal("DO INFINITE · ₹49",
+      h("p", { class: "dm-dim" }, "ONE-TIME LIFETIME REGISTRATION"),
+      h("div", {
+        style: "border:1px solid #b8ff24;padding:14px;text-align:center;margin:14px 0"
+      },
+        h("div", { style: "font-size:38px;font-weight:900;color:#b8ff24" }, "₹49"),
+        h("small", { style: "letter-spacing:2px;color:#aaa" }, "TEST MODE · NO REAL PAYMENT")
+      ),
+      h("p", { class: "dm-dim" }, "UPI app selection preview"),
+      appButtons,
+      appStatus,
+      h("div", {
+        style: "border:1px dashed #555;padding:22px;text-align:center;margin:14px 0;color:#aaa"
+      },
+        h("strong", { style: "display:block;color:#b8ff24;margin-bottom:6px" }, "QR PREVIEW UNAVAILABLE"),
+        "A real payment QR is intentionally not generated in this test flow."
+      ),
+      form,
+      h("p", {
+        class: "dm-dim",
+        style: "font-size:11px;margin-top:14px"
+      }, "This demonstration does not open UPI apps, process money, send data to the server, or grant DO Infinite membership.")
+    );
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    document.getElementById("doInfiniteJoinButton")
+      ?.addEventListener("click", openInfiniteDemo);
+  });
+
+  /* ================================
      MEMBERSHIP PLANS
   ================================= */
 
