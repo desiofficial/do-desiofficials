@@ -1,4 +1,7 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { createServer } from "node:http";
+import { extname, resolve, sep } from "node:path";
+import { chromium } from "playwright";
 import { Script } from "node:vm";
 import assert from "node:assert/strict";
 
@@ -82,8 +85,74 @@ checkInlineScripts("index.html");
 checkInlineScripts("admin.html");
 
 const storefront = readFileSync("index.html", "utf8");
-assert.ok(!/(?<!\$)\$\([^)]*\)\s*\.forEach\s*\(/.test(storefront), "Single-element $() queries must not call forEach; use $$() for querySelectorAll");
-assert.ok(/\$\$\("dialog"\)\.forEach/.test(storefront), "Dialog close handlers must bind to every dialog");
+assert.ok(storefront.includes("const sampleButtons=$$(\"#unique .unique-samples [data-sample]\");"), "Unique DO sample buttons must use querySelectorAll");
+
+const mimeTypes = { ".css":"text/css", ".gif":"image/gif", ".html":"text/html", ".jpg":"image/jpeg", ".js":"text/javascript", ".png":"image/png", ".svg":"image/svg+xml" };
+const root = resolve(".");
+const server = createServer((request, response) => {
+  const pathname = decodeURIComponent(new URL(request.url, "http://127.0.0.1").pathname);
+  const target = resolve(root, "." + pathname);
+  if (target !== root && !target.startsWith(root + sep)) { response.writeHead(403).end("Forbidden"); return; }
+  const file = target.endsWith(sep) ? target + "index.html" : target;
+  if (!existsSync(file)) { response.writeHead(404).end("Not found"); return; }
+  response.writeHead(200, { "Content-Type": mimeTypes[extname(file)] || "application/octet-stream" });
+  response.end(readFileSync(file));
+});
+
+let browser;
+try {
+  await new Promise((resolveListen, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolveListen); });
+  browser = await chromium.launch({ headless: true });
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const pageErrors = [];
+  page.on("pageerror", error => pageErrors.push(error.message));
+  await page.route("**/api/**", async route => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/api/products") return route.fulfill({ status:200, contentType:"application/json", body:JSON.stringify([{ id:"browser-test-tee", name:"Browser Test Tee", code:"DO-TEST-001", price:1499, desc:"Headless storefront test product", status:"live", sizes:["S","M","L"], stock_by_size:{S:3,M:2,L:1}, images:["assets/images/3.png"] }]) });
+    if (url.pathname === "/api/membership/plans") return route.fulfill({ status:200, contentType:"application/json", body:JSON.stringify({ upi_id:"test@upi", plans:{m1:{label:"Monthly",price:99},m6:{label:"Six months",price:499},m12:{label:"Annual",price:899}} }) });
+    return route.fulfill({ status:401, contentType:"application/json", body:JSON.stringify({error:"Test account is signed out"}) });
+  });
+  await page.goto("http://127.0.0.1:" + server.address().port + "/", { waitUntil:"networkidle" });
+  await page.locator("#productGrid .card").first().waitFor({ state:"visible" });
+  assert.equal(await page.locator("#productGrid .card").count(), 1, "API product must render in the storefront");
+  await page.locator("#productGrid .card").first().click();
+  const availableSize = page.locator("#pSizes button:not([disabled])").first();
+  await availableSize.click();
+  assert.equal(await availableSize.getAttribute("aria-pressed"), "true", "A size must become selected");
+  await page.locator("#pAdd").click();
+  assert.equal(await page.locator("#cartCount").textContent(), "1", "Adding the product must update the cart badge");
+  assert.equal(await page.locator("#pDlg").evaluate(dialog => dialog.open), false, "Adding to cart must close the product dialog");
+  await page.locator("#cartBtn").click();
+  assert.equal(await page.locator("#cDlg").evaluate(dialog => dialog.open), true, "Header cart control must open the cart");
+  await page.locator("#cDlg [data-close]").click();
+  assert.equal(await page.locator("#cDlg").evaluate(dialog => dialog.open), false, "Cart close control must close the cart");
+  await page.locator("#dockCart").click();
+  assert.equal(await page.locator("#cDlg").evaluate(dialog => dialog.open), true, "Bottom dock cart control must open the cart");
+  await page.locator("#cDlg [data-close]").click();
+  assert.equal(await page.locator("#cDlg").evaluate(dialog => dialog.open), false, "Bottom dock cart close control must close the cart");
+  await page.locator("#acctBtn").click();
+  assert.equal(await page.locator("#aDlg").evaluate(dialog => dialog.open), true, "Account control must open the account dialog");
+  await page.locator("#aDlg [data-close]").click();
+  assert.equal(await page.locator("#aDlg").evaluate(dialog => dialog.open), false, "Account close control must close the account dialog");
+  await page.locator("#acctBtn").click();
+  await page.locator("#aBody .btn.solid").click();
+  await page.locator(".dm-dlg .dm-x").click();
+  assert.equal(await page.locator(".dm-dlg").count(), 0, "Dynamically created YOUR DO ID panel must close and be removed");
+  for (const dialog of await page.locator("dialog").all()) {
+    const id = await dialog.getAttribute("id");
+    if (!(await dialog.evaluate(node => node.open))) await dialog.evaluate(node => node.showModal());
+    await dialog.locator("[data-close]").click();
+    assert.equal(await dialog.evaluate(node => node.open), false, "Dialog " + id + " close control must close it");
+  }
+  await page.locator("#unique .unique-samples [data-sample]").nth(1).click();
+  assert.equal(await page.locator("#uniqueCaption").textContent(), "SAMPLE 02 · NEON TRIM TECH SHELL", "Unique DO sample switch must update the caption");
+  assert.equal(await page.locator("#unique .unique-samples button.on").count(), 1, "Exactly one Unique DO sample must be active");
+  assert.deepEqual(pageErrors, [], "The storefront must not raise uncaught page errors");
+  console.log("PASS headless storefront: products, size selection, cart, header/dock controls, account and dialog close controls, Unique DO samples, no page errors");
+} finally {
+  if (browser) await browser.close();
+  if (server.listening) await new Promise(resolveClose => server.close(resolveClose));
+}
 
 for (const [snippet, description] of [
   ["next>10", "Cart additions must respect the server's 10-item line limit"],
