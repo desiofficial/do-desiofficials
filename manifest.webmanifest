@@ -1,0 +1,20 @@
+{
+  "id": "/",
+  "name": "DO — DESI OFFICIALS",
+  "short_name": "DO Officials",
+  "description": "Beyond Fashion. Discover DO collections, limited drops and exclusive experiences.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#050505",
+  "theme_color": "#050505",
+  "icons": [
+    {
+      "src": "/pwa-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
