@@ -826,6 +826,15 @@
     try {
       const me = await api("/api/me");
 
+      // A successful HTTP response is not proof of authentication.
+      // The Worker returns authenticated:false for signed-out visitors.
+      if (me.authenticated !== true || !me.user) {
+        S.user = null;
+        S.pending = 0;
+        paint();
+        return null;
+      }
+
       let membership = await api("/api/membership");
 
       /*
