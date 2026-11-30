@@ -113,11 +113,12 @@ const server = createServer((request, response) => {
   const framePrefix="/assets/images/unique1/";
   const frameName=pathname.startsWith(framePrefix)?pathname.slice(framePrefix.length):"";
   if(/^frame-\d{2}\.webp$/.test(frameName)){
-    if(!serveFrames){response.writeHead(404).end("Frames not uploaded");return}
+    if(!serveFrames){response.writeHead(200,{"X-DO-Frame-Present":"false","Cache-Control":"no-store"}).end();return}
     const frame=join(frameDir,frameName);
-    if(!existsSync(frame)){response.writeHead(404).end("Not found");return}
+    if(!existsSync(frame)){response.writeHead(200,{"X-DO-Frame-Present":"false","Cache-Control":"no-store"}).end();return}
+    if(request.method==="HEAD"){response.writeHead(200,{"X-DO-Frame-Present":"true","Cache-Control":"no-store"}).end();return}
     response.writeHead(200,{"Content-Type":"image/png"});
-    response.end(request.method==="HEAD"?undefined:readFileSync(frame));return;
+    response.end(readFileSync(frame));return;
   }
   const target = resolve(root, "." + pathname);
   if (target !== root && !target.startsWith(root + sep)) { response.writeHead(403).end("Forbidden"); return; }
@@ -145,7 +146,7 @@ try {
       { id:"do-003", name:"Signature Hoodie", code:"DO-003", price:11999, status:"live", sizes:["S","M","L","XL","XXL"], images:["assets/images/5.png"] }
     ]) });
     if (url.pathname === "/api/membership/plans") return route.fulfill({ status:200, contentType:"application/json", body:JSON.stringify({ plans:{m1:{label:"Monthly",price:99},m6:{label:"Six months",price:499},m12:{label:"Annual",price:899}} }) });
-    return route.fulfill({ status:401, contentType:"application/json", body:JSON.stringify({error:"Test account is signed out"}) });
+    return route.fulfill({ status:200, contentType:"application/json", body:JSON.stringify({authenticated:false,user:null}) });
   });
   await page.goto("http://127.0.0.1:" + server.address().port + "/", { waitUntil:"networkidle" });
   await page.locator("#enter").click();
