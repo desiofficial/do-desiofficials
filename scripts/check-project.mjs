@@ -105,7 +105,9 @@ try {
   browser = await chromium.launch({ headless: true });
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const pageErrors = [];
+  const consoleErrors = [];
   page.on("pageerror", error => pageErrors.push(error.message));
+  page.on("console", message => { if (message.type() === "error") consoleErrors.push(message.text()); });
   await page.route("**/api/**", async route => {
     const url = new URL(route.request().url());
     if (url.pathname === "/api/products") return route.fulfill({ status:200, contentType:"application/json", body:JSON.stringify([{ id:"browser-test-tee", name:"Browser Test Tee", code:"DO-TEST-001", price:1499, desc:"Headless storefront test product", status:"live", sizes:["S","M","L"], stock_by_size:{S:3,M:2,L:1}, images:["assets/images/3.png"] }]) });
@@ -153,7 +155,8 @@ try {
   assert.equal(await page.locator("#uniquePh").getAttribute("tabindex"), "0", "Unique DO viewer must be keyboard focusable");
   assert.equal(await page.locator("#uniquePh img").count(), 1, "Fallback product photo must remain visible without turntable assets");
   assert.deepEqual(pageErrors, [], "The storefront must not raise uncaught page errors");
-  console.log("PASS headless storefront: products, size selection, cart, header/dock controls, account and dialog close controls, Unique DO samples, no page errors");
+  assert.deepEqual(consoleErrors, [], "The storefront must not write browser console errors");
+  console.log("PASS headless storefront: products, size selection, cart, header/dock controls, account and dialog close controls, Unique DO fallback and samples, no page or console errors");
 } finally {
   if (browser) await browser.close();
   if (server.listening) await new Promise(resolveClose => server.close(resolveClose));
