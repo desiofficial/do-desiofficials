@@ -6,7 +6,8 @@
   "compatibility_date": "2026-11-21",
   "vars": {
     "PAYEE_NAME": "DESI OFFICIALS",
-    "UPI_PAYEE_NAME": "DESI OFFICIALS"
+    "UPI_PAYEE_NAME": "DESI OFFICIALS",
+    "ORDER_HOLD_MINUTES": "120"
   },
   "assets": {
     "directory": "./",
