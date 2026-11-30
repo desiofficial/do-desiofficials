@@ -158,14 +158,14 @@ try {
   });
   await page.goto("http://127.0.0.1:" + server.address().port + "/", { waitUntil:"networkidle" });
   await page.evaluate(()=>{CONFIG.WHATSAPP="919000000000"});
+  await page.locator("#enter").click();
+  await page.locator("#gate").waitFor({ state:"hidden" });
   await page.locator('#trackOrderForm input[name="order_id"]').fill("a".repeat(24));
   await page.locator('#trackOrderForm input[name="phone_last4"]').fill("1234");
   await page.locator("#trackOrderForm button[type=submit]").click();
   await page.locator("#trackOrderResult").waitFor({state:"visible"});
   assert.match(await page.locator("#trackOrderResult").textContent(),/preparing your order/i,"Public tracking must show what happens next");
   assert.match(await page.locator("#trackOrderResult a").getAttribute("href"),/wa\.me\/919000000000/,"Tracking should offer WhatsApp when configured");
-  await page.locator("#enter").click();
-  await page.locator("#gate").waitFor({ state:"hidden" });
   await page.locator("#productGrid .card").first().waitFor({ state:"visible" });
   assert.equal(await page.locator("#productGrid .card").count(), 4, "Collection grid must render all API products");
   await page.locator("#productGrid .card").first().click();
