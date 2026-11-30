@@ -6,6 +6,9 @@
 <title>DO — DESI OFFICIALS | Beyond Fashion</title>
 <meta name="description" content="DO — DESI OFFICIALS. Beyond fashion. Discover exclusive collections, limited drops and Unique DOs.">
 <meta name="theme-color" content="#050505">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/pwa-icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/pwa-icon.svg">
 <meta property="og:type" content="website">
 <meta property="og:title" content="DO — DESI OFFICIALS | Beyond Fashion">
 <meta property="og:description" content="Wear the attitude. Live the DO. Exclusive collections, limited drops and Unique DOs.">
@@ -1271,5 +1274,12 @@ renderJoin();loadProducts();
    <script src="assets/js/do-discovery.js"></script>
    <script src="assets/js/do-universe.js"></script>
    <script src="membership.js" defer></script>
+<script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(err => console.warn("DO app setup:", err));
+  });
+}
+</script>
 </body>
 </html>
