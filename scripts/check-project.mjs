@@ -145,7 +145,7 @@ try {
     const url = new URL(route.request().url());
     if(url.pathname==="/api/order/lookup")return route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({id:"a".repeat(24),status:"processing",payment_status:"paid",expected_amount:1499,created_at:new Date().toISOString(),what_next:"DO is preparing your order."})});
     if(url.pathname==="/api/order"&&route.request().method()==="POST"){
-      if(simulateOrderOffline)return route.abort();
+      if(simulateOrderOffline)return route.fulfill({status:503,contentType:"application/json",body:JSON.stringify({error:"Temporarily unavailable"})});
       return route.fulfill({status:201,contentType:"application/json",body:JSON.stringify({id:"b".repeat(24),ts:new Date().toISOString(),total:1499,lines:[],status:"awaiting_payment",upi:{id:"test@example",name:"DO"}})});
     }
     if (url.pathname === "/api/products") return route.fulfill({ status:200, contentType:"application/json", body:JSON.stringify([
