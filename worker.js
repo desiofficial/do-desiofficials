@@ -934,7 +934,7 @@ async function joinDO(request, env) {
 ========================================= */
 
 function getCheckoutConfig(env) {
-  return json({ turnstile_site_key: env.TURNSTILE_SITE_KEY || "" });
+  return json({ turnstile_site_key: env.TURNSTILE_SECRET ? (env.TURNSTILE_SITE_KEY || "") : "" });
 }
 
 function getMembershipPlans(env) {
@@ -1226,6 +1226,7 @@ async function rateLimitRequest(request, env, scope, max = 6, windowSeconds = 60
 
 async function verifyTurnstileIfEnabled(request, env, token) {
   if (!env.TURNSTILE_SECRET) return null;
+  if (!env.TURNSTILE_SITE_KEY) return json({ error: "Security check is not fully configured. Please contact DO." }, 503);
   if (!token) return json({ error: "Please complete the security check and try again." }, 400);
   const form = new URLSearchParams({
     secret: env.TURNSTILE_SECRET,
@@ -1261,6 +1262,7 @@ async function createStoreOrder(request, env) {
   const phone = String(customer.phone || "").replace(/\D/g, "");
   const pin = String(customer.pin || "").trim();
   const address = String(customer.address || "").trim();
+  if (!env.UPI_ID) return json({ error: "UPI checkout is temporarily unavailable. Please contact DO." }, 503);
   const items = Array.isArray(body.items) ? body.items : [];
   const limited = await rateLimitRequest(request, env, "order-create", 6, 600);
   if (!limited) return json({ error: "Too many order attempts. Please wait a few minutes and try again." }, 429);
