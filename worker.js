@@ -2430,6 +2430,58 @@ async function decideStoreOrder(request, env, id) {
    MAIN REQUEST ROUTER
 ========================================= */
 
+/* Public-web discovery through Google Programmable Search. The API key stays server-side. */
+async function doDiscovery(request, env) {
+  if (!env.GOOGLE_CSE_API_KEY || !env.GOOGLE_CSE_ID) {
+    return json({
+      error: "DO discovery is ready for its search connection. Add GOOGLE_CSE_API_KEY and GOOGLE_CSE_ID as Cloudflare Worker secrets/variables."
+    }, 503);
+  }
+
+  const cacheKey = new Request(new URL("/api/discovery", request.url).toString(), { method: "GET" });
+  const cache = caches.default;
+  const cached = await cache.match(cacheKey);
+  if (cached) return cached;
+
+  const searchUrl = new URL("https://www.googleapis.com/customsearch/v1");
+  searchUrl.searchParams.set("key", env.GOOGLE_CSE_API_KEY);
+  searchUrl.searchParams.set("cx", env.GOOGLE_CSE_ID);
+  searchUrl.searchParams.set("q", "independent fashion brands streetwear clothing designers India");
+  searchUrl.searchParams.set("num", "8");
+  searchUrl.searchParams.set("safe", "active");
+
+  const upstream = await fetch(searchUrl.toString(), {
+    headers: { "Accept": "application/json" },
+    signal: AbortSignal.timeout(7000)
+  });
+  if (!upstream.ok) {
+    console.error("DO discovery provider returned status:", upstream.status);
+    return json({ error: "The discovery provider is temporarily unavailable." }, 502);
+  }
+
+  const payload = await upstream.json();
+  const items = (Array.isArray(payload.items) ? payload.items : [])
+    .map(item => ({
+      title: String(item.title || "").slice(0, 180),
+      link: String(item.link || ""),
+      snippet: String(item.snippet || "").slice(0, 420),
+      displayLink: String(item.displayLink || "").slice(0, 120)
+    }))
+    .filter(item => {
+      try { return new URL(item.link).protocol === "https:"; }
+      catch { return false; }
+    })
+    .slice(0, 8);
+
+  const response = json({
+    source: "Google Programmable Search",
+    updatedAt: new Date().toISOString(),
+    items
+  }, 200, { "Cache-Control": "public, max-age=1800" });
+  await cache.put(cacheKey, response.clone());
+  return response;
+}
+
 async function handleRequest(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
@@ -2445,6 +2497,11 @@ async function handleRequest(request, env) {
         "Cache-Control": "no-store"
       }
     });
+  }
+
+  /* DO CRAWLER — cached public-web fashion discovery. */
+  if (path === "/api/discovery" && method === "GET") {
+    return doDiscovery(request, env);
   }
 
   /* HEALTH CHECK */
