@@ -77,6 +77,18 @@ function checkInlineScripts(path) {
   console.log("PASS " + path + ": " + checked + " inline JavaScript block(s)");
 }
 
+function sourceFiles(dir, extension, output = []) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isDirectory()) {
+      if (entry.name === ".git" || entry.name === "node_modules") continue;
+      sourceFiles(join(dir, entry.name), extension, output);
+    } else if (entry.isFile() && entry.name.endsWith(extension)) {
+      output.push(join(dir, entry.name));
+    }
+  }
+  return output;
+}
+
 const worker = readFileSync("worker.js", "utf8").replace(/\bexport\s+default\s+/, "const __worker = ");
 new Script(worker, { filename: "worker.js" });
 console.log("PASS worker.js: JavaScript syntax");
@@ -86,8 +98,12 @@ const adminSource=readFileSync("admin.html","utf8");
 assert.ok(adminSource.includes('name="stock_S"') && adminSource.includes('name="stock_One_Size"'), "Admin editor must expose per-size stock fields");
 assert.ok(adminSource.includes("body.stock_by_size[size]"), "Admin editor must submit per-size stock to the Worker");
 
-checkInlineScripts("index.html");
-checkInlineScripts("admin.html");
+const htmlFiles = sourceFiles(".", ".html");
+for (const path of htmlFiles) checkInlineScripts(path);
+console.log("PASS inline JavaScript syntax across " + htmlFiles.length + " HTML files");
+const externalJsFiles = sourceFiles(".", ".js").filter(path => path !== "worker.js");
+for (const path of externalJsFiles) new Script(readFileSync(path, "utf8"), { filename: path });
+console.log("PASS standalone JavaScript syntax across " + (externalJsFiles.length + 1) + " JavaScript files");
 
 
 const storefront = readFileSync("index.html", "utf8");
@@ -99,8 +115,7 @@ assert.ok(storefront.includes('$$("dialog").forEach'), "All dialogs must registe
 assert.ok(storefront.includes('dialog [data-close]'), "Dialog close delegation must be present");
 assert.ok(storefront.includes('fillPh(uniqueViewer,"assets/images/7.gif"'), "Unique DO preview must use the existing animated GIF directly");
 assert.ok(!/uniqueFrames|uniqueFrameIndex|uniqueFrameImage|unique360Status|unique-samples|360° COMING SOON/.test(storefront), "Legacy 36-frame viewer must be completely removed");
-function scanJs(dir){let out=[];for(const entry of readdirSync(dir,{withFileTypes:true})){const p=join(dir,entry.name);if(entry.isDirectory())out=out.concat(scanJs(p));else if(entry.isFile()&&p.endsWith(".js"))out.push(p)}return out}
-for(const path of ["index.html","membership.js",...scanJs("assets/js")]){const source=readFileSync(path,"utf8");assert.ok(!/(?<!\$)\$\([^)]*\)\s*\.forEach\s*\(/.test(source),path+" has no direct $().forEach");const re=/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*\$\([^)]*\)[\s\S]{0,1200}?\b\1\s*\.forEach\s*\(/;assert.ok(!re.test(source),path+" has no assigned $().forEach")}
+for(const path of ["index.html","membership.js",...externalJsFiles]){const source=readFileSync(path,"utf8");assert.ok(!/(?<!\\$)\\$\\([^)]*\\)\\s*\\.forEach\\s*\\(/.test(source),path+" has no direct $().forEach");const re=/\\b(?:const|let|var)\\s+([A-Za-z_$][\\w$]*)\\s*=\\s*\\$\\([^)]*\\)[\\s\\S]{0,1200}?\\b\\1\\s*\\.forEach\\s*\\(/;assert.ok(!re.test(source),path+" has no assigned $().forEach")}
 console.log("PASS selector regression across storefront, membership and asset scripts");
 const mimeTypes = { ".css":"text/css", ".gif":"image/gif", ".html":"text/html", ".jpg":"image/jpeg", ".js":"text/javascript", ".png":"image/png", ".svg":"image/svg+xml" };
 const root = resolve(".");
