@@ -220,7 +220,7 @@ try {
   assert.equal(await page.locator("#unique360Status strong").textContent(), "360° COMING SOON", "Missing frames must show the honest fallback");
   assert.equal(await page.locator("#uniquePh img").count(), 1, "Fallback photo remains visible without turntable frames");
   serveFrames=true;
-  await page.reload({waitUntil:"networkidle"});
+  await page.reload({waitUntil:"load"});
   await page.waitForFunction(() => document.querySelector("#uniquePh img")?.src.includes("frame-01.webp"));
   await page.waitForFunction(() => document.querySelector("#unique360Status")?.hidden === true);
   const viewerBox=await page.locator("#uniquePh").boundingBox();
