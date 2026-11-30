@@ -240,6 +240,12 @@ nav.main a:hover,nav.main a.on{color:var(--acc)}
 .lifetime-separate{font-size:11px;color:var(--mute);border-top:1px solid var(--line);padding-top:12px;margin-top:14px}
 @media(max-width:760px){.lifetime-preview{grid-template-columns:1fr;padding:18px;gap:22px}.lifetime-card{min-height:180px}.bar{gap:9px}.logo img{height:30px}.ibtn{width:39px;height:39px}}
 @media(prefers-reduced-motion:reduce){.menu{transition:none}.menu.open a{animation:none}}
+
+/* Product photography: show alternate catalogue views without borrowing third-party assets. */
+.do-card-gallery{position:absolute;left:12px;right:12px;bottom:12px;z-index:3;display:flex;gap:7px;align-items:flex-end;pointer-events:none}
+.do-card-gallery img{width:clamp(38px,5vw,58px);height:clamp(48px,6.4vw,72px);object-fit:cover;object-position:center;background:#111;border:1px solid rgba(255,255,255,.35);box-shadow:0 5px 18px rgba(0,0,0,.4);border-radius:2px}
+.do-card-photo-count{position:absolute;right:12px;bottom:14px;z-index:4;padding:5px 8px;background:rgba(5,5,5,.82);border:1px solid rgba(184,255,36,.35);color:var(--acc);font-size:9px;letter-spacing:.14em}
+@media(max-width:600px){.do-card-gallery{left:8px;bottom:8px;gap:4px}.do-card-gallery img{width:34px;height:44px}.do-card-photo-count{right:8px;bottom:8px;font-size:8px}}
 </style>
 </head>
 <body>
@@ -873,8 +879,15 @@ function renderProducts(){
   }
   shown.forEach(p=>{
     const sold=p.status==="soldout";
-    const frame=ph(pic(p),p.name);frame.append(el("span",{class:"badge"+(sold?" sold":"")},sold?"SOLD OUT":p.tag));
-    const c=el("button",{class:"card",type:"button","aria-label":`View ${p.name}, ${sold?"sold out":"from "+inr(p.price)}`},frame,
+    const frame=ph(pic(p),p.name);
+    frame.append(el("span",{class:"badge"+(sold?" sold":"")},sold?"SOLD OUT":p.tag));
+    if(p.images.length>1){
+      const gallery=el("div",{class:"do-card-gallery","aria-label":p.images.length+" product photos"});
+      p.images.slice(1,5).forEach((src,i)=>gallery.append(img(src,p.name+" alternate view "+(i+2))));
+      frame.append(gallery);
+      frame.append(el("span",{class:"do-card-photo-count"},p.images.length+" PHOTOS"));
+    }
+    const c=el("button",{class:"card",type:"button","aria-label":`View ${p.name}, ${p.images.length} photos, ${sold?"sold out":"from "+inr(p.price)}`},frame,
       el("div",{class:"meta"},el("h3",{},p.name),el("span",{class:"code"},p.code)),
       el("p",{class:"price"},sold?"SOLD OUT":"FROM "+inr(p.price)));
     c.onclick=()=>openProduct(p);
