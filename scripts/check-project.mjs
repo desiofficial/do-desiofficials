@@ -171,9 +171,10 @@ try {
   await page.locator("#cDlg [data-close]").click();
   assert.equal(await page.locator("#cDlg").evaluate(dialog => dialog.open), false, "Bottom dock cart close control must close the cart");
   await page.locator("#acctBtn").click();
-  assert.equal(await page.locator("#aDlg").evaluate(dialog => dialog.open), true, "Account control must open the account dialog");
-  await page.locator("#aDlg [data-close]").click();
-  assert.equal(await page.locator("#aDlg").evaluate(dialog => dialog.open), false, "Account close control must close the account dialog");
+  await page.locator(".dm-dlg").waitFor({ state:"visible" });
+  assert.match(await page.locator(".dm-dlg h3").textContent(), /YOUR DO ID/, "Unauthenticated account control must open sign-in directly");
+  await page.locator(".dm-dlg .dm-x").click();
+  await page.locator(".dm-dlg").waitFor({ state:"detached" });
   await page.evaluate(()=>DOMembership.openAuth("signup"));
   await page.locator(".dm-dlg .dm-x").waitFor({state:"visible"});
   await page.locator(".dm-dlg .dm-x").click();
