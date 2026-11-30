@@ -53,10 +53,10 @@
   }
   function decorate(){
     products().forEach(card=>{
-      if(card.querySelector(".do-signal-add"))return;
+      if(card.nextElementSibling?.classList.contains("do-signal-add"))return;
       const button=document.createElement("button");button.type="button";button.className="do-signal-add";button.textContent="＋ ADD TO SIGNAL";
       button.addEventListener("click",event=>{event.stopPropagation();add(card)});
-      card.append(button);
+      card.insertAdjacentElement("afterend",button);
     });
     render();
   }
