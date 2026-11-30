@@ -1086,7 +1086,7 @@ $("#acctBtn").onclick=openAccount;
 const uniqueViewer=$("#uniquePh");
 fillPh(uniqueViewer,"assets/images/6.jpg","Unique DO hoodie — front, back and detail study");
 if(uniqueViewer){
-  const sampleButtons=$("#unique .unique-samples [data-sample]");
+  const sampleButtons=$$("#unique .unique-samples [data-sample]");
   const uniqueCaption=$("#uniqueCaption");
   sampleButtons.forEach(btn=>btn.addEventListener("click",()=>{
     sampleButtons.forEach(item=>{const active=item===btn;item.classList.toggle("on",active);item.setAttribute("aria-pressed",String(active))});
