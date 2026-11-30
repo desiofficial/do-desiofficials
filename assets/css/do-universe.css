@@ -29,3 +29,13 @@
 .do-universe-foot{margin-top:22px}.do-universe-foot span{color:#b8ff24;padding:0 7px}
 @media(max-width:760px){.do-universe-stage{grid-template-columns:1fr;gap:28px;min-height:0}.do-universe-copy{padding:8px 0}.do-universe-copy h2{font-size:clamp(52px,15vw,82px)}.do-universe-console{padding:22px 18px}.do-universe-orbit{width:108px;height:108px}.do-universe-orbit span{font-size:40px}.do-universe-head{align-items:flex-start;flex-direction:column;gap:8px}}
 @media(prefers-reduced-motion:reduce){.do-universe-option,.do-universe-cta{transition:none}}
+
+
+/* A quiet orbital signal: motion is atmospheric, never required to understand the controls. */
+.do-universe-orbit:after{animation:doOrbitSignal 24s linear infinite}
+.do-universe-orbit i{animation:doOrbitPulse 3.8s ease-in-out infinite}
+.do-universe-orbit b{animation:doOrbitPulse 3.8s ease-in-out -1.9s infinite}
+.do-universe-option:focus-visible{outline:2px solid #d8ff83;outline-offset:3px;color:#eaffc2}
+@keyframes doOrbitSignal{to{transform:rotate(360deg)}}
+@keyframes doOrbitPulse{0%,100%{opacity:.55;transform:scale(.8)}50%{opacity:1;transform:scale(1.35)}}
+@media(prefers-reduced-motion:reduce){.do-universe-orbit:after,.do-universe-orbit i,.do-universe-orbit b{animation:none}}
