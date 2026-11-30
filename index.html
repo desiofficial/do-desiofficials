@@ -602,7 +602,7 @@ const CONFIG = {
   EMAIL: "desioficials@gmail.com",
   FORM_ENDPOINT: "",       // Optional: Formspree / Cloudflare Worker URL that accepts a JSON POST. Leave "" to use WhatsApp/email.
   /* UPI_ID and payee are supplied by the Worker from Cloudflare env vars; never hardcode a VPA here. */
-  SHOW_UPI_ID: true        // true makes the public VPA copyable (convenient, but exposes it); false keeps QR + app intent only.
+  SHOW_UPI_ID: true        // true shows/copies the VPA; false hides its text field, but the VPA remains encoded in the QR and UPI intent.
 };
 /* ============ QR code generator (no external library) ============ */
 /* Minimal QR Code generator: byte mode, error correction M, versions 1-10 (up to ~213 bytes). */
