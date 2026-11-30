@@ -2403,84 +2403,116 @@ async function adminStoreOrders(env) {
   });
 }
 
-async function decideStoreOrder(request, env, id) {
+async function decideStoreOrder(request, env, id, adminEmail) {
   if (!/^[a-f0-9]{24}$/i.test(id)) {
     return json({ error: "Invalid order ID." }, 400);
   }
-
   let body;
-  try {
-    body = await readJSON(request);
-  } catch (error) {
-    return json({ error: errorMessage(error) }, 400);
-  }
+  try { body = await readJSON(request); }
+  catch (error) { return json({ error: errorMessage(error) }, 400); }
 
   const action = String(body.action || "");
   const allowed = ["verify_payment", "reject_payment", "cancel", "ship", "deliver"];
-  if (!allowed.includes(action)) {
-    return json({ error: "Unsupported order action." }, 400);
-  }
+  if (!allowed.includes(action)) return json({ error: "Unsupported order action." }, 400);
 
   const order = await env.DB.prepare(`
-    SELECT id, order_status, payment_status
+    SELECT id, order_status, payment_status, payment_reference,
+           stock_released_at, total_amount
     FROM store_orders WHERE id = ? LIMIT 1
   `).bind(id).first();
-
   if (!order) return json({ error: "Order not found." }, 404);
+  if (order.order_status === "cancelled" &&
+      ["verify_payment", "reject_payment", "cancel"].includes(action)) {
+    return json({ error: "This order is cancelled and can no longer be reviewed." }, 409);
+  }
 
   const now = new Date().toISOString();
-  let result;
-
-  try {
-    if (action === "verify_payment") {
-      if (order.payment_status !== "submitted") {
-        return json({ error: "Only submitted payments can be verified." }, 409);
-      }
-      result = await env.DB.prepare(`
-        UPDATE store_orders
-        SET payment_status = 'paid', order_status = 'processing',
-            payment_verified_at = ?, updated_at = ?
-        WHERE id = ? AND payment_status = 'submitted'
-      `).bind(now, now, id).run();
-    } else if (action === "reject_payment") {
-      if (order.payment_status !== "submitted") {
-        return json({ error: "Only submitted payments can be rejected." }, 409);
-      }
-      result = await env.DB.prepare(`
+  const marker = now + ":" + randomString(8);
+  let statements = [];
+  if (action === "verify_payment") {
+    if (order.order_status === "cancelled" || order.payment_status !== "submitted" || !order.payment_reference) {
+      return json({ error: "Only active orders with a submitted UTR can be verified." }, 409);
+    }
+    statements = [env.DB.prepare(`
+      UPDATE store_orders
+      SET payment_status = 'paid', order_status = 'processing',
+          payment_verified_at = ?, verified_by = ?, decided_at = ?, updated_at = ?
+      WHERE id = ? AND order_status <> 'cancelled'
+        AND payment_status = 'submitted' AND payment_reference IS NOT NULL
+    `).bind(now, adminEmail, now, now, id)];
+  } else if (action === "reject_payment") {
+    if (order.order_status === "cancelled" || order.payment_status !== "submitted" || !order.payment_reference) {
+      return json({ error: "Only active orders with a submitted UTR can be rejected." }, 409);
+    }
+    statements = [
+      env.DB.prepare(`
         UPDATE store_orders
         SET payment_status = 'rejected', order_status = 'payment_rejected',
-            updated_at = ?
-        WHERE id = ? AND payment_status = 'submitted'
-      `).bind(now, id).run();
-    } else if (action === "cancel") {
-      if (["shipped", "delivered"].includes(order.order_status)) {
-        return json({ error: "A shipped or delivered order cannot be cancelled here." }, 409);
-      }
-      result = await env.DB.prepare(`
+            verified_by = ?, decided_at = ?, reject_reason = ?, stock_released_at = ?, updated_at = ?
+        WHERE id = ? AND order_status <> 'cancelled'
+          AND payment_status = 'submitted' AND payment_reference IS NOT NULL
+          AND stock_released_at IS NULL
+      `).bind(adminEmail, now, String(body.reject_reason || "").trim().slice(0, 500) || null, marker, now, id),
+      env.DB.prepare(`
+        UPDATE product_inventory
+        SET stock = stock + (
+          SELECT COALESCE(SUM(oi.quantity), 0) FROM store_order_items oi
+          WHERE oi.order_id = ? AND oi.product_id = product_inventory.product_id
+            AND oi.size = product_inventory.size
+        ), updated_at = ?
+        WHERE EXISTS (SELECT 1 FROM store_orders so WHERE so.id = ? AND so.stock_released_at = ?)
+      `).bind(id, now, id, marker)
+    ];
+  } else if (action === "cancel") {
+    if (["shipped", "delivered"].includes(order.order_status)) {
+      return json({ error: "A shipped or delivered order cannot be cancelled here." }, 409);
+    }
+    const refundNote = String(body.refund_note || "").trim().slice(0, 500);
+    if (order.payment_status === "paid" && refundNote.length < 5) {
+      return json({ error: "A paid order can only be cancelled with an explicit refund note." }, 400);
+    }
+    if (order.stock_released_at) {
+      return json({ error: "Stock for this order has already been released." }, 409);
+    }
+    statements = [
+      env.DB.prepare(`
         UPDATE store_orders
-        SET order_status = 'cancelled', updated_at = ?
+        SET order_status = 'cancelled', refund_note = ?, verified_by = ?,
+            decided_at = ?, stock_released_at = ?, updated_at = ?
         WHERE id = ? AND order_status NOT IN ('shipped', 'delivered', 'cancelled')
-      `).bind(now, id).run();
-    } else {
-      if (order.payment_status !== "paid") {
-        return json({ error: "Verify payment before fulfilment updates." }, 409);
-      }
-      const next = action === "ship" ? "shipped" : "delivered";
-      const expected = action === "ship" ? ["processing"] : ["shipped"];
-      result = await env.DB.prepare(`
-        UPDATE store_orders
-        SET order_status = ?, updated_at = ?
-        WHERE id = ? AND order_status = ?
-      `).bind(next, now, id, expected[0]).run();
+          AND stock_released_at IS NULL
+      `).bind(refundNote || null, adminEmail, now, marker, now, id),
+      env.DB.prepare(`
+        UPDATE product_inventory
+        SET stock = stock + (
+          SELECT COALESCE(SUM(oi.quantity), 0) FROM store_order_items oi
+          WHERE oi.order_id = ? AND oi.product_id = product_inventory.product_id
+            AND oi.size = product_inventory.size
+        ), updated_at = ?
+        WHERE EXISTS (SELECT 1 FROM store_orders so WHERE so.id = ? AND so.stock_released_at = ?)
+      `).bind(id, now, id, marker)
+    ];
+  } else {
+    if (order.payment_status !== "paid") {
+      return json({ error: "Verify payment before fulfilment updates." }, 409);
+    }
+    const next = action === "ship" ? "shipped" : "delivered";
+    const expected = action === "ship" ? "processing" : "shipped";
+    statements = [env.DB.prepare(`
+      UPDATE store_orders
+      SET order_status = ?, verified_by = ?, decided_at = ?, updated_at = ?
+      WHERE id = ? AND order_status = ? AND payment_status = 'paid'
+    `).bind(next, adminEmail, now, now, id, expected)];
+  }
+
+  try {
+    const result = await env.DB.batch(statements);
+    if (!result?.[0]?.meta?.changes) {
+      return json({ error: "Order status changed or action is no longer valid. Refresh and try again." }, 409);
     }
   } catch (error) {
     return databaseError(error);
   }
-
-  if (!result?.meta?.changes) {
-    return json({ error: "Order status changed or action is no longer valid. Refresh and try again." }, 409);
-  }
-
   return json({ success: true, action });
 }
 
@@ -2870,7 +2902,7 @@ async function handleRequest(request, env) {
       } catch {
         return json({ error: "Invalid order ID." }, 400);
       }
-      return decideStoreOrder(request, env, id);
+      return decideStoreOrder(request, env, id, auth.user.email);
     }
 
     /* MEMBERSHIP PAYMENT APPROVAL */
