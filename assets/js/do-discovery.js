@@ -128,8 +128,10 @@
     const count=document.getElementById("doShopResult");
     if(count)count.textContent=visible.length+" piece"+(visible.length===1?"":"s")+" shown";
     let empty=document.getElementById("doShopEmpty");
-    if(!visible.length){if(!empty){empty=make("p",{id:"doShopEmpty",class:"do-shop-empty",text:"No pieces match that search yet. Try another word or category."});grid.append(empty)}}
-    else empty?.remove();
+    if(!visible.length){
+      if(!empty){empty=make("p",{id:"doShopEmpty",class:"do-shop-empty",text:"No pieces match that search yet. Try another word or category."});grid.append(empty)}
+      empty.hidden=false;
+    }else empty?.remove();
   }
   function makeWishlistDialog(){
     const d=make("dialog",{class:"do-wishlist-dialog","aria-label":"Saved DO pieces"});
