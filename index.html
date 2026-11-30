@@ -459,6 +459,36 @@ nav.main a:hover,nav.main a.on{color:var(--acc)}
   </div>
 </section>
 
+<section id="do-constellation" class="do-constellation">
+  <div class="wrap">
+    <div class="do-constellation-head">
+      <div><p class="eyebrow">DO / YOUR CREATIVE SIGNATURE</p><h2>MAKE YOUR<br><em>OWN SIGNAL.</em></h2></div>
+      <p class="lead">Build a three-piece constellation from the live DO collection. Your selection becomes a shareable style board — not a checkout or a fake outfit recommendation.</p>
+    </div>
+    <div class="do-constellation-layout">
+      <div class="do-constellation-board" aria-live="polite">
+        <div class="do-constellation-top"><span>DO / CONSTELLATION</span><span id="doConstellationCount">00 / 03</span></div>
+        <div class="do-constellation-slots" id="doConstellationSlots">
+          <div class="do-constellation-empty">01<br><span>CHOOSE A PIECE</span></div>
+          <div class="do-constellation-empty">02<br><span>CHOOSE A PIECE</span></div>
+          <div class="do-constellation-empty">03<br><span>CHOOSE A PIECE</span></div>
+        </div>
+        <div class="do-constellation-foot"><span>DESI OFFICIALS</span><span>BEYOND FASHION.</span></div>
+      </div>
+      <div class="do-constellation-controls">
+        <p class="eyebrow">YOUR BOARD, YOUR RULES</p>
+        <h3>THREE PIECES.<br>ONE POINT OF VIEW.</h3>
+        <p id="doConstellationHint">Choose pieces from the collection using the “ADD TO SIGNAL” control on each product.</p>
+        <div class="do-constellation-actions">
+          <button class="btn solid" id="doConstellationShare" type="button" disabled>SHARE MY SIGNAL ↗</button>
+          <button class="btn" id="doConstellationClear" type="button">CLEAR BOARD</button>
+        </div>
+        <p class="do-constellation-note">Your board is saved only in this browser. Sharing creates a link that restores the selected product codes. No account, tracking profile or checkout changes.</p>
+        <a class="do-constellation-back" href="#collection">← EXPLORE THE COLLECTION</a>
+      </div>
+    </div>
+  </div>
+</section>
 <section id="unique">
   <div class="wrap split">
     <div class="rev">
@@ -1388,7 +1418,7 @@ renderJoin();loadProducts();
    <script src="assets/js/storefront-experience.js"></script>
    <script src="assets/js/do-discovery.js"></script>
    <script src="assets/js/do-universe.js"></script>
-<script src="assets/js/do-collective.js"></script>
+<script src="assets/js/do-collective.js"></script>\n<script src="assets/js/do-constellation.js" defer></script>
    <script src="membership.js" defer></script>
 <script>
 if ("serviceWorker" in navigator) {
