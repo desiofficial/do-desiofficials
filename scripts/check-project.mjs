@@ -304,7 +304,7 @@ assert.ok(!worker.includes("/api/db-check"),"Database introspection endpoint mus
 assert.ok(worker.includes("Content-Security-Policy") && worker.includes("X-Content-Type-Options") && worker.includes("X-Frame-Options") && worker.includes("Referrer-Policy") && worker.includes("Permissions-Policy"),"All Worker responses must receive security headers");
 assert.ok(readFileSync("_headers","utf8").includes("Content-Security-Policy") && readFileSync("_headers","utf8").includes("X-Frame-Options"),"Static assets must receive security headers through the Cloudflare _headers file");
 assert.ok(worker.includes("HttpOnly; Secure; SameSite=Lax"),"Session cookies must remain HttpOnly, Secure and SameSite");
-assert.ok(!readFileSync("index.html","utf8").includes("mrlast1997@okhdfcbank"),"UPI address must not be hardcoded in static source");
+assert.ok(!/UPI_ID\s*:\s*["'][^"']+/.test(readFileSync("index.html","utf8")),"UPI address must not be hardcoded in static source");
 assert.ok(readFileSync("admin.html","utf8").includes("Match UTR + exact amount + credit time"),"Admin payment checklist must be visible");
 assert.ok(readFileSync("admin/index.html","utf8").includes("Copy UTR"),"Admin index must include copyable UTR");
 assert.ok(membershipSource.includes("COPY UPI ID") && membershipSource.includes("submitButton.disabled") && membershipSource.includes("[0-9]{12}"),"Membership payment must share the 12-digit UTR UI and avoid duplicate submits");
