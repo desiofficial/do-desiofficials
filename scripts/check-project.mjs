@@ -81,6 +81,19 @@ console.log("PASS worker.js: JavaScript syntax");
 checkInlineScripts("index.html");
 checkInlineScripts("admin.html");
 
+const storefront = readFileSync("index.html", "utf8");
+for (const [pattern, description] of [
+  [/next>10/, "Cart additions must respect the server's 10-item line limit"],
+  [/l\\.qty<=10/, "Restored cart lines above the checkout limit must be blocked"],
+  [/Math\\.min\\(stock,10\\)/, "Cart quantity controls must stop at the checkout limit"],
+  [/Maximum 10 items per product and size/, "The cart must explain the per-line checkout limit"],
+  [/document\\.addEventListener\\("click",[\\s\\S]*dialog \\[data-close\\]/, "Dynamically rendered dialog close controls must be delegated"]
+]) {
+  assert.match(storefront, pattern, description);
+}
+console.log("PASS storefront contracts: checkout quantity limit and dialog close delegation");
+
+
 const config = parseJsonc(readFileSync("wrangler.jsonc", "utf8"), "wrangler.jsonc");
 const migrationConfig = parseJsonc(
   readFileSync("wrangler.preview-migrations.jsonc", "utf8"),
