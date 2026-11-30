@@ -371,6 +371,11 @@ nav.main a:hover,nav.main a.on{color:var(--acc)}
       <h2>DESIGNED TO<br>BE DISTINCT.</h2>
       <p class="lead">Not just clothing. A statement.</p>
     </div>
+    <div class="collection-tools" role="search" aria-label="Find products">
+      <label class="collection-search"><span>FIND YOUR PIECE</span><input id="productSearch" type="search" placeholder="Search products, styles or codes…" autocomplete="off" aria-controls="productGrid"></label>
+      <label class="collection-sort"><span>SORT BY</span><select id="productSort" aria-label="Sort products"><option value="featured">Featured</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="name">Name: A to Z</option></select></label>
+      <p class="collection-result" id="productResult" aria-live="polite">Loading the collection…</p>
+    </div>
     <div class="grid" id="productGrid">
       <!-- Immediate, no-JavaScript catalogue fallback. The live product loader replaces these cards when the API responds. -->
       <button class="card" type="button" aria-label="Full-Sleeve T-Shirt, ₹4,999">
@@ -793,8 +798,18 @@ function cleanProduct(p){
 }
 function renderProducts(){
   grid.replaceChildren();
-  const shown=PRODUCTS.filter(p=>p.status!=="archived");
-  if(!shown.length){grid.append(el("p",{class:"loading"},"New drop coming soon."));return}
+  const query=($("#productSearch")?.value||"").trim().toLocaleLowerCase();
+  const sort=$("#productSort")?.value||"featured";
+  let shown=PRODUCTS.filter(p=>p.status!=="archived"&&(!query||[p.name,p.code,p.tag,p.desc].some(v=>String(v||"").toLocaleLowerCase().includes(query))));
+  if(sort==="price-low")shown.sort((a,b)=>a.price-b.price);
+  else if(sort==="price-high")shown.sort((a,b)=>b.price-a.price);
+  else if(sort==="name")shown.sort((a,b)=>a.name.localeCompare(b.name,undefined,{sensitivity:"base"}));
+  const result=$("#productResult");
+  if(result)result.textContent=query?shown.length+" matching "+(shown.length===1?"piece":"pieces"):shown.length+" "+(shown.length===1?"piece":"pieces")+" in the collection";
+  if(!shown.length){
+    grid.append(el("div",{class:"collection-empty"},el("strong",{},"NO MATCHES. YET."),el("p",{},"Try another name, style or product code."),el("button",{class:"btn sm",type:"button",onclick:()=>{const input=$("#productSearch");if(input){input.value="";renderProducts();input.focus()}}},"CLEAR SEARCH")));
+    return;
+  }
   shown.forEach(p=>{
     const sold=p.status==="soldout";
     const frame=ph(pic(p),p.name);frame.append(el("span",{class:"badge"+(sold?" sold":"")},sold?"SOLD OUT":p.tag));
@@ -805,6 +820,8 @@ function renderProducts(){
     grid.append(c);
   });
 }
+$("#productSearch")?.addEventListener("input",renderProducts);
+$("#productSort")?.addEventListener("change",renderProducts);
 async function loadProducts(){
   grid.replaceChildren(el("p",{class:"loading"},"Loading collection…"));
   let list=null;
