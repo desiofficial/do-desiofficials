@@ -807,6 +807,7 @@ function renderProducts(){
   const result=$("#productResult");
   if(result)result.textContent=query?shown.length+" matching "+(shown.length===1?"piece":"pieces"):shown.length+" "+(shown.length===1?"piece":"pieces")+" in the collection";
   if(!shown.length){
+    if(!query){grid.append(el("p",{class:"loading"},"New drop coming soon."));return}
     grid.append(el("div",{class:"collection-empty"},el("strong",{},"NO MATCHES. YET."),el("p",{},"Try another name, style or product code."),el("button",{class:"btn sm",type:"button",onclick:()=>{const input=$("#productSearch");if(input){input.value="";renderProducts();input.focus()}}},"CLEAR SEARCH")));
     return;
   }
