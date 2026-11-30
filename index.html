@@ -19,6 +19,7 @@
 <link rel="stylesheet" href="assets/css/do-discovery.css">
 <link rel="stylesheet" href="assets/css/do-universe.css">
 <link rel="stylesheet" href="assets/css/do-lookbook.css">
+<link rel="stylesheet" href="assets/css/do-collective.css">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"Organization","name":"DO — DESI OFFICIALS","email":"desioficials@gmail.com","slogan":"Beyond Fashion.","sameAs":["https://www.instagram.com/desi_officials","https://www.linkedin.com/company/desi-officials/","https://www.youtube.com/@desiofficials69"]}
 </script>
@@ -256,7 +257,7 @@ nav.main a:hover,nav.main a.on{color:var(--acc)}
     <button class="ibtn burger" id="burger" aria-label="Open menu" aria-expanded="false">☰</button>
     <a class="logo" href="#home" aria-label="DO — DESI OFFICIALS home"><img src="assets/images/do-logo.png" alt="DO"></a>
     <nav class="main" aria-label="Primary">
-      <a href="#home">HOME</a><a href="#do-lookbook">THE DO EDIT</a><a href="#collection">COLLECTION</a><a href="#unique">UNIQUE DOs</a><a href="#archive">ARCHIVE</a><a href="#about">ABOUT</a>
+      <a href="#home">HOME</a><a href="#do-lookbook">THE DO EDIT</a><a href="#collection">COLLECTION</a><a href="#unique">UNIQUE DOs</a><a href="#archive">ARCHIVE</a><a href="#collective">DO COLLECTIVE</a><a href="#about">ABOUT</a>
     </nav>
     <div class="icons">
       <button class="ibtn" id="acctBtn" aria-label="Account">◎</button>
@@ -272,6 +273,7 @@ nav.main a:hover,nav.main a.on{color:var(--acc)}
   <a href="#collection"><small>03</small>Collection</a>
   <a href="#unique"><small>04</small>Unique DOs</a>
   <a href="#archive"><small>05</small>The Archive</a>
+  <a href="#collective"><small>06</small>DO Collective</a>
   <a href="#membership"><small>06</small>Membership</a>
   <a href="#about"><small>07</small>About DO</a>
   <a href="#contact"><small>08</small>Contact</a>
@@ -361,6 +363,53 @@ nav.main a:hover,nav.main a.on{color:var(--acc)}
       </a>
     </div>
     <p class="do-lookbook-note">ORIGINAL PRODUCT PHOTOGRAPHS FROM THE DESI OFFICIALS ASSETS · LIVE COLLECTION PRICES APPEAR ON THE PRODUCT CARDS.</p>
+  </div>
+</section>
+
+<section id="collective" class="do-collective" aria-labelledby="doCollectiveTitle">
+  <div class="wrap">
+    <div class="do-collective-head">
+      <div>
+        <p class="eyebrow">DO / THE OPEN CULTURE PROJECT</p>
+        <h2 id="doCollectiveTitle">ONE WORLD.<br><em>MANY LABELS.</em></h2>
+      </div>
+      <p class="lead">A new kind of shopping destination: independent brands discovered together, with clear prices and a direct path to the people who made each piece.</p>
+    </div>
+    <div class="do-collective-story">
+      <div class="do-collective-manifesto">
+        <span class="do-collective-orbit" aria-hidden="true">DO<span>×</span>∞</span>
+        <p class="eyebrow">NOT ANOTHER MARKETPLACE.</p>
+        <h3>DISCOVER TOGETHER.<br>BUY DIRECT.</h3>
+        <p>DO Collective is being built as a shared discovery layer for independent labels. Partner products will keep their original brand identity and checkout; shoppers can discover them here and visit the brand's own store to buy.</p>
+        <div class="do-collective-principles">
+          <span>01 / VERIFIED PRODUCT DATA</span>
+          <span>02 / TRANSPARENT TOTAL COST</span>
+          <span>03 / TRAFFIC BACK TO BRANDS</span>
+        </div>
+      </div>
+      <div class="do-balance">
+        <div class="do-balance-heading">
+          <p class="eyebrow">DO / PRICE BALANCE LAB</p>
+          <h3>COMPARE THE<br><em>REAL COST.</em></h3>
+          <p>Compare up to three similar products. Add delivery fees and estimated wears to see the delivered cost and cost per wear side by side.</p>
+        </div>
+        <div id="doCompareRows" class="do-compare-rows" aria-label="Products to compare"></div>
+        <div class="do-compare-actions">
+          <button type="button" class="do-compare-add" id="doCompareAdd">+ ADD ANOTHER PRODUCT</button>
+          <button type="button" class="do-compare-run" id="doCompareRun">BALANCE THE OPTIONS ↗</button>
+          <button type="button" class="do-compare-clear" id="doCompareClear">RESET</button>
+        </div>
+        <div id="doCompareResults" class="do-compare-results" aria-live="polite">
+          <p>Enter at least two products to begin your comparison.</p>
+        </div>
+        <p class="do-balance-disclaimer">A transparent price comparison, not a quality rating. Fabric, fit, durability, returns and authenticity should also be checked before buying.</p>
+      </div>
+    </div>
+    <div class="do-partner-invite">
+      <div><p class="eyebrow">INDEPENDENT LABELS / OPEN INVITATION</p><h3>YOUR STORE.<br>MORE DISCOVERY.</h3><p>Bring your catalogue into the DO discovery network. Keep control of your prices, inventory and checkout while DO helps shoppers find your work.</p></div>
+      <a class="do-partner-link" href="mailto:desioficials@gmail.com?subject=DO%20Collective%20Partnership%20Enquiry&body=Hello%20DO%20team%2C%0A%0AWe%20would%20like%20to%20explore%20a%20DO%20Collective%20partnership.%0A%0ABrand%20name%3A%0AWebsite%3A%0AProduct%20category%3A%0AContact%20person%3A%0A%0AThank%20you.">PROPOSE A BRAND COLLABORATION <span>↗</span></a>
+    </div>
+    <p class="do-collective-status">THE NETWORK IS IN ITS FOUNDING STAGE · PARTNER CATALOGUES WILL APPEAR AFTER PRODUCT, PRICE AND DESTINATION VERIFICATION.</p>
   </div>
 </section>
 
@@ -1306,6 +1355,7 @@ renderJoin();loadProducts();
    <script src="assets/js/storefront-experience.js"></script>
    <script src="assets/js/do-discovery.js"></script>
    <script src="assets/js/do-universe.js"></script>
+<script src="assets/js/do-collective.js"></script>
    <script src="membership.js" defer></script>
 <script>
 if ("serviceWorker" in navigator) {
