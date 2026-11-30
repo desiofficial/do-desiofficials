@@ -918,8 +918,9 @@ $("#checkoutForm").addEventListener("submit",async e=>{
   e.preventDefault();
   const f=e.target,d=Object.fromEntries(new FormData(f)),btn=f.querySelector("button[type=submit]");
   if(d.name.trim().length<2||!validPhone(d.phone)||!/^\d{6}$/.test(d.pin.trim())||d.address.trim().length<10){toast("Please enter a valid name, 10-digit phone, 6-digit pincode and full address.",true);return}
-  if(!cart.length)return;
-  const items=cart.map(({id,size,qty})=>({id,size,qty}));
+  const sourceLines=directCheckoutItems||cart;
+  if(!sourceLines.length)return;
+  const items=sourceLines.map(({id,size,qty})=>({id,size,qty}));
   btn.disabled=true;
   try{
     const res=await postJSON("/api/order",{items,customer:d});
@@ -931,7 +932,7 @@ $("#checkoutForm").addEventListener("submit",async e=>{
     }else{
       toast("Orders are temporarily unavailable. Please try again in a few minutes.",true);return;
     }
-    putOrder(order);cart=[];saveCart();f.reset();cDlg.close();openPay(order);
+    putOrder(order);if(directCheckoutItems)directCheckoutItems=null;else{cart=[];saveCart()}f.reset();cDlg.close();openPay(order);
   }finally{btn.disabled=false}
 });
 
