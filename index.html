@@ -1135,8 +1135,11 @@ if(uniqueViewer){
     if(!uniqueReduced&&!uniqueInteracted)uniqueAuto=requestAnimationFrame(rotateUnique);
   });
   uniqueFrameImage.addEventListener("error",()=>setUniqueStatus(false),{once:true});
-  // Probe only frame 01. If the turntable set is absent, the existing photo remains visible.
-  uniqueFrameImage.src=uniqueFrames[0];
+  // Check the first frame before assigning it to an image, so the honest fallback has no broken-image request.
+  fetch(uniqueFrames[0],{method:"HEAD"}).then(response=>{
+    if(response.ok)uniqueFrameImage.src=uniqueFrames[0];
+    else setUniqueStatus(false);
+  }).catch(()=>setUniqueStatus(false));
   const stopUniqueMotion=()=>{
     if(uniqueAuto)cancelAnimationFrame(uniqueAuto);
     if(uniqueInertia)cancelAnimationFrame(uniqueInertia);
