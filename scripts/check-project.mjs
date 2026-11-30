@@ -140,12 +140,10 @@ try {
   page.on("response", response => { if(response.status()>=400)httpErrors.push(response.status()+" "+response.url()) });
   page.on("pageerror", error => pageErrors.push(error.message));
   page.on("console", message => { if (message.type() === "error") consoleErrors.push(message.text()); });
-  let simulateOrderOffline=false;
   await page.route("**/api/**", async route => {
     const url = new URL(route.request().url());
     if(url.pathname==="/api/order/lookup")return route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({id:"a".repeat(24),status:"processing",payment_status:"paid",expected_amount:1499,created_at:new Date().toISOString(),what_next:"DO is preparing your order."})});
     if(url.pathname==="/api/order"&&route.request().method()==="POST"){
-      if(simulateOrderOffline)return route.fulfill({status:503,contentType:"application/json",body:JSON.stringify({error:"Temporarily unavailable"})});
       return route.fulfill({status:201,contentType:"application/json",body:JSON.stringify({id:"b".repeat(24),ts:new Date().toISOString(),total:1499,lines:[],status:"awaiting_payment",upi:{id:"test@example",name:"DO"}})});
     }
     if (url.pathname === "/api/products") return route.fulfill({ status:200, contentType:"application/json", body:JSON.stringify([
@@ -256,7 +254,15 @@ try {
   await page.locator('#checkoutForm input[name="phone"]').fill("9876543210");
   await page.locator('#checkoutForm input[name="pin"]').fill("302001");
   await page.locator('#checkoutForm textarea[name="address"]').fill("123 Test Street, Jaipur");
-  simulateOrderOffline=true;
+  // Simulate an unreachable API at the fetch boundary without emitting browser network-console noise.
+  await page.evaluate(()=>{
+    const realFetch=window.fetch.bind(window);
+    window.fetch=(input,init={})=>{
+      const requestUrl=new URL(typeof input==="string"?input:input.url,location.href);
+      if(requestUrl.pathname==="/api/order"&&init.method==="POST")return Promise.reject(new TypeError("Failed to fetch"));
+      return realFetch(input,init);
+    };
+  });
   await page.locator('#checkoutForm button[type="submit"]').click();
   await page.waitForFunction(()=>document.querySelector("#toast")?.textContent.includes("NOT placed"));
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("do-orders")||"[]").some(o=>o.offline)),false,"Offline fallback must not save a fake manual order");
