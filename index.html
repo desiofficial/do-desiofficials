@@ -859,22 +859,31 @@ function addToCart(id,size,qty){
 }
 function cartTotal(){return cart.reduce((s,l)=>{const p=prodById(l.id);return s+(p?p.price*l.qty:0)},0)}
 function renderCart(){
-  const n=cart.reduce((s,l)=>s+l.qty,0);
-  const cc=$("#cartCount");cc.textContent=n||"";cc.dataset.n=n;
+  const n=cart.reduce((sum,l)=>sum+l.qty,0),subtotal=cartTotal(),cc=$("#cartCount");
+  cc.textContent=n||"";cc.dataset.n=n;
+  const mobile=$("#mobileCartBtn");if(mobile)mobile.textContent="CART · "+n+" · "+inr(subtotal);
   const box=$("#cLines");box.replaceChildren();
-  if(!cart.length){box.append(el("p",{class:"empty"},"Your cart is empty."));$("#cFoot").hidden=true;return}
+  if(!cart.length){box.append(el("p",{class:"empty"},"Your next favourite piece is waiting."),el("button",{class:"btn solid",type:"button",style:"width:100%;justify-content:center",onclick:()=>{cDlg.close();$("#collection").scrollIntoView({behavior:"smooth"})}},"EXPLORE THE COLLECTION ↗"));$("#cFoot").hidden=true;return}
+  let unavailable=false;
   cart.forEach((l,idx)=>{
     const p=prodById(l.id);if(!p)return;
+    const stock=stockFor(p,l.size),available=p.status==="live"&&stock>=l.qty&&l.qty<=10;
+    if(!available)unavailable=true;
+    const sizeSelect=el("select",{"aria-label":"Edit size",class:"cart-size"});
+    [...new Set([l.size,...p.sizes])].forEach(size=>sizeSelect.append(el("option",{value:size,selected:size===l.size},size+(stockFor(p,size)>0?" · "+stockFor(p,size)+" left":" · SOLD OUT"))));
+    sizeSelect.onchange=()=>{const next=sizeSelect.value,availableStock=stockFor(p,next);if(availableStock<l.qty){toast("That size does not have enough stock.",true);sizeSelect.value=l.size;return}const duplicate=cart.find((x,i)=>i!==idx&&x.id===l.id&&x.size===next);if(duplicate){if(duplicate.qty+l.qty>availableStock){toast("Not enough stock to combine these quantities.",true);sizeSelect.value=l.size;return}duplicate.qty+=l.qty;cart.splice(idx,1)}else l.size=next;saveCart()};
     const q=el("div",{class:"qty",style:"margin-top:8px"},
       el("button",{type:"button","aria-label":"Decrease",onclick:()=>{l.qty>1?l.qty--:cart.splice(idx,1);saveCart()}},"−"),
       el("span",{},String(l.qty)),
-      el("button",{type:"button","aria-label":"Increase",onclick:()=>{l.qty=Math.min(10,l.qty+1);saveCart()}},"+"));
-    box.append(el("div",{class:"line"},
-      ph(pic(p),p.name),
-      el("div",{},el("b",{},p.name),el("small",{},`Size ${l.size} · ${inr(p.price)}`),q),
+      el("button",{type:"button","aria-label":"Increase",disabled:!available||l.qty>=Math.min(stock,10),onclick:()=>{if(l.qty<Math.min(stock,10))l.qty++;saveCart()}},"+"));
+    box.append(el("div",{class:"line"},ph(pic(p),p.name),
+      el("div",{},el("b",{},p.name),sizeSelect,el("small",{},inr(p.price)+" each"),q,
+        !available?el("p",{class:"stock-warning"},l.qty>10?"Maximum 10 items per product and size — reduce quantity":stock<1?"OUT OF STOCK":"Only "+stock+" available — reduce quantity"):null),
       el("div",{style:"text-align:right"},el("b",{},inr(p.price*l.qty)),el("br"),el("button",{class:"rm",type:"button",onclick:()=>{cart.splice(idx,1);saveCart()}},"Remove"))));
   });
-  $("#cTotal").textContent=inr(cartTotal());$("#cFoot").hidden=false;
+  $("#cTotal").textContent=inr(subtotal);$("#cFoot").hidden=false;
+  const submit=$("#checkoutForm button[type=submit]");if(submit){submit.disabled=unavailable;submit.title=unavailable?"Remove unavailable items or reduce quantities before checkout":""}
+  if(unavailable){let warning=$("#cartStockWarning");if(!warning){warning=el("p",{id:"cartStockWarning",class:"stock-warning"});box.append(warning)}warning.textContent="Some items are unavailable or exceed current stock. Update or remove them to continue."}else $("#cartStockWarning")?.remove();
 }
 function openCart(){directCheckoutItems=null;$("#cDlg .dhead h3").textContent="YOUR CART";renderCart();cDlg.showModal()}
 function openDirectCheckout(){
