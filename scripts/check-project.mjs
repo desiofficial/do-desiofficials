@@ -93,7 +93,7 @@ const server = createServer((request, response) => {
   const pathname = decodeURIComponent(new URL(request.url, "http://127.0.0.1").pathname);
   const target = resolve(root, "." + pathname);
   if (target !== root && !target.startsWith(root + sep)) { response.writeHead(403).end("Forbidden"); return; }
-  const file = target.endsWith(sep) ? target + "index.html" : target;
+  const file = target === root || pathname.endsWith("/") ? resolve(target, "index.html") : target;
   if (!existsSync(file)) { response.writeHead(404).end("Not found"); return; }
   response.writeHead(200, { "Content-Type": mimeTypes[extname(file)] || "application/octet-stream" });
   response.end(readFileSync(file));
