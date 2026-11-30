@@ -2424,7 +2424,12 @@ async function adminStoreOrders(env) {
     SELECT id, customer_name, customer_phone, delivery_pincode,
            delivery_address, total_amount, order_status, payment_status,
            payment_reference, created_at, payment_submitted_at,
-           payment_verified_at
+           payment_verified_at, verified_by, decided_at, reject_reason,
+           refund_note, stock_released_at,
+           CASE WHEN payment_reference IS NOT NULL AND (
+             (SELECT COUNT(*) FROM store_orders s2 WHERE s2.payment_reference = store_orders.payment_reference) +
+             (SELECT COUNT(*) FROM membership_payments m2 WHERE UPPER(TRIM(m2.utr)) = UPPER(TRIM(store_orders.payment_reference)))
+           ) > 1 THEN 1 ELSE 0 END AS duplicate_utr
     FROM store_orders
     ORDER BY created_at DESC
     LIMIT 200
@@ -2495,6 +2500,8 @@ async function decideStoreOrder(request, env, id, adminEmail) {
     if (order.order_status === "cancelled" || order.payment_status !== "submitted" || !order.payment_reference) {
       return json({ error: "Only active orders with a submitted UTR can be rejected." }, 409);
     }
+    const rejectReason = String(body.reject_reason || "").trim().slice(0, 500);
+    if (rejectReason.length < 3) return json({ error: "Enter a reason before rejecting this payment." }, 400);
     statements = [
       env.DB.prepare(`
         UPDATE store_orders
@@ -2503,7 +2510,7 @@ async function decideStoreOrder(request, env, id, adminEmail) {
         WHERE id = ? AND order_status <> 'cancelled'
           AND payment_status = 'submitted' AND payment_reference IS NOT NULL
           AND stock_released_at IS NULL
-      `).bind(adminEmail, now, String(body.reject_reason || "").trim().slice(0, 500) || null, marker, now, id),
+      `).bind(adminEmail, now, rejectReason, marker, now, id),
       env.DB.prepare(`
         UPDATE product_inventory
         SET stock = stock + (

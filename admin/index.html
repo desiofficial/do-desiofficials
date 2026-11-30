@@ -21,7 +21,7 @@
 <div class="grid" id="stats"></div>
 <div class="section-head"><h2>Quick status</h2><button class="btn" id="refreshOverview">Refresh data</button></div><div class="notice">Payments submitted by customers remain pending until you verify them. Never approve a payment based only on a screenshot or an unverified message.</div>
 </section>
-<section id="orders" class="view hidden"><div class="section-head"><h2>Store orders</h2><button class="btn" id="refreshOrders">Refresh</button></div><div class="list" id="orderList"></div></section>
+<section id="orders" class="view hidden"><div class="notice">Before verifying: Match UTR + exact amount + credit time in your bank/UPI app. Never rely on screenshots alone.</div><div class="section-head"><h2>Store orders</h2><button class="btn" id="refreshOrders">Refresh</button></div><div class="list" id="orderList"></div></section>
 <section id="memberships" class="view hidden"><div class="section-head"><h2>Subscription plan payments</h2><button class="btn" id="refreshPayments">Refresh</button></div><div class="list" id="paymentList"></div></section>
 <section id="products" class="view hidden">
 <div class="section-head"><h2>Product catalogue</h2><button class="btn" id="newProduct">New product</button></div>
@@ -57,7 +57,51 @@ const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 function pill(v){const c=["paid","processing","shipped","delivered","approved","live"].includes(String(v).toLowerCase())?"good":["pending","submitted","awaiting_payment","draft"].includes(String(v).toLowerCase())?"wait":["rejected","cancelled","closed"].includes(String(v).toLowerCase())?"bad":"";return '<span class="pill '+c+'">'+esc(String(v||"unknown").replaceAll("_"," "))+'</span>'}
 function empty(box,msg){box.innerHTML="";const p=document.createElement("p");p.className="empty";p.textContent=msg;box.append(p)}
 async function loadOverview(){const d=await api("/api/admin/overview");const stats=[["Customers",d.customers],["Products",d.products],["Live products",d.live_products],["Bids",d.bids],["Articles",d.articles],["Pending plan payments",d.pending_membership_payments]];$("#stats").innerHTML=stats.map(([k,v])=>'<div class="stat"><small>'+k+'</small><strong>'+Number(v||0).toLocaleString("en-IN")+'</strong></div>').join("")}
-async function loadOrders(){const d=await api("/api/admin/orders");const box=$("#orderList");box.replaceChildren();if(!d.orders?.length)return empty(box,"No store orders yet.");for(const o of d.orders){const item=document.createElement("article");item.className="item";const info=document.createElement("div");const lines=(o.items||[]).map(x=>x.product_name+" · "+x.size+" × "+x.quantity).join(" / ");info.innerHTML='<h3>Order #'+esc(o.id)+'</h3><p>'+esc(o.customer_name)+' · '+esc(o.customer_phone)+'</p><p>'+esc(o.delivery_address)+', '+esc(o.delivery_pincode)+'</p><p>'+esc(lines)+'</p><p class="price">'+inr(o.total_amount)+'</p><p>'+pill(o.payment_status)+' '+pill(o.order_status)+' <span class="muted">'+dateText(o.created_at)+'</span></p>';const actions=document.createElement("div");actions.className="actions";const add=(label,action,cls="btn")=>{const b=document.createElement("button");b.className=cls;b.textContent=label;b.onclick=async()=>{if(!confirm(label+" for order "+o.id+"?"))return;try{await api("/api/admin/orders/"+encodeURIComponent(o.id),{method:"POST",body:JSON.stringify({action})});toast("Order updated");await loadOrders();await loadOverview()}catch(e){toast(e.message,true)}};actions.append(b)};if(o.payment_status==="submitted")add("Verify payment","verify_payment","btn primary"),add("Reject payment","reject_payment","btn danger");if(o.payment_status==="paid"&&o.order_status!=="shipped"&&o.order_status!=="delivered")add("Mark shipped","ship");if(o.order_status==="shipped")add("Mark delivered","deliver","btn primary");if(!["cancelled","delivered"].includes(o.order_status))add("Cancel order","cancel","btn danger");item.append(info,actions);box.append(item)}}
+async function loadOrders(){
+ const d=await api("/api/admin/orders"),box=$("#orderList");box.replaceChildren();
+ if(!d.orders?.length)return empty(box,"No store orders yet.");
+ for(const o of d.orders){
+  const item=document.createElement("article");item.className="item";
+  const info=document.createElement("div");
+  const lines=(o.items||[]).map(x=>x.product_name+" · "+x.size+" × "+x.quantity).join(" / ");
+  const ageMs=Math.max(0,Date.now()-new Date(o.created_at).getTime());
+  const ageHours=Math.floor(ageMs/3600000),ageDays=Math.floor(ageHours/24);
+  const age=ageDays?ageDays+"d "+(ageHours%24)+"h":ageHours+"h "+Math.floor(ageMs/60000)%60+"m";
+  info.innerHTML='<h3>Order #'+esc(o.id)+'</h3>'+
+   '<p>'+esc(o.customer_name)+' · Phone: <strong>'+esc(o.customer_phone)+'</strong></p>'+
+   '<p>'+esc(o.delivery_address)+', '+esc(o.delivery_pincode)+'</p>'+
+   '<p>'+esc(lines)+'</p><p class="price">Expected amount: '+inr(o.total_amount)+'</p>'+
+   '<p>'+pill(o.payment_status)+' '+pill(o.order_status)+'</p>'+
+   '<p>Order placed: '+dateText(o.created_at)+' · Age: '+esc(age)+'</p>'+
+   '<p>UTR submitted: '+dateText(o.payment_submitted_at)+'</p>'+
+   '<p>UTR: <strong>'+esc(o.payment_reference||"Not submitted")+'</strong></p>'+
+   (o.duplicate_utr?'<p class="notice" style="color:#b42318">DUPLICATE UTR — DO NOT VERIFY</p>':'')+
+   (o.verified_by?'<p>Last reviewed by: '+esc(o.verified_by)+' · '+dateText(o.decided_at)+'</p>':'')+
+   (o.reject_reason?'<p>Rejection reason: '+esc(o.reject_reason)+'</p>':'')+
+   (o.refund_note?'<p>Refund note: '+esc(o.refund_note)+'</p>':'');
+  const copy=document.createElement("button");copy.className="btn";copy.type="button";copy.textContent="Copy UTR";
+  copy.disabled=!o.payment_reference;copy.onclick=async()=>{try{await navigator.clipboard.writeText(o.payment_reference);toast("UTR copied")}catch{toast("Could not copy UTR",true)}};
+  const actions=document.createElement("div");actions.className="actions";actions.append(copy);
+  const decide=async(action,payload={},label=action)=>{
+   if(!confirm(label+" for order "+o.id+"?"))return;
+   try{await api("/api/admin/orders/"+encodeURIComponent(o.id),{method:"POST",body:JSON.stringify({action,...payload})});toast("Order updated");await loadOrders();await loadOverview()}
+   catch(e){toast(e.message,true)}
+  };
+  const add=(label,action,cls="btn",payload={})=>{const b=document.createElement("button");b.className=cls;b.textContent=label;b.onclick=()=>decide(action,payload,label);actions.append(b)};
+  if(o.payment_status==="submitted"&&o.order_status!=="cancelled"){
+   add("Verify","verify_payment","btn primary");
+   const reject=document.createElement("button");reject.className="btn danger";reject.textContent="Reject";
+   reject.onclick=()=>{const reason=prompt("Reason for rejecting this payment:");if(!reason||reason.trim().length<3){toast("A rejection reason is required.",true);return}decide("reject_payment",{reject_reason:reason.trim()},"Reject payment")};actions.append(reject);
+  }
+  if(o.payment_status==="paid"&&!["shipped","delivered","cancelled"].includes(o.order_status))add("Ship","ship");
+  if(o.order_status==="shipped")add("Deliver","deliver","btn primary");
+  if(!["cancelled","delivered","shipped"].includes(o.order_status)){
+   const cancel=document.createElement("button");cancel.className="btn danger";cancel.textContent="Cancel";
+   cancel.onclick=()=>{let refund_note="";if(o.payment_status==="paid"){refund_note=prompt("Paid order: enter refund reference / refund handling note (required):")||"";if(refund_note.trim().length<5){toast("A refund note is required to cancel a paid order.",true);return}}decide("cancel",{refund_note},"Cancel order")};actions.append(cancel);
+  }
+  item.append(info,actions);box.append(item);
+ }
+}
 async function loadPayments(){const d=await api("/api/admin/membership-payments");const box=$("#paymentList");box.replaceChildren();if(!d.payments?.length)return empty(box,"No subscription payments yet.");for(const p of d.payments){const item=document.createElement("article");item.className="item";const info=document.createElement("div");info.innerHTML='<h3>'+esc(p.full_name)+' · '+inr(p.amount)+'</h3><p>'+esc(p.email)+' · '+esc(p.plan)+'</p><p>Reference: <strong>'+esc(p.utr||"")+'</strong></p><p>'+pill(p.status)+' <span class="muted">'+dateText(p.created_at)+'</span></p>';const actions=document.createElement("div");actions.className="actions";if(p.status==="pending"){for(const [label,action,cls] of [["Approve","approve","btn primary"],["Reject","reject","btn danger"]]){const b=document.createElement("button");b.className=cls;b.textContent=label;b.onclick=async()=>{if(!confirm(label+" this membership payment?"))return;try{await api("/api/admin/membership-payments/"+encodeURIComponent(p.id),{method:"POST",body:JSON.stringify({action})});toast("Payment decision saved");await loadPayments();await loadOverview()}catch(e){toast(e.message,true)}};actions.append(b)}}item.append(info,actions);box.append(item)}}
 function renderProducts(){const box=$("#productList");box.replaceChildren();if(!products.length)return empty(box,"No products found.");for(const p of products){const item=document.createElement("article");item.className="item";const info=document.createElement("div");const h=document.createElement("h3");h.textContent=p.name;const meta=document.createElement("p");meta.textContent=(p.category||"Uncategorised")+" · "+inr(p.price)+" · "+p.slug;const st=document.createElement("p");st.innerHTML=pill(p.status);info.append(h,meta,st);const actions=document.createElement("div");actions.className="actions";const edit=document.createElement("button");edit.className="btn";edit.textContent="Edit";edit.onclick=()=>editProduct(p);actions.append(edit);item.append(info,actions);box.append(item)}}
 async function loadProducts(){const d=await api("/api/admin/products");products=d.products||[];renderProducts()}
