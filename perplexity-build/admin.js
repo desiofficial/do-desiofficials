@@ -27,7 +27,7 @@
     const q = $("#listQ").value.toLowerCase();
     const list = items.filter(p => (filter === "all" || (filter === "low" ? lowStock(p) : p.status === filter)) && (!q || (p.name + " " + p.category).toLowerCase().includes(q)));
     $("#list").innerHTML = list.length ? list.map(p => `<div class="pitem" role="button" tabindex="0" data-id="${esc(p.id)}" aria-current="${current?.id === p.id}">
-      <img src="${esc(p.image)}" alt="" loading="lazy"><div><b>${esc(p.name)}</b><span><i class="dot ${p.status}"></i>${p.type === "auction" ? "Unique · " : ""}${S.inr(p.price)} · ${S.totalStock(p)} in stock</span></div>
+      <img src="${esc(p.image)}" alt="" loading="lazy"><div><b>${esc(p.name)}</b><span><i class="dot ${p.status}"></i>${p.type === "auction" ? "Unique · bid from " : ""}${S.inr(S.priceInfo(p).amount)} · ${S.totalStock(p)} in stock</span></div>
       <button class="toggle" data-toggle="${esc(p.id)}" title="Switch live / draft">${p.status === "live" ? "Hide" : "Go live"}</button></div>`).join("")
       : `<div class="empty" style="padding:28px 12px"><b>No products here</b>${items.length ? "Try another filter." : "Add your first product with the form."}</div>`;
     $("#cats").innerHTML = [...new Set(items.map(p => p.category).filter(Boolean))].map(c => `<option value="${esc(c)}">`).join("");
@@ -68,6 +68,7 @@
     current.type = t;
     $$("#typeSeg button").forEach(b => { const on = b.dataset.type === t; b.setAttribute("aria-pressed", on); b.setAttribute("aria-checked", on); });
     $$(".auction-only").forEach(el => el.hidden = t !== "auction");
+    $$(".buy-only").forEach(el => el.hidden = t === "auction"); f.price.required = t !== "auction";
     if (t === "auction") {
       if (!f.auctionEnd.value) { const d = new Date(Date.now() + 3 * 864e5); d.setHours(21, 0, 0, 0); f.auctionEnd.value = toLocal(d.toISOString()); current.auctionEnd = d.toISOString(); }
       if (!silent && S.totalStock(current) !== 1) { current.stock = { L: 1 }; renderStock(); }
@@ -136,7 +137,7 @@
   /* Preview */
   function preview() {
     const p = current; const total = S.totalStock(p); const sizes = Object.keys(p.stock);
-    const priceTxt = p.type === "auction" ? `<small>from</small>${S.inr(p.startingBid || 0)}` : S.inr(p.price || 0);
+    const priceTxt = S.priceHTML({ ...p, price: Number(p.price) || 0, startingBid: Number(p.startingBid) || 0 });
     $("#preview").innerHTML = `<article class="card" style="pointer-events:none">
       <div class="card-media">${p.type === "auction" ? `<span class="badge">Unique · bid</span>` : p.status === "soldout" || total === 0 ? `<span class="badge muted">Sold out</span>` : total <= 5 ? `<span class="badge muted">Only ${total} left</span>` : ""}
       ${p.status === "draft" ? `<span class="badge muted right">Draft · hidden</span>` : ""}
@@ -151,9 +152,10 @@
   function validate() {
     const errs = {};
     if (!current.name.trim()) errs.name = "Give the product a name.";
-    if (!(Number(current.price) > 0)) errs.price = "Enter a price above ₹0.";
+    if (current.type !== "auction" && !(Number(current.price) > 0)) errs.price = "Enter a price above ₹0.";
     if (current.type === "auction") {
       if (!(Number(current.startingBid) >= 0) || current.startingBid === "") errs.startingBid = "Set a starting bid.";
+      else if (!(Number(current.startingBid) > 0)) errs.startingBid = "Starting bid must be above ₹0.";
       if (!current.auctionEnd || new Date(current.auctionEnd) <= new Date()) errs.auctionEnd = "Pick an end time in the future.";
     }
     if (current.image.startsWith("data:") && S.mode === "live") errs.image = "Use an image URL on the live store.";
@@ -164,7 +166,7 @@
     e.preventDefault();
     const errs = validate(); if (Object.keys(errs).length) { const first = f.querySelector(".field.invalid [name]"); first?.focus(); toast(Object.values(errs)[0]); return; }
     const btn = $("#saveBtn"); btn.disabled = true; btn.textContent = "Saving…";
-    const data = { ...current, name: current.name.trim(), category: current.category.trim() || "DO", price: Number(current.price), startingBid: Number(current.startingBid || 0), image: current.image || pickPath("tee") };
+    const data = { ...current, name: current.name.trim(), category: current.category.trim() || "DO", price: current.type === "auction" ? Number(current.startingBid || 0) : Number(current.price), startingBid: Number(current.startingBid || 0), image: current.image || pickPath("tee") };
     try {
       const saved = await S.save(data); const wasNew = !current.id;
       items = await S.adminList(); load(items.find(x => x.id === saved.id) || saved);

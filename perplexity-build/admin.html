@@ -51,11 +51,11 @@
         <div class="field"><label for="fName">Name</label><input id="fName" name="name" placeholder="e.g. Oversized Graffiti Tee" required maxlength="120"><span class="err"></span></div>
         <div class="two">
           <div class="field"><label for="fCat">Collection</label><input id="fCat" name="category" list="cats" placeholder="Pick or type a new one" maxlength="100"><datalist id="cats"></datalist></div>
-          <div class="field"><label for="fPrice">Price (₹)</label><input id="fPrice" name="price" type="number" inputmode="numeric" min="1" step="1" placeholder="4999" required><span class="err"></span></div>
+          <div class="field buy-only"><label for="fPrice">Price (₹)</label><input id="fPrice" name="price" type="number" inputmode="numeric" min="1" step="1" placeholder="4999" required><span class="err"></span></div>
         </div>
 
         <div class="two auction-only" hidden>
-          <div class="field"><label for="fBid">Starting bid (₹)</label><input id="fBid" name="startingBid" type="number" inputmode="numeric" min="0" step="1" placeholder="2999"><span class="err"></span></div>
+          <div class="field"><label for="fBid">Starting bid (₹)</label><input id="fBid" name="startingBid" type="number" inputmode="numeric" min="0" step="1" placeholder="7999"><span class="err"></span><span class="hint" style="font-size:12px;color:var(--muted)">Shown everywhere as the price until bids come in.</span></div>
           <div class="field"><label for="fEnd">Auction ends</label><input id="fEnd" name="auctionEnd" type="datetime-local"><span class="err"></span></div>
         </div>
 
