@@ -1444,12 +1444,16 @@ async function submitStoreOrderPayment(request, env) {
     return json({ error: "Enter the 12-digit UTR / UPI reference number from your payment app." }, 400);
   }
   const order = await env.DB.prepare(`
-    SELECT id, order_status, payment_status, payment_reference
+    SELECT id, order_status, payment_status, payment_reference, created_at
     FROM store_orders WHERE id = ? LIMIT 1
   `).bind(id).first();
   if (!order) return json({ error: "Order not found." }, 404);
   if (order.order_status === "cancelled") return json({ error: "This order is cancelled and cannot accept a payment reference." }, 409);
   if (order.payment_status === "paid") return json({ error: "This order has already been marked as paid." }, 409);
+  const expiresAt = new Date(order.created_at).getTime() + getOrderHoldMinutes(env) * 60000;
+  if (Number.isFinite(expiresAt) && Date.now() >= expiresAt) {
+    return json({ error: "The stock reservation has expired. Contact DO before attempting payment again." }, 409);
+  }
   if (order.payment_reference) return json({ error: "A payment reference has already been submitted for this order." }, 409);
   const now = new Date().toISOString();
   try {
