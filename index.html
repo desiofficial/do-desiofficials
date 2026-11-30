@@ -345,18 +345,36 @@ nav.main a:hover,nav.main a.on{color:var(--acc)}
       <p class="lead">Four directions. One unmistakable identity. Explore the silhouettes shaping the DO wardrobe.</p>
     </div>
     <div class="do-lookbook-grid rev">
-      <a class="do-lookbook-card" href="#collection" aria-label="Shop the full-sleeve T-shirt in the Collection">
-        <div class="do-lookbook-art"><img src="assets/images/3.png" alt="Original DESI OFFICIALS full-sleeve T-shirt product photograph" loading="eager" fetchpriority="high"></div>
-        <div class="do-lookbook-info"><strong>Full-Sleeve T-Shirt</strong><span>₹4,999</span></div>
-      </a>
-      <a class="do-lookbook-card" href="#collection" aria-label="Shop DO joggers in the Collection">
-        <div class="do-lookbook-art"><img src="assets/images/4.png" alt="Original DESI OFFICIALS joggers product photograph" loading="eager" fetchpriority="high"></div>
-        <div class="do-lookbook-info"><strong>Joggers</strong><span>₹9,999</span></div>
-      </a>
-      <a class="do-lookbook-card" href="#collection" aria-label="Shop the signature hoodie in the Collection">
-        <div class="do-lookbook-art"><img src="assets/images/5.png" alt="Original DESI OFFICIALS signature hoodie product photograph" loading="eager" fetchpriority="high"></div>
-        <div class="do-lookbook-info"><strong>Signature Hoodie</strong><span>₹11,999</span></div>
-      </a>
+      <article class="do-lookbook-card" data-pid="do-001">
+        <a class="do-lookbook-link" href="#collection" aria-label="Shop the full-sleeve T-shirt">
+          <div class="do-lookbook-art"><img src="assets/images/3.png" alt="Original DESI OFFICIALS full-sleeve T-shirt product photograph" loading="eager" fetchpriority="high"></div>
+          <div class="do-lookbook-info"><strong>Full-Sleeve T-Shirt</strong><span>₹4,999</span></div>
+        </a>
+        <div class="lb-buy" data-pid="do-001">
+          <select class="lb-size" aria-label="Select size"><option value="">SELECT SIZE</option></select>
+          <div class="lb-actions"><button type="button" class="lb-add">ADD TO CART</button><button type="button" class="lb-now">BUY NOW</button></div>
+        </div>
+      </article>
+      <article class="do-lookbook-card" data-pid="do-002">
+        <a class="do-lookbook-link" href="#collection" aria-label="Shop the DO joggers">
+          <div class="do-lookbook-art"><img src="assets/images/4.png" alt="Original DESI OFFICIALS joggers product photograph" loading="eager" fetchpriority="high"></div>
+          <div class="do-lookbook-info"><strong>Joggers</strong><span>₹9,999</span></div>
+        </a>
+        <div class="lb-buy" data-pid="do-002">
+          <select class="lb-size" aria-label="Select size"><option value="">SELECT SIZE</option></select>
+          <div class="lb-actions"><button type="button" class="lb-add">ADD TO CART</button><button type="button" class="lb-now">BUY NOW</button></div>
+        </div>
+      </article>
+      <article class="do-lookbook-card" data-pid="do-003">
+        <a class="do-lookbook-link" href="#collection" aria-label="Shop the signature hoodie">
+          <div class="do-lookbook-art"><img src="assets/images/5.png" alt="Original DESI OFFICIALS signature hoodie product photograph" loading="eager" fetchpriority="high"></div>
+          <div class="do-lookbook-info"><strong>Signature Hoodie</strong><span>₹11,999</span></div>
+        </a>
+        <div class="lb-buy" data-pid="do-003">
+          <select class="lb-size" aria-label="Select size"><option value="">SELECT SIZE</option></select>
+          <div class="lb-actions"><button type="button" class="lb-add">ADD TO CART</button><button type="button" class="lb-now">BUY NOW</button></div>
+        </div>
+      </article>
       <a class="do-lookbook-card" href="#unique" aria-label="View the exclusive Unique DO hoodie">
         <div class="do-lookbook-art"><img src="assets/images/6.jpg" alt="Unique DO hoodie shown from front, back and detail views" loading="eager" fetchpriority="high"></div>
         <div class="do-lookbook-info"><strong>Unique DO Hoodie</strong><span>↗</span></div>
@@ -825,7 +843,7 @@ async function loadProducts(){
   cart=cart.filter(l=>{const p=prodById(l.id);return p&&p.status==="live"});
   cart=cart.map(l=>{const p=prodById(l.id),stock=Number(p?.stock_by_size?.[l.size]||0);return {...l,qty:stock>0?Math.min(l.qty,stock):l.qty}});
   store.set("do-cart",cart);
-  renderProducts();renderCart();renderArchive();
+  renderProducts();renderCart();renderArchive();renderLookbookBuy();
 }
 let cur=null,curSize=null,curQty=1;
 const pDlg=$("#pDlg");
@@ -1223,6 +1241,32 @@ if(uniqueViewer){
     if(uniqueCaption)uniqueCaption.textContent=btn.dataset.caption||"";
   }));
 }
+function renderLookbookBuy(){
+  $("#do-lookbook .lb-buy").forEach(box=>{
+    const p=prodById(box.dataset.pid);
+    const sel=box.querySelector(".lb-size"),acts=box.querySelector(".lb-actions");
+    const priceEl=box.closest(".do-lookbook-card")?.querySelector(".do-lookbook-info span");
+    if(!p||p.status!=="live"){box.hidden=true;return}
+    box.hidden=false;if(priceEl)priceEl.textContent=inr(p.price);
+    const prev=sel.value;sel.replaceChildren(el("option",{value:""},"SELECT SIZE"));
+    let any=false;
+    p.sizes.forEach(z=>{const n=stockFor(p,z);if(n>0)any=true;sel.append(el("option",{value:z,disabled:n<1},n>0?z:z+" · SOLD OUT"))});
+    if(prev&&stockFor(p,prev)>0)sel.value=prev;
+    sel.hidden=!any;acts.querySelectorAll("button").forEach(b=>b.hidden=!any);
+    let tag=box.querySelector(".lb-sold");
+    if(!any){if(!tag){tag=el("p",{class:"lb-sold"},"SOLD OUT");box.append(tag)}}else tag?.remove();
+  });
+}
+document.addEventListener("click",e=>{
+  const btn=e.target instanceof Element?e.target.closest("#do-lookbook .lb-add,#do-lookbook .lb-now"):null;
+  if(!btn)return;
+  const box=btn.closest(".lb-buy"),p=prodById(box.dataset.pid),sel=box.querySelector(".lb-size");
+  if(!p)return;
+  if(!sel.value){toast("Select a size first.",true);sel.focus();return}
+  if(btn.classList.contains("lb-add")){if(addToCart(p.id,sel.value,1))toast(p.name+" ("+sel.value+") added to cart")}
+  else{cur=p;curSize=sel.value;curQty=1;openDirectCheckout()}
+}
+
 /* ============ archive ============ */
 let archiveFilter="all";
 function renderArchive(k=archiveFilter){
