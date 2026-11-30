@@ -1,0 +1,31 @@
+/* DO CONSTELLATION — shareable, product-led style board */
+.do-constellation{background:radial-gradient(70% 80% at 0 0,rgba(184,255,36,.08),transparent 65%),#080a07}
+.do-constellation-head{display:flex;justify-content:space-between;align-items:flex-end;gap:28px;margin-bottom:34px}
+.do-constellation-head h2 em{font-style:normal;color:#b8ff24}
+.do-constellation-head .lead{max-width:430px}
+.do-constellation-layout{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(260px,.75fr);gap:18px}
+.do-constellation-board{min-width:0;padding:clamp(16px,3vw,28px);border:1px solid rgba(184,255,36,.38);background:radial-gradient(ellipse at 50% 0,rgba(184,255,36,.1),transparent 60%),#050705}
+.do-constellation-top,.do-constellation-foot{display:flex;justify-content:space-between;gap:12px;color:#b8ff24;font-size:9px;font-weight:800;letter-spacing:.18em}
+.do-constellation-slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:24px 0}
+.do-constellation-empty,.do-constellation-piece{min-width:0;aspect-ratio:3/4;border:1px dashed rgba(184,255,36,.3);display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;color:#b8ff24;font-size:clamp(20px,4vw,42px);font-weight:900;background:rgba(184,255,36,.025)}
+.do-constellation-empty span{font-size:8px;letter-spacing:.12em;color:#79836c;margin-top:8px}
+.do-constellation-piece{position:relative;overflow:hidden;border-style:solid;background:#10130d}
+.do-constellation-piece img{width:100%;height:100%;object-fit:contain;padding:5%}
+.do-constellation-piece div{position:absolute;inset:auto 0 0;padding:9px 7px;background:linear-gradient(transparent,rgba(0,0,0,.94));text-align:left}
+.do-constellation-piece strong,.do-constellation-piece small{display:block;overflow-wrap:anywhere}
+.do-constellation-piece strong{font-size:9px;letter-spacing:.07em;color:#f2f0eb}
+.do-constellation-piece small{font-size:8px;color:#b8ff24;margin-top:3px}
+.do-constellation-foot{padding-top:14px;border-top:1px solid rgba(184,255,36,.18);color:#89927d}
+.do-constellation-controls{padding:clamp(20px,3vw,30px);border:1px solid rgba(238,241,229,.13);background:#0d100b}
+.do-constellation-controls h3{font-size:clamp(25px,3.4vw,39px);margin:12px 0}
+.do-constellation-controls>p:not(.eyebrow){font-size:12px;color:#a4ac99;line-height:1.7}
+.do-constellation-actions{display:grid;gap:9px;margin:22px 0 14px}
+.do-constellation-actions button{justify-content:center;width:100%}
+.do-constellation-actions button:disabled{opacity:.35;cursor:not-allowed}
+.do-constellation-note{font-size:10px!important;color:#7f8975!important}
+.do-constellation-back{display:inline-block;margin-top:20px;color:#b8ff24;font-size:9px;font-weight:800;letter-spacing:.15em}
+.do-signal-add{display:block;width:100%;margin-top:9px;padding:10px;border:1px solid rgba(184,255,36,.55);color:#b8ff24;font-size:9px;font-weight:900;letter-spacing:.13em;text-align:center}
+.do-signal-add[aria-pressed="true"]{background:#b8ff24;color:#080a07}
+@media(max-width:760px){.do-constellation-head{display:block}.do-constellation-head .lead{margin-top:14px}.do-constellation-layout{grid-template-columns:1fr}}
+@media(max-width:420px){.do-constellation-slots{gap:6px}.do-constellation-board{padding:12px}.do-constellation-piece strong{font-size:8px}}
+@media(prefers-reduced-motion:reduce){.do-signal-add{transition:none}}
