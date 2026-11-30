@@ -135,6 +135,8 @@ try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const pageErrors = [];
   const consoleErrors = [];
+  const httpErrors = [];
+  page.on("response", response => { if(response.status()>=400)httpErrors.push(response.status()+" "+response.url()) });
   page.on("pageerror", error => pageErrors.push(error.message));
   page.on("console", message => { if (message.type() === "error") consoleErrors.push(message.text()); });
   await page.route("**/api/**", async route => {
