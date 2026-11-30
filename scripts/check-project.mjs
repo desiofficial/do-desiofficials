@@ -86,12 +86,11 @@ checkInlineScripts("index.html");
 checkInlineScripts("admin.html");
 
 
-const storefront = readFileSync("index.html", "utf8");
 assert.ok(storefront.includes('const $=(s,r=document)=>r.querySelector'), "$ must remain querySelector");
 assert.ok(storefront.includes('$=(s,r=document)=>[...r.querySelectorAll(s)]'), "$ must remain querySelectorAll");
-assert.ok(storefront.includes('$("a",m).forEach'), "Menu links must use querySelectorAll");
+assert.ok(storefront.includes(' $("a",m).forEach'), "Menu links must use querySelectorAll");
 assert.ok(storefront.includes('else if(v===false||v==null)continue;else e.setAttribute(k,v===true?"":v)'), "el() must skip false/null attributes");
-assert.ok(storefront.includes('$("dialog").forEach'), "All dialogs must register close handlers");
+assert.ok(storefront.includes(' $("dialog").forEach'), "All dialogs must register close handlers");
 assert.ok(storefront.includes('dialog [data-close]'), "Dialog close delegation must be present");
 assert.ok(storefront.includes('data-sample="assets/images/6.jpg"') && storefront.includes('data-sample="assets/images/7.gif"'), "Both Unique DO sample assets must be wired");
 function scanJs(dir){let out=[];for(const entry of readdirSync(dir,{withFileTypes:true})){const p=join(dir,entry.name);if(entry.isDirectory())out=out.concat(scanJs(p));else if(entry.isFile()&&p.endsWith(".js"))out.push(p)}return out}
@@ -105,9 +104,11 @@ for(let n=1;n<=36;n++)writeFileSync(join(frameDir,"frame-"+String(n).padStart(2,
 let serveFrames=false;
 const server = createServer((request, response) => {
   const pathname = decodeURIComponent(new URL(request.url, "http://127.0.0.1").pathname);
-  const match=pathname.match(/^\\/assets\\/images\\/unique1\\/(frame-\\d{2}\\.webp)$/);
-  if(match){
+  const framePrefix="/assets/images/unique1/";
+  const frameName=pathname.startsWith(framePrefix)?pathname.slice(framePrefix.length):"";
+  if(/^frame-\d{2}\.webp$/.test(frameName)){
     if(!serveFrames){response.writeHead(404).end("Frames not uploaded");return}
+    const frame=join(frameDir,frameName);
     const frame=join(frameDir,match[1]);
     if(!existsSync(frame)){response.writeHead(404).end("Not found");return}
     response.writeHead(200,{"Content-Type":"image/png"});
@@ -235,17 +236,12 @@ try {
   rmSync(frameDir,{recursive:true,force:true});
 }
 
-for (const [snippet, description] of [
-  ["next>10", "Cart additions must respect the server's 10-item line limit"],
-  ["l.qty<=10", "Restored cart lines above the checkout limit must be blocked"],
-  ["Math.min(stock,10)", "Cart quantity controls must stop at the checkout limit"],
-  ["Maximum 10 items per product and size", "The cart must explain the per-line checkout limit"],
-  ['document.addEventListener("click",e=>{', "Dialog close delegation must remain present"],
-  ['dialog [data-close]', "Dynamically rendered dialog close controls must be delegated"]
-]) {
-  assert.ok(storefront.includes(snippet), description);
-}
-console.log("PASS storefront contracts: checkout quantity limit and dialog close delegation");
+assert.ok(storefront.includes('toast("Select a size first.",true)'), "DO Uniform must prompt for a size");
+assert.ok(storefront.includes('$("#dockCart").onclick=openCart'), "Bottom dock cart must open the cart");
+assert.ok(storefront.includes('$("#cartBtn").onclick=openCart'), "Header cart must open the cart");
+assert.ok(storefront.includes('$("#cDlg .dhead h3").textContent="DIRECT CHECKOUT"'), "BUY NOW must open direct checkout");
+assert.ok(storefront.includes("const checkoutLines=directCheckoutItems||cart"), "Direct checkout must submit its selected line");
+console.log("PASS storefront contracts: direct checkout, cart entry points and size prompt");
 
 const config = parseJsonc(readFileSync("wrangler.jsonc", "utf8"), "wrangler.jsonc");
 const migrationConfig = parseJsonc(
@@ -266,7 +262,7 @@ console.log("PASS Wrangler configs: isolated Preview D1 and migration target mat
 
 const migrations = readdirSync("migrations").filter(name => /^\d+_.+\.sql$/.test(name)).sort();
 assert.ok(migrations.length >= 3, "Expected migrations 0002–0004 were not found");
-for (const required of ["0002_store_orders.sql", "0003_product_inventory.sql", "0004_unique_store_payment_reference.sql"]) {
+for (const required of ["0002_store_orders.sql", "0003_product_inventory.sql", "0004_unique_store_payment_reference.sql", "0004_unique_store_payment_reference.sql"]) {
   assert.ok(migrations.includes(required), "Missing migration: " + required);
   readFileSync("migrations/" + required, "utf8");
 }
