@@ -92,6 +92,7 @@ checkInlineScripts("admin.html");
 
 
 const storefront = readFileSync("index.html", "utf8");
+assert.ok(!storefront.includes("DO Collective") && !storefront.includes('href="#collective"'), "The independent DO brand storefront must not expose marketplace navigation or copy");
 assert.ok(storefront.includes('const $=(s,r=document)=>r.querySelector'), "$ must remain querySelector");
 assert.ok(storefront.includes('$$=(s,r=document)=>[...r.querySelectorAll(s)]'), "$$ must remain querySelectorAll");
 assert.ok(storefront.includes('$$("a",m).forEach'), "Menu links must use querySelectorAll");
@@ -218,18 +219,6 @@ try {
   assert.equal(await page.locator("#cDlg").evaluate(dialog=>dialog.open),false,"Direct checkout close control must close the dialog");
   await page.locator("#productGrid .do-mix-add").first().click();
   assert.match(await page.locator("#doMixStatus").textContent(),/1 of 4 pieces selected/,"Collection ADD TO MIX must still work");
-  const compareRows=page.locator("#doCompareRows .do-compare-entry");
-  await compareRows.nth(0).locator('[data-field="product"]').fill("DO test tee");
-  await compareRows.nth(0).locator('[data-field="price"]').fill("1200");
-  await compareRows.nth(0).locator('[data-field="shipping"]').fill("100");
-  await compareRows.nth(0).locator('[data-field="wears"]').fill("60");
-  await compareRows.nth(1).locator('[data-field="product"]').fill("Partner test tee");
-  await compareRows.nth(1).locator('[data-field="price"]').fill("1500");
-  await compareRows.nth(1).locator('[data-field="shipping"]').fill("0");
-  await compareRows.nth(1).locator('[data-field="wears"]').fill("100");
-  await page.locator("#doCompareRun").click();
-  assert.match(await page.locator("#doCompareResults").textContent(),/LOWEST COST PER WEAR/,"Price Balance must calculate and label the lowest cost per wear");
-  assert.match(await page.locator("#doCompareResults").textContent(),/₹15\.00/,"Price Balance must include delivered cost per wear");
   await page.locator("#unique .unique-samples [data-sample]").nth(1).click();
   assert.equal(await page.locator("#uniqueCaption").textContent(), "SAMPLE 02 · NEON TRIM TECH SHELL", "Unique DO sample switch must update caption");
   assert.ok((await page.locator("#uniquePh img").getAttribute("src")).endsWith("assets/images/7.gif"), "Sample 02 must use the animated image");
