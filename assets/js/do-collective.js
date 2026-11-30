@@ -63,11 +63,12 @@
       const get = name => row.querySelector('[data-field="' + name + '"]').value.trim();
       const name = get("product");
       const price = number(get("price"));
-      const shipping = number(get("shipping"));
+      const shippingRaw = get("shipping");
+      const shipping = number(shippingRaw);
       const wears = number(get("wears"));
       if (!name && !get("price") && !get("shipping") && !get("wears")) return null;
       if (!name || !Number.isFinite(price) || price <= 0 ||
-          !Number.isFinite(shipping) || shipping < 0 ||
+          shippingRaw === "" || !Number.isFinite(shipping) || shipping < 0 ||
           !Number.isInteger(wears) || wears < 1 || wears > 10000) {
         throw new Error("Complete each option with a name, positive price, delivery fee and estimated wears.");
       }
