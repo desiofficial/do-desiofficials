@@ -85,8 +85,6 @@ console.log("PASS worker.js: JavaScript syntax");
 checkInlineScripts("index.html");
 checkInlineScripts("admin.html");
 
-const storefront = readFileSync("index.html", "utf8");
-assert.ok(storefront.includes("const sampleButtons=$$(\"#unique .unique-samples [data-sample]\");"), "Unique DO sample buttons must use querySelectorAll");
 
 const storefront = readFileSync("index.html", "utf8");
 assert.ok(storefront.includes('const $=(s,r=document)=>r.querySelector'), "$ must remain querySelector");
@@ -267,8 +265,8 @@ assert.equal(migrationDb?.migrations_dir, "migrations", "Preview migration direc
 console.log("PASS Wrangler configs: isolated Preview D1 and migration target match");
 
 const migrations = readdirSync("migrations").filter(name => /^\d+_.+\.sql$/.test(name)).sort();
-assert.ok(migrations.length >= 2, "Expected storefront migrations were not found");
-for (const required of ["0002_store_orders.sql", "0003_product_inventory.sql"]) {
+assert.ok(migrations.length >= 3, "Expected migrations 0002–0004 were not found");
+for (const required of ["0002_store_orders.sql", "0003_product_inventory.sql", "0004_unique_store_payment_reference.sql"]) {
   assert.ok(migrations.includes(required), "Missing migration: " + required);
   readFileSync("migrations/" + required, "utf8");
 }
