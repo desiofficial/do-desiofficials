@@ -246,6 +246,12 @@ nav.main a:hover,nav.main a.on{color:var(--acc)}
 .do-card-gallery img{width:clamp(38px,5vw,58px);height:clamp(48px,6.4vw,72px);object-fit:cover;object-position:center;background:#111;border:1px solid rgba(255,255,255,.35);box-shadow:0 5px 18px rgba(0,0,0,.4);border-radius:2px}
 .do-card-photo-count{position:absolute;right:12px;bottom:14px;z-index:4;padding:5px 8px;background:rgba(5,5,5,.82);border:1px solid rgba(184,255,36,.35);color:var(--acc);font-size:9px;letter-spacing:.14em}
 @media(max-width:600px){.do-card-gallery{left:8px;bottom:8px;gap:4px}.do-card-gallery img{width:34px;height:44px}.do-card-photo-count{right:8px;bottom:8px;font-size:8px}}
+
+.do-category-filters{display:flex;gap:8px;flex-wrap:wrap;margin:22px 0 26px;align-items:center}
+.do-category-chip{appearance:none;border:1px solid rgba(255,255,255,.22);background:transparent;color:inherit;padding:10px 15px;font:inherit;font-size:10px;letter-spacing:.13em;cursor:pointer;transition:background .2s,border-color .2s,color .2s}
+.do-category-chip:hover,.do-category-chip.is-active{border-color:var(--acc);background:var(--acc);color:#080808}
+.do-category-chip:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
+@media(prefers-reduced-motion:reduce){.do-category-chip{transition:none}}
 </style>
 </head>
 <body>
@@ -431,6 +437,7 @@ nav.main a:hover,nav.main a.on{color:var(--acc)}
       <label class="collection-sort"><span>SORT BY</span><select id="productSort" aria-label="Sort products"><option value="featured">Featured</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="name">Name: A to Z</option></select></label>
       <p class="collection-result" id="productResult" aria-live="polite">Loading the collection…</p>
     </div>
+    <nav class="do-category-filters" id="doCategoryFilters" aria-label="Filter collection by category"></nav>
     <div class="grid" id="productGrid">
       <!-- Immediate, no-JavaScript catalogue fallback. The live product loader replaces these cards when the API responds. -->
       <button class="card" type="button" aria-label="Full-Sleeve T-Shirt, ₹4,999">
@@ -862,11 +869,24 @@ function cleanProduct(p){
     images:normalizedImages,stock_by_size:stockBySize,
     status};
 }
+let activeCategory="all";
+function renderCategoryFilters(){
+  const host=$("#doCategoryFilters");if(!host)return;
+  const categories=[...new Set(PRODUCTS.filter(p=>p.status!=="archived").map(p=>p.tag.trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+  host.replaceChildren();
+  const choices=[{key:"all",label:"ALL PIECES"},...categories.map(label=>({key:label.toLocaleLowerCase(),label:label.toUpperCase()}))];
+  choices.forEach(choice=>{
+    const active=activeCategory===choice.key;
+    const b=el("button",{type:"button",class:"do-category-chip"+(active?" is-active":""),"aria-pressed":String(active)},choice.label);
+    b.addEventListener("click",()=>{activeCategory=choice.key;renderCategoryFilters();renderProducts()});
+    host.append(b);
+  });
+}
 function renderProducts(){
   grid.replaceChildren();
   const query=($("#productSearch")?.value||"").trim().toLocaleLowerCase();
   const sort=$("#productSort")?.value||"featured";
-  let shown=PRODUCTS.filter(p=>p.status!=="archived"&&(!query||[p.name,p.code,p.tag,p.desc].some(v=>String(v||"").toLocaleLowerCase().includes(query))));
+  let shown=PRODUCTS.filter(p=>p.status!=="archived"&&(activeCategory==="all"||p.tag.trim().toLocaleLowerCase()===activeCategory)&&(!query||[p.name,p.code,p.tag,p.desc].some(v=>String(v||"").toLocaleLowerCase().includes(query))));
   if(sort==="price-low")shown.sort((a,b)=>a.price-b.price);
   else if(sort==="price-high")shown.sort((a,b)=>b.price-a.price);
   else if(sort==="name")shown.sort((a,b)=>a.name.localeCompare(b.name,undefined,{sensitivity:"base"}));
@@ -911,7 +931,7 @@ async function loadProducts(){
   PRODUCTS=visibleApiProducts.length?apiProducts:FALLBACK_PRODUCTS.map(cleanProduct).filter(Boolean);
   cart=cart.filter(l=>{const p=prodById(l.id);return p&&p.status==="live"&&p.sizes.includes(l.size)});
   store.set("do-cart",cart);
-  renderProducts();renderCart();renderArchive();renderLookbookBuy();
+  renderCategoryFilters();renderProducts();renderCart();renderArchive();renderLookbookBuy();
 }
 let cur=null,curSize=null,curQty=1;
 const pDlg=$("#pDlg");
