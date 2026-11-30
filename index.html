@@ -405,13 +405,14 @@ nav.main a:hover,nav.main a.on{color:var(--acc)}
     </div>
     <div class="panel rev">
       <div class="unique-viewer-wrap">
-        <div class="ph unique-viewer" id="uniquePh" aria-label="Unique DO hoodie front, back and detail photograph">
+        <div class="ph unique-viewer" id="uniquePh" tabindex="0" role="img" aria-label="Unique DO sample viewer. A 360 degree turntable preview is coming soon.">
           <span class="badge">UNIQUE / 001</span>
         </div>
+        <p class="unique-360-status" id="unique360Status"><strong>360° COMING SOON</strong><span>Interactive garment rotation is being prepared. Explore the current photo samples below.</span></p>
         <div class="unique-samples" role="group" aria-label="Unique DO samples"><button type="button" class="on" aria-pressed="true" data-sample="assets/images/6.jpg" data-caption="SAMPLE 01 · FRONT · BACK · DETAIL STUDY" data-alt="Unique DO hoodie — front, back and detail study">SAMPLE 01</button><button type="button" aria-pressed="false" data-sample="assets/images/7.gif" data-caption="SAMPLE 02 · NEON TRIM TECH SHELL" data-alt="Unique DO neon trim tech shell sample">SAMPLE 02</button></div><p class="unique-viewer-caption" id="uniqueCaption">SAMPLE 01 · FRONT · BACK · DETAIL STUDY</p>
       </div>
       <h3 style="font-size:26px">UNIQUE DO / HOODIE</h3>
-      <p class="note" style="margin-top:8px">A 3D-tilt product preview using the original front, back and detail photograph. A true 360° spin needs separate garment-angle photographs or a 3D garment model.</p>
+      <p class="note" style="margin-top:8px">Explore the current design studies now. A frame-by-frame 360° garment view will activate when the complete turntable photo set is added.</p>
       <div class="unique-release-note">EXCLUSIVE RELEASE · DETAILS TO BE ANNOUNCED</div>
     </div>
   </div>
@@ -1082,31 +1083,109 @@ async function refreshOrders(){
 }
 $("#acctBtn").onclick=openAccount;
 
-/* ============ Unique DO visual preview ============ */
+/* ============ Unique DO touch-friendly 360° viewer ============ */
 const uniqueViewer=$("#uniquePh");
-fillPh(uniqueViewer,"assets/images/6.jpg","Unique DO hoodie — front, back and detail study");
+const uniqueCaption=$("#uniqueCaption");
+const uniqueStatus=$("#unique360Status");
+const sampleButtons=$$("#unique .unique-samples [data-sample]");
+const uniqueFrames=Array.from({length:36},(_,i)=>"assets/images/unique1/frame-"+String(i+1).padStart(2,"0")+".webp");
+let uniqueFrameIndex=0,uniqueFrameReady=false,uniquePointer=null,uniqueLastX=0,uniqueVelocity=0,uniqueInertia=0,uniqueAuto=0,uniqueLastTime=0;
+const uniqueReduced=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const uniqueFrameImage=new Image();
+const preloadUniqueFrame=index=>{
+  const n=(index+36)%36;
+  const image=new Image();
+  image.src=uniqueFrames[n];
+};
+const showUniqueFrame=index=>{
+  uniqueFrameIndex=(index+36)%36;
+  uniqueFrameImage.src=uniqueFrames[uniqueFrameIndex];
+  for(const offset of [-2,-1,1,2])preloadUniqueFrame(uniqueFrameIndex+offset);
+};
+const setUniqueStatus=ready=>{
+  uniqueFrameReady=ready;
+  if(uniqueStatus)uniqueStatus.hidden=ready;
+  if(uniqueViewer)uniqueViewer.classList.toggle("is-360-ready",ready);
+  if(ready){uniqueViewer.setAttribute("role","img");uniqueViewer.setAttribute("aria-label","Interactive 360 degree Unique DO garment viewer. Drag or use arrow keys to rotate.");}
+};
 if(uniqueViewer){
-  const sampleButtons=$$("#unique .unique-samples [data-sample]");
-  const uniqueCaption=$("#uniqueCaption");
-  sampleButtons.forEach(btn=>btn.addEventListener("click",()=>{
+  fillPh(uniqueViewer,"assets/images/6.jpg","Unique DO hoodie — front, back and detail study");
+  uniqueFrameImage.className="unique-spin-frame";
+  uniqueFrameImage.alt="Unique DO hoodie turntable view";
+  uniqueFrameImage.decoding="async";
+  uniqueFrameImage.loading="eager";
+  uniqueFrameImage.addEventListener("load",()=>{
+    const old=uniqueViewer.querySelector(".bd,img");
+    if(old)old.remove();
+    uniqueViewer.classList.remove("noimg");
+    uniqueViewer.prepend(uniqueFrameImage);
+    setUniqueStatus(true);
+    if(!uniqueReduced)uniqueAuto=requestAnimationFrame(rotateUnique);
+  });
+  uniqueFrameImage.addEventListener("error",()=>setUniqueStatus(false),{once:true});
+  // Probe only the first frame; remaining frames are requested lazily as the user rotates.
+  uniqueFrameImage.src=uniqueFrames[0];
+  const stopUniqueMotion=()=>{
+    if(uniqueAuto)cancelAnimationFrame(uniqueAuto);
+    if(uniqueInertia)cancelAnimationFrame(uniqueInertia);
+    uniqueAuto=0;uniqueInertia=0;
+  };
+  const renderUniqueIndex=delta=>{
+    if(!uniqueFrameReady)return;
+    const step=Math.trunc(delta);
+    if(step){uniqueFrameIndex=(uniqueFrameIndex+step+360)%36;uniqueFrameImage.src=uniqueFrames[uniqueFrameIndex];preloadUniqueFrame(uniqueFrameIndex+1);preloadUniqueFrame(uniqueFrameIndex-1);}
+  };
+  function rotateUnique(time){
+    if(!uniqueFrameReady||uniquePointer!==null||uniqueReduced)return;
+    if(time-uniqueLastTime>95){renderUniqueIndex(1);uniqueLastTime=time;}
+    uniqueAuto=requestAnimationFrame(rotateUnique);
+  }
+  const startUniqueInertia=()=>{
+    let velocity=uniqueVelocity;
+    const tick=()=>{
+      velocity*=.91;
+      if(Math.abs(velocity)<.12){uniqueInertia=0;return;}
+      renderUniqueIndex(Math.sign(velocity)*Math.max(1,Math.round(Math.abs(velocity))));
+      uniqueInertia=requestAnimationFrame(tick);
+    };
+    uniqueInertia=requestAnimationFrame(tick);
+  };
+  uniqueViewer.addEventListener("pointerdown",event=>{
+    if(!uniqueFrameReady)return;
+    stopUniqueMotion();uniquePointer=event.pointerId;uniqueLastX=event.clientX;uniqueVelocity=0;
+    uniqueViewer.setPointerCapture(event.pointerId);
+    uniqueViewer.classList.add("is-dragging");
+  });
+  uniqueViewer.addEventListener("pointermove",event=>{
+    if(uniquePointer!==event.pointerId)return;
+    const dx=event.clientX-uniqueLastX;uniqueLastX=event.clientX;
+    const steps=-dx/5;uniqueVelocity=steps;renderUniqueIndex(Math.round(steps));
+  });
+  const endUniqueDrag=event=>{
+    if(uniquePointer!==event.pointerId)return;
+    uniquePointer=null;uniqueViewer.classList.remove("is-dragging");
+    if(Math.abs(uniqueVelocity)>.8)startUniqueInertia();
+  };
+  uniqueViewer.addEventListener("pointerup",endUniqueDrag);
+  uniqueViewer.addEventListener("pointercancel",endUniqueDrag);
+  uniqueViewer.addEventListener("lostpointercapture",()=>{uniquePointer=null;uniqueViewer.classList.remove("is-dragging")});
+  uniqueViewer.addEventListener("keydown",event=>{
+    if(!uniqueFrameReady)return;
+    if(event.key==="ArrowRight"||event.key==="ArrowLeft"){
+      event.preventDefault();stopUniqueMotion();renderUniqueIndex(event.key==="ArrowRight"?1:-1);
+    }
+  });
+  sampleButtons.forEach((btn,index)=>btn.addEventListener("click",()=>{
     sampleButtons.forEach(item=>{const active=item===btn;item.classList.toggle("on",active);item.setAttribute("aria-pressed",String(active))});
-    fillPh(uniqueViewer,btn.dataset.sample,btn.dataset.alt||"Unique DO sample");
+    if(index===0&&uniqueFrameReady){showUniqueFrame(uniqueFrameIndex);}
+    else{
+      stopUniqueMotion();fillPh(uniqueViewer,btn.dataset.sample,btn.dataset.alt||"Unique DO sample");
+      uniqueViewer.prepend(uniqueViewer.querySelector(".badge"));
+      setUniqueStatus(false);
+    }
     if(uniqueCaption)uniqueCaption.textContent=btn.dataset.caption||"";
   }));
-  uniqueViewer.addEventListener("pointermove",e=>{
-    if(e.pointerType==="touch")return;
-    const r=uniqueViewer.getBoundingClientRect();
-    const x=(e.clientX-r.left)/r.width;
-    const y=(e.clientY-r.top)/r.height;
-    uniqueViewer.style.setProperty("--tilt-x",((.5-y)*8).toFixed(2)+"deg");
-    uniqueViewer.style.setProperty("--tilt-y",((x-.5)*10).toFixed(2)+"deg");
-  });
-  uniqueViewer.addEventListener("pointerleave",()=>{
-    uniqueViewer.style.setProperty("--tilt-x","0deg");
-    uniqueViewer.style.setProperty("--tilt-y","0deg");
-  });
 }
-
 /* ============ archive ============ */
 let archiveFilter="all";
 function renderArchive(k=archiveFilter){
@@ -1145,7 +1224,6 @@ $$("main section").forEach(s=>new IntersectionObserver(es=>es.forEach(en=>{if(en
 const rv=new IntersectionObserver(es=>es.forEach(en=>{if(en.isIntersecting){en.target.classList.add("in");rv.unobserve(en.target)}}),{threshold:.12});
 $$(".rev").forEach(r=>rv.observe(r));
 
-fillPh($("#uniquePh"),"assets/images/6.jpg","Unique DO — exclusive piece");
 document.addEventListener("do:member",()=>{renderJoin()});
 renderJoin();loadProducts();
 </script>
