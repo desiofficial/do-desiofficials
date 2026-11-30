@@ -299,6 +299,9 @@ assert.ok(worker.includes("paid order can only be cancelled with an explicit ref
 assert.ok(worker.includes("verified_by = ?") && worker.includes("decided_at = ?") && worker.includes("reject_reason"),"Admin decision audit fields must be written");
 assert.ok(worker.includes("normalizeUPIReference") && worker.includes("/^\\d{12}$/"),"Store and membership must share the 12-digit UTR validator");
 assert.ok(worker.includes("payment_references") && paymentMigration.includes("utr TEXT PRIMARY KEY"),"Store and membership UTRs must share a unique reference registry");
+assert.ok(worker.includes("getOrderHoldMinutes") && worker.includes("ORDER_HOLD_MINUTES") && worker.includes("getOrderHoldMinutes(env) * 60 * 1000"),"Store order expiry must use configured hold minutes with a safe default");
+assert.ok(worker.includes("payment_app = ?") && worker.includes("payment_time = ?") && worker.includes("payer_last4 = ?"),"Optional UPI reconciliation details must be stored with the submitted UTR");
+assert.ok(readFileSync("migrations/0006_store_payment_metadata.sql","utf8").includes("ADD COLUMN payment_app"),"Store payment metadata migration must be present");
 assert.ok(worker.includes("getManualUPIPaymentDetails") && worker.includes("paymentReferenceInsertStatement") && readFileSync("index.html","utf8").includes("buildUPIPaymentIntent"),"UPI adapter functions must isolate payment handoff and reference registration");
 assert.ok(worker.includes("rateLimitRequest") && worker.includes("RATE_LIMITER") && worker.includes("rate_limit_events"),"IP rate limiting must support Cloudflare binding and D1 fallback");
 assert.ok(worker.includes("Too many order attempts") && worker.includes("Too many payment submissions") && worker.includes("}, 429)"),"Abuse controls must return friendly 429 responses");
@@ -319,6 +322,7 @@ assert.ok(membershipSource.includes("COPY UPI ID") && membershipSource.includes(
 assert.ok(readFileSync("index.html","utf8").includes("Ordering temporarily unavailable — your order was NOT placed"),"Offline checkout must clearly state that no order was placed");
 const wranglerPaymentConfig=parseJsonc(readFileSync("wrangler.jsonc","utf8"),"wrangler.jsonc");
 assert.ok(wranglerPaymentConfig.triggers?.crons?.includes("0 * * * *"),"Hourly order expiry cron must be configured");
+assert.equal(String(wranglerPaymentConfig.vars?.ORDER_HOLD_MINUTES),"120","Default store order hold must be 120 minutes");
 console.log("PASS payment hardening contracts: reservations, expiry, state machine, rate limits, UTR uniqueness, admin review, tracking and security");
 
 const config = parseJsonc(readFileSync("wrangler.jsonc", "utf8"), "wrangler.jsonc");
@@ -342,7 +346,7 @@ console.log("PASS Wrangler configs: isolated Preview D1 and migration target mat
 
 const migrations = readdirSync("migrations").filter(name => /^\d+_.+\.sql$/.test(name)).sort();
 assert.ok(migrations.length >= 3, "Expected migrations 0002–0004 were not found");
-for (const required of ["0001_base_schema.sql", "0002_store_orders.sql", "0003_product_inventory.sql", "0004_unique_store_payment_reference.sql", "0005_payments_hardening.sql"]) {
+for (const required of ["0001_base_schema.sql", "0002_store_orders.sql", "0003_product_inventory.sql", "0004_unique_store_payment_reference.sql", "0005_payments_hardening.sql", "0006_store_payment_metadata.sql"]) {
   assert.ok(migrations.includes(required), "Missing migration: " + required);
   readFileSync("migrations/" + required, "utf8");
 }

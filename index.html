@@ -164,10 +164,25 @@ dialog.drawer{margin:0 0 0 auto;height:100vh;max-height:100vh;max-width:460px;bo
 .toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,30px);background:var(--acc);color:#000;padding:13px 20px;font-weight:700;font-size:13px;opacity:0;pointer-events:none;transition:.35s var(--ease);z-index:200;max-width:92vw}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 .toast.err{background:var(--danger);color:#fff}
-.gate{position:fixed;inset:0;z-index:300;background:var(--bg);display:grid;place-items:center;text-align:center;padding:20px;transition:opacity .6s var(--ease),visibility .6s}
+.gate{position:fixed;inset:0;z-index:300;background:radial-gradient(ellipse at 50% 42%,#151a0e 0%,#070807 43%,#030303 78%);display:grid;place-items:center;text-align:center;padding:24px;transition:opacity .6s var(--ease),visibility .6s;overflow:hidden}
+.gate:before,.gate:after{content:"";position:absolute;left:50%;top:45%;width:min(78vw,680px);aspect-ratio:1;border:1px solid rgba(184,255,36,.12);border-radius:50%;transform:translate(-50%,-50%);pointer-events:none}
+.gate:after{width:min(60vw,520px);border-style:dashed;border-color:rgba(184,255,36,.09);animation:doGateOrbit 32s linear infinite}
 .gate.hide{opacity:0;visibility:hidden}
-.gate button{border:1px solid var(--acc);color:var(--acc);padding:15px 28px;letter-spacing:.3em;font-size:12px;font-weight:700}
-.gate button:hover{background:var(--acc);color:#000}
+.do-gate-content{position:relative;z-index:1;width:min(560px,100%);display:grid;justify-items:center}
+.do-gate-mark{width:min(360px,78vw);filter:drop-shadow(0 0 26px rgba(184,255,36,.15));animation:doMarkIn 1s cubic-bezier(.2,.8,.2,1) both}
+.do-gate-mark svg{display:block;width:100%;height:auto;overflow:visible}
+.do-gate-name{margin-top:10px;font-size:clamp(14px,3vw,19px);font-weight:900;letter-spacing:.42em;padding-left:.42em}
+.do-gate-edition{margin-top:10px;color:#89927d;font-size:9px;letter-spacing:.24em}
+.gate button{margin-top:34px;border:1px solid rgba(184,255,36,.7);color:#d8f5b0;padding:16px 24px;letter-spacing:.2em;font-size:10px;font-weight:800;background:rgba(184,255,36,.045);transition:background .25s,color .25s,box-shadow .25s}
+.gate button span{margin-left:18px;color:var(--acc)}
+.gate button:hover{background:var(--acc);color:#000;box-shadow:0 0 34px rgba(184,255,36,.18)}
+.gate button:hover span{color:#000}
+.logo .do-wordmark{display:flex;align-items:center;gap:10px}
+.do-wordmark b{font-size:27px;line-height:1;font-weight:950;letter-spacing:-.12em;color:var(--acc)}
+.do-wordmark i{font-style:normal;font-size:8px;line-height:1.3;letter-spacing:.16em;color:var(--fg);max-width:58px}
+@keyframes doGateOrbit{to{rotate:360deg}}
+@keyframes doMarkIn{from{opacity:0;transform:translateY(16px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(prefers-reduced-motion:reduce){.gate:after,.do-gate-mark{animation:none}}
 /* Keep editorial content visible even if an observer is delayed or blocked. */
 .rev{opacity:1;transform:none;transition:opacity .5s var(--ease),transform .5s var(--ease)}
 .rev.in{opacity:1;transform:none}
@@ -245,16 +260,27 @@ nav.main a:hover,nav.main a.on{color:var(--acc)}
 <a class="skip" href="#collection">Skip to collection</a>
 
 <div class="gate" id="gate" role="dialog" aria-label="Welcome">
-  <div>
-    <div class="dm-orbit"><img src="assets/images/do-logo.png" alt="DO — DESI OFFICIALS"></div>
-    <button id="enter" type="button">ENTER THE FREQUENCY</button>
+  <div class="do-gate-content">
+    <div class="do-gate-mark" aria-label="DO — DESI OFFICIALS">
+      <svg viewBox="0 0 340 156" role="img" aria-hidden="true">
+        <defs><linearGradient id="doMetal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4f1e8"/><stop offset=".52" stop-color="#b8ff24"/><stop offset="1" stop-color="#718c27"/></linearGradient></defs>
+        <path d="M18 22H125C166 22 188 44 188 78S166 134 125 134H18Z" fill="none" stroke="url(#doMetal)" stroke-width="7"/>
+        <path d="M215 22H322V134H215Z" fill="none" stroke="url(#doMetal)" stroke-width="7"/>
+        <path d="M36 43H124C149 43 166 56 166 78S149 113 124 113H36Z" fill="none" stroke="#f4f1e8" stroke-opacity=".24" stroke-width="2"/>
+        <path d="M235 43H302V113H235Z" fill="none" stroke="#f4f1e8" stroke-opacity=".24" stroke-width="2"/>
+        <path d="M197 8L143 148" stroke="#b8ff24" stroke-width="5" stroke-linecap="square"/>
+      </svg>
+    </div>
+    <p class="do-gate-name">DESI OFFICIALS</p>
+    <p class="do-gate-edition">INDEPENDENT STREET CULTURE · INDIA</p>
+    <button id="enter" type="button">ENTER THE DO UNIVERSE <span aria-hidden="true">↗</span></button>
   </div>
 </div>
 
 <header>
   <div class="wrap bar">
     <button class="ibtn burger" id="burger" aria-label="Open menu" aria-expanded="false">☰</button>
-    <a class="logo" href="#home" aria-label="DO — DESI OFFICIALS home"><img src="assets/images/do-logo.png" alt="DO"></a>
+    <a class="logo" href="#home" aria-label="DO — DESI OFFICIALS home"><span class="do-wordmark"><b>DO</b><i>DESI OFFICIALS</i></span></a>
     <nav class="main" aria-label="Primary">
       <a href="#home">HOME</a><a href="#do-lookbook">THE DO EDIT</a><a href="#collection">COLLECTION</a><a href="#unique">UNIQUE DOs</a><a href="#archive">ARCHIVE</a><a href="#about">ABOUT</a>
     </nav>
@@ -932,6 +958,8 @@ async function postJSON(url,body){
 }
 const lineText=l=>typeof l==="string"?l:`${l.code} ${l.name} · Size ${l.size} · Qty ${l.qty} · ${inr(l.price*l.qty)}`;
 const payDlg=$("#payDlg");
+let reservationTimer=null;
+payDlg.addEventListener("close",()=>{if(reservationTimer){clearInterval(reservationTimer);reservationTimer=null}});
 
 let turnstileSiteKey="",turnstileToken="",turnstileWidget=null;
 async function setupTurnstile(){
@@ -972,7 +1000,7 @@ $("#checkoutForm").addEventListener("submit",async e=>{
     const res=await postJSON("/api/order",{items,customer:d,turnstileToken});
     let order;
     if(res.ok&&res.data&&res.data.id){
-      order={id:res.data.id,ts:res.data.ts,total:res.data.total,lines:res.data.lines,status:res.data.status,upi:res.data.upi};
+      order={id:res.data.id,ts:res.data.ts,total:res.data.total,lines:res.data.lines,status:res.data.status,upi:res.data.upi,hold_minutes:Number(res.data.hold_minutes)||120};
     }else if(res.api&&res.status!==503&&res.status!==404&&res.status!==405){
       toast((res.data&&res.data.error)||"Could not place your order. Please try again.",true);return;
     }else{
@@ -983,6 +1011,7 @@ $("#checkoutForm").addEventListener("submit",async e=>{
 });
 
 function openPay(o){
+  if(reservationTimer){clearInterval(reservationTimer);reservationTimer=null}
   const b=$("#payBody");b.replaceChildren();
   const upiId=(o.upi&&o.upi.id)||"";
   const upiName=(o.upi&&o.upi.name)||"DO DESI OFFICIALS";
@@ -992,6 +1021,19 @@ function openPay(o){
   }
   const link=buildUPIPaymentIntent(upiId,upiName,o.total,"DO ORDER "+o.id);
   b.append(el("p",{class:"eyebrow"},"Order #"+o.id),el("p",{class:"payamt"},inr(o.total)));
+  const holdMinutes=Number(o.hold_minutes)||120;
+  const expiresAt=new Date(new Date(o.ts).getTime()+holdMinutes*60000);
+  const holdLine=el("p",{class:"reservation-clock note",role:"status"});
+  const updateHold=()=>{
+    const remaining=expiresAt.getTime()-Date.now();
+    if(remaining<=0){holdLine.textContent="Reservation hold has ended · stock release is processed by the next hourly check.";return}
+    const hh=String(Math.floor(remaining/3600000)).padStart(2,"0");
+    const mm=String(Math.floor(remaining%3600000/60000)).padStart(2,"0");
+    const ss=String(Math.floor(remaining%60000/1000)).padStart(2,"0");
+    holdLine.textContent="Reserved until "+expiresAt.toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"})+" · "+hh+":"+mm+":"+ss+" remaining";
+  };
+  updateHold();reservationTimer=setInterval(updateHold,1000);
+  b.append(holdLine);
   if(o.offline){
     b.append(el("p",{class:"note"},"Manual order — not confirmed until DO replies. This older offline record is not a confirmed online order."));
     payDlg.showModal();return;
@@ -1015,6 +1057,10 @@ function openPay(o){
     el("li",{},"PhonePe: History → select payment → UTR. Paytm: Balance & History → payment details. Menu labels may vary."),
     el("li",{},"Copy the 12-digit UTR / UPI Ref No. and enter it below. DO checks the reference against the credited amount and time.")));
   const f=el("form",{class:"paybox",novalidate:""});
+  const app=el("select",{name:"payment_app","aria-label":"UPI app used"});
+  [["","SELECT UPI APP (OPTIONAL)"],["gpay","Google Pay"],["phonepe","PhonePe"],["paytm","Paytm"],["bhim","BHIM"],["other","Other UPI app"]].forEach(([v,label])=>app.append(el("option",{value:v},label)));
+  const paidAt=el("input",{name:"payment_time",type:"datetime-local","aria-label":"Approximate payment time"});
+  const payerLast4=el("input",{name:"payer_last4",inputmode:"numeric",maxlength:"4",placeholder:"Last 4 digits (optional)",autocomplete:"off","aria-label":"Last four digits of payer phone or UPI ID"});
   const inp=el("input",{name:"utr",inputmode:"numeric",maxlength:"12",minlength:"12",pattern:"[0-9]{12}",placeholder:"12-digit UTR / reference number",autocomplete:"off","aria-label":"12-digit UTR number"});
   const hint=el("p",{class:"note",role:"status"},"Enter the 12-digit number shown in your UPI transaction details.");
   const btn=el("button",{class:"btn solid",type:"submit",style:"justify-content:center",disabled:true},"I'VE PAID — CONFIRM ↗");
@@ -1024,14 +1070,22 @@ function openPay(o){
     hint.style.color=valid?"":"#d97706";
     btn.disabled=!valid||!!o.paymentSubmitting;
   });
-  f.append(el("label",{},"12-digit UTR / UPI reference",inp),hint,btn,el("p",{class:"note"},"Not paid yet? Close this window — you can finish payment later from the ◎ icon. Unpaid orders expire after 24 hours."));
-  f.addEventListener("submit",ev=>{ev.preventDefault();confirmPay(o,inp.value.replace(/\s/g,""),btn)});
+  f.append(
+    el("label",{},"12-digit UTR / UPI reference",inp),
+    hint,
+    el("label",{},"UPI app used (optional)",app),
+    el("label",{},"Approximate payment time (optional)",paidAt),
+    el("label",{},"Payer phone / UPI ID · last 4 digits (optional)",payerLast4),
+    btn,
+    el("p",{class:"note"},"Your order is held for "+holdMinutes+" minutes. A submitted UTR is not auto-expired and is checked manually against the actual payment credit.")
+  );
+  f.addEventListener("submit",ev=>{ev.preventDefault();confirmPay(o,inp.value.replace(/\s/g,""),btn,{payment_app:app.value,payment_time:paidAt.value,payer_last4:payerLast4.value})});
   b.append(f);
   payDlg.showModal();
 }
 function statusPill(s){const[t,c]=STATUS[s]||[s,""];return el("span",{class:"stat "+c},t)}
 
-async function confirmPay(o,utr,btn){
+async function confirmPay(o,utr,btn,metadata={}){
   if(o.paymentSubmitting||o.status!=="awaiting_payment")return;
   if(!/^\d{12}$/.test(utr)){toast("Enter the 12-digit UTR / reference number from your UPI app.",true);return}
   if(o.offline){
@@ -1042,7 +1096,7 @@ async function confirmPay(o,utr,btn){
   btn.disabled=true;
   let accepted=false;
   try{
-    const res=await postJSON("/api/order/pay",{id:o.id,utr});
+    const res=await postJSON("/api/order/pay",{id:o.id,utr,...metadata});
     if(!res.ok){toast((res.data&&res.data.error)||"Could not submit. Check your connection and try again.",true);return}
     accepted=true;
   }finally{o.paymentSubmitting=false;btn.disabled=accepted}
@@ -1142,6 +1196,9 @@ $("#trackOrderForm").addEventListener("submit",async event=>{
     const placed=el("p",{},"Placed: "+new Date(order.created_at).toLocaleString("en-IN"));
     const next=el("p",{class:"note"},"What happens next: "+order.what_next);
     result.append(heading,state,amount,placed,next);
+    if(order.expires_at&&order.status==="awaiting_payment"){
+      result.append(el("p",{class:"note"},"Reserved until "+new Date(order.expires_at).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"})));
+    }
     if(CONFIG.WHATSAPP){
       const msg="Hi DO, please help me with order #"+order.id;
       result.append(el("a",{class:"btn",href:"https://wa.me/"+CONFIG.WHATSAPP+"?text="+encodeURIComponent(msg),target:"_blank",rel:"noopener"},"MESSAGE US ABOUT THIS ORDER ↗"));

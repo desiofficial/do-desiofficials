@@ -922,8 +922,20 @@ async function joinDO(request, env) {
    Plans: ₹99 / 1 month, ₹499 / 6 months, ₹999 / 12 months
 ========================================= */
 
+function getOrderHoldMinutes(env) {
+  const configured = Number(env.ORDER_HOLD_MINUTES);
+  return Number.isInteger(configured) && configured >= 15 && configured <= 10080
+    ? configured
+    : 120;
+}
+
 function getCheckoutConfig(env) {
-  return json({ turnstile_site_key: env.TURNSTILE_SECRET ? (env.TURNSTILE_SITE_KEY || "") : "" });
+  return json({
+    turnstile_site_key: env.TURNSTILE_SECRET ? (env.TURNSTILE_SITE_KEY || "") : "",
+    upi_ready: !!String(env.UPI_ID || "").trim(),
+    payee: String(env.UPI_PAYEE_NAME || env.PAYEE_NAME || "DO DESI OFFICIALS"),
+    order_hold_minutes: getOrderHoldMinutes(env)
+  });
 }
 
 // Manual UPI adapter boundary. A future gateway can replace this adapter
@@ -1427,6 +1439,7 @@ async function createStoreOrder(request, env) {
       price: line.unitPrice
     })),
     status: "awaiting_payment",
+    hold_minutes: getOrderHoldMinutes(env),
     upi: getManualUPIPaymentDetails(env, total, "DO ORDER " + id)
   }, 201);
 }
@@ -1440,9 +1453,16 @@ async function submitStoreOrderPayment(request, env) {
   catch (error) { return json({ error: errorMessage(error) }, 400); }
   const id = String(body.id || "").trim();
   const utr = normalizeUPIReference(body.utr);
+  const paymentApp = String(body.payment_app || "").trim().toLowerCase();
+  const allowedApps = ["gpay", "phonepe", "paytm", "bhim", "other"];
+  const paymentTime = String(body.payment_time || "").trim();
+  const payerLast4 = String(body.payer_last4 || "").replace(/\D/g, "");
   if (!/^[a-f0-9]{24}$/i.test(id) || !utr) {
     return json({ error: "Enter the 12-digit UTR / UPI reference number from your payment app." }, 400);
   }
+  if (paymentApp && !allowedApps.includes(paymentApp)) return json({ error: "Choose a valid UPI app." }, 400);
+  if (paymentTime && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(paymentTime)) return json({ error: "Enter a valid approximate payment time." }, 400);
+  if (payerLast4 && !/^\d{4}$/.test(payerLast4)) return json({ error: "Enter only the last four digits." }, 400);
   const order = await env.DB.prepare(`
     SELECT id, order_status, payment_status, payment_reference, created_at
     FROM store_orders WHERE id = ? LIMIT 1
@@ -1450,6 +1470,10 @@ async function submitStoreOrderPayment(request, env) {
   if (!order) return json({ error: "Order not found." }, 404);
   if (order.order_status === "cancelled") return json({ error: "This order is cancelled and cannot accept a payment reference." }, 409);
   if (order.payment_status === "paid") return json({ error: "This order has already been marked as paid." }, 409);
+  const expiresAt = new Date(order.created_at).getTime() + getOrderHoldMinutes(env) * 60000;
+  if (Number.isFinite(expiresAt) && Date.now() >= expiresAt) {
+    return json({ error: "The stock reservation has expired. Contact DO before attempting payment again." }, 409);
+  }
   const expiresAt = new Date(order.created_at).getTime() + getOrderHoldMinutes(env) * 60000;
   if (Number.isFinite(expiresAt) && Date.now() >= expiresAt) {
     return json({ error: "The stock reservation has expired. Contact DO before attempting payment again." }, 409);
@@ -1462,10 +1486,11 @@ async function submitStoreOrderPayment(request, env) {
       env.DB.prepare(`
         UPDATE store_orders
         SET payment_reference = ?, payment_status = 'submitted',
-            order_status = 'payment_submitted', payment_submitted_at = ?
+            order_status = 'payment_submitted', payment_submitted_at = ?,
+            payment_app = ?, payment_time = ?, payer_last4 = ?
         WHERE id = ? AND order_status <> 'cancelled'
           AND payment_status = 'pending' AND payment_reference IS NULL
-      `).bind(utr, now, id),
+      `).bind(utr, now, paymentApp || null, paymentTime || null, payerLast4 || null, id),
       env.DB.prepare(`
         INSERT INTO payment_reference_guard (ok)
         VALUES (CASE WHEN changes() = 1 THEN 1 ELSE 0 END)
@@ -1488,7 +1513,7 @@ async function submitStoreOrderPayment(request, env) {
 }
 
 async function expireStaleStoreOrders(env, now = new Date()) {
-  const cutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
+  const cutoff = new Date(now.getTime() - getOrderHoldMinutes(env) * 60 * 1000).toISOString();
   const stale = await env.DB.prepare(`
     SELECT id FROM store_orders
     WHERE order_status IN ('awaiting_payment', 'pending')
@@ -1568,6 +1593,8 @@ async function lookupStoreOrder(request, env) {
     created_at: order.created_at,
     payment_submitted_at: order.payment_submitted_at,
     payment_verified_at: order.payment_verified_at,
+    hold_minutes: getOrderHoldMinutes(env),
+    expires_at: new Date(new Date(order.created_at).getTime() + getOrderHoldMinutes(env) * 60000).toISOString(),
     what_next: next
   });
 }
@@ -1590,7 +1617,9 @@ async function getStoreOrder(env, id) {
     id: order.id,
     status: order.order_status,
     payment_status: order.payment_status,
-    ts: order.created_at
+    ts: order.created_at,
+    hold_minutes: getOrderHoldMinutes(env),
+    expires_at: new Date(new Date(order.created_at).getTime() + getOrderHoldMinutes(env) * 60000).toISOString()
   });
 }
 
@@ -2468,8 +2497,8 @@ async function adminStoreOrders(env) {
     SELECT id, customer_name, customer_phone, delivery_pincode,
            delivery_address, total_amount, order_status, payment_status,
            payment_reference, created_at, payment_submitted_at,
-           payment_verified_at, verified_by, decided_at, reject_reason,
-           refund_note, stock_released_at,
+           payment_verified_at, payment_app, payment_time, payer_last4,
+           verified_by, decided_at, reject_reason, refund_note, stock_released_at,
            CASE WHEN payment_reference IS NOT NULL AND (
              (SELECT COUNT(*) FROM store_orders s2 WHERE s2.payment_reference = store_orders.payment_reference) +
              (SELECT COUNT(*) FROM membership_payments m2 WHERE UPPER(TRIM(m2.utr)) = UPPER(TRIM(store_orders.payment_reference)))

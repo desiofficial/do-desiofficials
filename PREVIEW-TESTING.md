@@ -9,6 +9,10 @@
 
 The production schema export captured on 2026-11-30 contains 18 application tables and 12 named indexes. Cloudflare's internal `_cf_KV` table is intentionally excluded; Cloudflare manages it. `migrations/0001_base_schema.sql` recreates the captured application schema using `IF NOT EXISTS` throughout. On a database that already has these tables and indexes, 0001 is a schema no-op. It does not guess additional columns.
 
+## Payment hold configuration
+
+Unpaid store orders use the `ORDER_HOLD_MINUTES` Worker variable. The default is 120 minutes (2 hours); the hourly Cron Trigger processes eligible unpaid orders on its next run. Orders with a submitted UTR are excluded from automatic expiry. The production Wrangler config sets the default to 120 minutes.
+
 ## Tooling and automated validation
 
 Use Node.js 20+, Python 3 with standard `sqlite3`, and install dependencies:
@@ -21,8 +25,8 @@ npx wrangler deploy --dry-run
 ```
 
 The SQLite tests simulate both required paths:
-- Empty Preview database: apply 0001, then 0002–0005; expect 26 application tables.
-- Existing production base schema: apply 0001 once, preserve a sample record, re-run 0001 and assert the schema/data are unchanged, then apply 0002–0005 and verify the membership UTR backfill.
+- Empty Preview database: apply 0001, then 0002–0006; expect 26 application tables.
+- Existing production base schema: apply 0001 once, preserve a sample record, re-run 0001 and assert the schema/data are unchanged, then apply 0002–0006 and verify the membership UTR backfill.
 
 These tests are local/CI simulations. They do not connect to or alter either Cloudflare database.
 
@@ -41,7 +45,7 @@ npm run seed:preview
 npx wrangler preview
 ```
 
-`npm run migrate:preview` applies migrations 0001–0005 only to the isolated Preview D1. `npm run seed:preview` runs a guarded script that refuses the production config and checks the database name is exactly `do-desiofficials-test`. The SQL seed creates/updates three visibly labelled TEST products with IDs `do-001`, `do-002`, and `do-003`, and five sizes of test inventory for each. **Never run `seed-preview.sql` against production.**
+`npm run migrate:preview` applies migrations 0001–0006 only to the isolated Preview D1. `npm run seed:preview` runs a guarded script that refuses the production config and checks the database name is exactly `do-desiofficials-test`. The SQL seed creates/updates three visibly labelled TEST products with IDs `do-001`, `do-002`, and `do-003`, and five sizes of test inventory for each. **Never run `seed-preview.sql` against production.**
 
 `npx wrangler preview` creates/updates the Cloudflare Worker Preview and prints its URL. This is a Preview deployment, not a production deployment. Check that the Preview is bound to `do-desiofficials-test` before testing.
 
