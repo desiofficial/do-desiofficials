@@ -1,4 +1,15 @@
 worker.js
 wrangler.jsonc
+wrangler*.jsonc
 README.md
+*.md
+*.sql
 .assetsignore
+.github/
+scripts/
+migrations/
+node_modules/
+package.json
+package-lock.json
+docrawler.js
+todo.html
