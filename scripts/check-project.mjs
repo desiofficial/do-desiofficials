@@ -176,11 +176,11 @@ try {
   await page.locator(".dm-dlg .dm-x").click();
   await page.locator(".dm-dlg").waitFor({state:"detached"});
   assert.equal(await page.locator(".dm-dlg").count(), 0, "Dynamically created YOUR DO ID panel must close and be removed");
-  for (const dialog of await page.locator("dialog").all()) {
-    const id = await dialog.getAttribute("id");
-    if (!(await dialog.evaluate(node => node.open))) await dialog.evaluate(node => node.showModal());
+  for (const selector of ["#pDlg","#cDlg","#payDlg","#aDlg"]) {
+    const dialog=page.locator(selector);
+    await dialog.evaluate(node=>node.showModal());
     await dialog.locator("[data-close]").click();
-    assert.equal(await dialog.evaluate(node => node.open), false, "Dialog " + id + " close control must close it");
+    assert.equal(await dialog.evaluate(node=>node.open),false,selector+" close button must close its dialog");
   }
   // DO Uniform direct-purchase controls: inventory remains database-driven.
   for (const pid of ["do-001","do-002","do-003"]) {
