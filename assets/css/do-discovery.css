@@ -124,3 +124,14 @@
 @media(max-width:760px){.do-mix-head{display:block}.do-mix-status{display:block;margin-top:10px}.do-mix-items{grid-template-columns:repeat(2,minmax(0,1fr))}.do-mix-foot{display:grid}}
 @media(max-width:380px){.do-mix-items{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.do-mix-add{transition:none}}
+
+/* DO PRODUCT TRUTH — only render facts supplied by the live catalogue */
+.product-truth{margin:22px 0 8px;padding:15px;border:1px solid rgba(197,243,107,.25);background:linear-gradient(135deg,rgba(197,243,107,.07),rgba(10,13,9,.8))}
+.product-truth>.eyebrow{margin-bottom:12px;color:#c5f36b}
+.product-truth-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.product-truth-grid>div{min-width:0;padding:9px 10px;border:1px solid rgba(238,241,229,.1);background:rgba(0,0,0,.16)}
+.product-truth-grid span{display:block;color:#92998a;font-size:8px;letter-spacing:.15em;margin-bottom:4px}
+.product-truth-grid strong{display:block;color:#eef3e5;font-size:12px;overflow-wrap:anywhere}
+.product-truth-sizes{margin:12px 0 8px;color:#d9f5a1;font-size:11px;line-height:1.5}
+.product-truth .note{font-size:10px;line-height:1.55}
+@media(max-width:380px){.product-truth{padding:12px}.product-truth-grid{gap:7px}.product-truth-grid>div{padding:8px}}
