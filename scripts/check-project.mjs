@@ -101,14 +101,24 @@ for(const path of ["index.html","membership.js",...scanJs("assets/js")]){const s
 console.log("PASS selector regression across storefront, membership and asset scripts");
 const mimeTypes = { ".css":"text/css", ".gif":"image/gif", ".html":"text/html", ".jpg":"image/jpeg", ".js":"text/javascript", ".png":"image/png", ".svg":"image/svg+xml" };
 const root = resolve(".");
+const frameDir=mkdtempSync(join(tmpdir(),"do-unique-frames-"));
+const testFrame=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l2sAAAAASUVORK5CYII=","base64");
+for(let n=1;n<=36;n++)writeFileSync(join(frameDir,"frame-"+String(n).padStart(2,"0")+".webp"),testFrame);
 const server = createServer((request, response) => {
   const pathname = decodeURIComponent(new URL(request.url, "http://127.0.0.1").pathname);
+  const match=pathname.match(/^\\/assets\\/images\\/unique1\\/(frame-\\d{2}\\.webp)$/);
+  if(match){
+    const frame=join(frameDir,match[1]);
+    if(!existsSync(frame)){response.writeHead(404).end("Not found");return}
+    response.writeHead(200,{"Content-Type":"image/png"});
+    response.end(request.method==="HEAD"?undefined:readFileSync(frame));return;
+  }
   const target = resolve(root, "." + pathname);
   if (target !== root && !target.startsWith(root + sep)) { response.writeHead(403).end("Forbidden"); return; }
   const file = target === root || pathname.endsWith("/") ? resolve(target, "index.html") : target;
   if (!existsSync(file)) { response.writeHead(404).end("Not found"); return; }
   response.writeHead(200, { "Content-Type": mimeTypes[extname(file)] || "application/octet-stream" });
-  response.end(readFileSync(file));
+  response.end(request.method==="HEAD"?undefined:readFileSync(file));
 });
 
 let browser;
@@ -208,6 +218,7 @@ try {
 } finally {
   if (browser) await browser.close();
   if (server.listening) await new Promise(resolveClose => server.close(resolveClose));
+  rmSync(frameDir,{recursive:true,force:true});
 }
 
 for (const [snippet, description] of [
