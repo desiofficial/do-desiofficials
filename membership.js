@@ -764,6 +764,21 @@
     );
 
     paintMenu();
+
+    const accountButton = document.getElementById("acctBtn");
+    if (accountButton) {
+      const signedIn = !!S.user;
+      accountButton.setAttribute(
+        "aria-label",
+        signedIn ? "My DO account — " + S.user.name : "Log in or create a DO ID"
+      );
+      accountButton.title = signedIn ? "My DO account" : "Log in / Create DO ID";
+      accountButton.onclick = () => {
+        if (!window.DOMembership) return;
+        if (S.user) window.openAccount?.();
+        else openAuth();
+      };
+    }
   }
 
   /* ================================
