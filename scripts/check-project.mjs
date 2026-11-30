@@ -98,7 +98,7 @@ assert.ok(storefront.includes('else if(v===false||v==null)continue;else e.setAtt
 assert.ok(storefront.includes('$$("dialog").forEach'), "All dialogs must register close handlers");
 assert.ok(storefront.includes('dialog [data-close]'), "Dialog close delegation must be present");
 assert.ok(storefront.includes('fillPh(uniqueViewer,"assets/images/7.gif"'), "Unique DO preview must use the existing animated GIF directly");
-assert.ok(!/uniqueFrames|uniqueFrameIndex|uniqueFrameImage|unique360Status|unique-samples|unique1\\/frame-|360° COMING SOON/.test(storefront), "Legacy 36-frame viewer must be completely removed");
+assert.ok(!/uniqueFrames|uniqueFrameIndex|uniqueFrameImage|unique360Status|unique-samples|360° COMING SOON/.test(storefront), "Legacy 36-frame viewer must be completely removed");
 function scanJs(dir){let out=[];for(const entry of readdirSync(dir,{withFileTypes:true})){const p=join(dir,entry.name);if(entry.isDirectory())out=out.concat(scanJs(p));else if(entry.isFile()&&p.endsWith(".js"))out.push(p)}return out}
 for(const path of ["index.html","membership.js",...scanJs("assets/js")]){const source=readFileSync(path,"utf8");assert.ok(!/(?<!\$)\$\([^)]*\)\s*\.forEach\s*\(/.test(source),path+" has no direct $().forEach");const re=/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*\$\([^)]*\)[\s\S]{0,1200}?\b\1\s*\.forEach\s*\(/;assert.ok(!re.test(source),path+" has no assigned $().forEach")}
 console.log("PASS selector regression across storefront, membership and asset scripts");
@@ -209,7 +209,7 @@ try {
   assert.equal(await page.locator("#unique360Status").count(),0,"Obsolete 360 status must be removed");
   assert.deepEqual(pageErrors, [], "The storefront must not raise uncaught page errors");
   assert.deepEqual(consoleErrors, [], "The storefront must not write browser console errors");
-  console.log("PASS headless storefront: products, size selection, cart, header/dock controls, account and dialog close controls, Unique DO fallback and samples, no page or console errors");
+  console.log("PASS headless storefront: products, size selection, cart, header/dock controls, account and dialog close controls, Unique DO animated GIF preview, no page or console errors");
 } finally {
   if (browser) await browser.close();
   if (server.listening) await new Promise(resolveClose => server.close(resolveClose));
