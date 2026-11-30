@@ -1175,23 +1175,24 @@ if(uniqueViewer){
 }
 /* ============ DO Uniform quick-buy ============ */
 function renderLookbookBuy(){
-  $("#do-lookbook .lb-buy").forEach(box=>{
+  $$("#do-lookbook .lb-buy").forEach(box=>{
     const p=prodById(box.dataset.pid),sel=box.querySelector(".lb-size"),actions=box.querySelector(".lb-actions"),sold=box.querySelector(".lb-sold");
     if(!p||p.status!=="live"){sel.hidden=true;actions.hidden=true;sold.hidden=false;return}
-    const available=(p.sizes||[]).filter(size=>Number(p.stock_by_size?.[size]||0)>0);
+    const previous=sel.value,available=(p.sizes||[]).filter(size=>stockFor(p,size)>0);
     sel.replaceChildren(el("option",{value:""},"SELECT SIZE"));
-    available.forEach(size=>sel.append(el("option",{value:size},size)));
+    (p.sizes||[]).forEach(size=>{const stock=stockFor(p,size);sel.append(el("option",{value:size,disabled:stock<1},stock>0?size:size+" · SOLD OUT"))});
+    if(previous&&stockFor(p,previous)>0)sel.value=previous;
     sel.hidden=!available.length;actions.hidden=!available.length;sold.hidden=!!available.length;
   });
 }
 document.addEventListener("click",event=>{
   const button=event.target instanceof Element?event.target.closest("#do-lookbook .lb-add,#do-lookbook .lb-now"):null;
   if(!button)return;
-  const box=button.closest(".lb-buy"),product=prodById(box.dataset.pid),size=box.querySelector(".lb-size").value;
-  if(!product||!size){toast("Select an available size first.",true);return}
-  addToCart(product.id,size,1);
-  if(button.classList.contains("lb-now"))openCart();
-  else toast(product.name+" ("+size+") added to cart");
+  const box=button.closest(".lb-buy"),product=prodById(box.dataset.pid),sel=box.querySelector(".lb-size");
+  if(!product)return;
+  if(!sel.value){toast("Select a size first.",true);sel.focus();return}
+  if(button.classList.contains("lb-add")){if(addToCart(product.id,sel.value,1))toast(product.name+" ("+sel.value+") added to cart")}
+  else{cur=product;curSize=sel.value;curQty=1;openDirectCheckout()}
 });
 /* ============ archive ============ */
 let archiveFilter="all";
