@@ -22,6 +22,8 @@ jobs:
           node-version: 22
       - name: Install pinned project tools
         run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Install headless Chromium
+        run: npx playwright install chromium --with-deps
       - name: Check scripts, Wrangler configuration and Preview isolation
         run: npm run check
       - name: Verify Wrangler can bundle the Worker without deploying
