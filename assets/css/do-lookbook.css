@@ -62,3 +62,14 @@
 #unique .unique-samples button.on{background:#c5f36b;color:#080907;border-color:#c5f36b}
 #unique .unique-viewer-caption{margin:0;color:#c5f36b;font-size:9px;letter-spacing:.16em;line-height:1.5}
 @media(min-width:760px){#unique .unique-viewer-wrap{gap:14px}}
+
+/* DO Uniform stock-aware quick-buy controls */
+#do-lookbook .do-lookbook-link{display:block;color:inherit}
+#do-lookbook .lb-buy{display:grid;gap:8px;margin-top:10px}
+#do-lookbook .lb-size{width:100%;min-height:40px;padding:0 10px;background:#0b0d09;color:#f3f2eb;border:1px solid rgba(197,243,107,.28);font:inherit;font-size:11px;letter-spacing:.1em}
+#do-lookbook .lb-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#do-lookbook .lb-actions button{min-height:42px;font:inherit;font-size:10px;font-weight:800;letter-spacing:.12em;cursor:pointer;border:1px solid #b8ff24}
+#do-lookbook .lb-add{background:transparent;color:#b8ff24}
+#do-lookbook .lb-now{background:#b8ff24;color:#070907}
+#do-lookbook .lb-sold{margin:0;padding:12px 0;color:#8e9685;font-size:11px;font-weight:800;letter-spacing:.16em;text-align:center;border:1px solid rgba(238,241,229,.18)}
+@media(max-width:520px){#do-lookbook .lb-actions{grid-template-columns:1fr}}
