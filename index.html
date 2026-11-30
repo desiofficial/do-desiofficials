@@ -1111,7 +1111,7 @@ if(uniqueViewer){
   uniqueFrameImage.addEventListener("error",()=>setUniqueStatus(false),{once:true});
   // Check the first frame before assigning it to an image, so the honest fallback has no broken-image request.
   Promise.all(uniqueFrames.map(frame=>fetch(frame,{method:"HEAD"}))).then(responses=>{
-    if(responses.every(response=>response.ok))uniqueFrameImage.src=uniqueFrames[0];
+    if(responses.every(response=>response.ok&&response.headers.get("X-DO-Frame-Present")==="true"))uniqueFrameImage.src=uniqueFrames[0];
     else setUniqueStatus(false);
   }).catch(()=>setUniqueStatus(false));
   const stopUniqueMotion=()=>{
