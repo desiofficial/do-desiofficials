@@ -39,3 +39,22 @@ INSERT OR IGNORE INTO payment_references (utr, source, record_id, submitted_at)
 SELECT UPPER(TRIM(utr)), 'membership', id, COALESCE(created_at, CURRENT_TIMESTAMP)
 FROM membership_payments
 WHERE utr IS NOT NULL AND TRIM(utr) <> '';
+
+CREATE TRIGGER IF NOT EXISTS stock_reservation_guard_fail
+BEFORE INSERT ON stock_reservation_guard
+WHEN NEW.ok <> 1
+BEGIN
+  SELECT RAISE(ABORT, 'stock_reservation_guard: Not enough stock');
+END;
+CREATE TRIGGER IF NOT EXISTS order_open_limit_guard_fail
+BEFORE INSERT ON order_open_limit_guard
+WHEN NEW.ok <> 1
+BEGIN
+  SELECT RAISE(ABORT, 'order_open_limit_guard: maximum three open unpaid orders');
+END;
+CREATE TRIGGER IF NOT EXISTS payment_reference_guard_fail
+BEFORE INSERT ON payment_reference_guard
+WHEN NEW.ok <> 1
+BEGIN
+  SELECT RAISE(ABORT, 'payment_reference_guard: order no longer accepts a UTR');
+END;

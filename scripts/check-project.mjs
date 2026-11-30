@@ -89,6 +89,7 @@ assert.ok(adminSource.includes("body.stock_by_size[size]"), "Admin editor must s
 
 checkInlineScripts("index.html");
 checkInlineScripts("admin.html");
+checkInlineScripts("admin/index.html");
 
 
 const storefront = readFileSync("index.html", "utf8");
@@ -281,6 +282,7 @@ assert.ok(worker.includes("stock_reservation_guard") && worker.includes("await e
 assert.ok(!worker.includes('DELETE FROM product_inventory WHERE product_id = ?'),"Inventory edits must not delete rows holding order reservations");
 assert.ok(worker.includes("stock_released_at IS NULL") && worker.includes("stock_released_at = ?"),"Stock release must be guarded against double restoration");
 assert.ok(paymentMigration.includes("DEFAULT 'legacy-not-reserved'") && worker.includes("stock_released_at = 'legacy-not-reserved'"),"Pre-migration orders must not restore stock they never reserved");
+assert.ok(paymentMigration.includes("stock_reservation_guard: Not enough stock") && paymentMigration.includes("order_open_limit_guard: maximum three open unpaid orders"),"Reservation and phone-limit guards must return identifiable constraint errors");
 assert.ok(worker.includes("payment_reference IS NULL") && worker.includes("created_at < ?"),"Expiry must target only stale orders without a submitted UTR");
 assert.ok(worker.includes("async scheduled(") && worker.includes("expireStaleStoreOrders"),"Worker scheduled handler must run order expiry");
 assert.ok(worker.includes("order_status === \"cancelled\"") && worker.includes("Only active orders with a submitted UTR can be verified"),"Cancelled orders must not be verified");
