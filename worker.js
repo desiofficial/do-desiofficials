@@ -1317,20 +1317,37 @@ async function createStoreOrder(request, env) {
         delivery_address, total_amount, order_status, payment_status, created_at
       ) VALUES (?, ?, ?, ?, ?, ?, 'awaiting_payment', 'pending', ?)
     `).bind(id, name, phone, pin, address, total, createdAt),
-    ...normalized.map(line => env.DB.prepare(`
-      INSERT INTO store_order_items (
-        id, order_id, product_id, product_code, product_name,
-        size, quantity, unit_price, line_total
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).bind(
-      storeOrderId(), id, line.productId, line.code, line.name,
-      line.size, line.qty, line.unitPrice, line.lineTotal
-    ))
+    env.DB.prepare("DELETE FROM stock_reservation_guard")
   ];
+  for (const line of normalized) {
+    statements.push(env.DB.prepare(`
+      UPDATE product_inventory
+      SET stock = stock - ?, updated_at = ?
+      WHERE product_id = ? AND size = ? AND stock >= ?
+    `).bind(line.qty, createdAt, line.productId, line.size, line.qty));
+    // CHECK constraint makes a failed conditional decrement abort the entire D1 batch.
+    statements.push(env.DB.prepare(`
+      INSERT INTO stock_reservation_guard (ok)
+      VALUES (CASE WHEN changes() = 1 THEN 1 ELSE 0 END)
+    `));
+  }
+  statements.push(env.DB.prepare("DELETE FROM stock_reservation_guard"));
+  statements.push(...normalized.map(line => env.DB.prepare(`
+    INSERT INTO store_order_items (
+      id, order_id, product_id, product_code, product_name,
+      size, quantity, unit_price, line_total
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).bind(
+    storeOrderId(), id, line.productId, line.code, line.name,
+    line.size, line.qty, line.unitPrice, line.lineTotal
+  )));
 
   try {
     await env.DB.batch(statements);
   } catch (error) {
+    if (String(error?.message || "").includes("stock_reservation_guard")) {
+      return json({ error: "Not enough stock" }, 409);
+    }
     return databaseError(error);
   }
 
@@ -1471,14 +1488,16 @@ async function attachProductInventory(env, products) {
 }
 
 async function saveProductInventory(env, productId, stockBySize) {
-  const statements = [
-    env.DB.prepare("DELETE FROM product_inventory WHERE product_id = ?").bind(productId),
-    ...Object.entries(stockBySize).map(([size, stock]) => env.DB.prepare(`
-      INSERT INTO product_inventory (product_id, size, stock, updated_at)
-      VALUES (?, ?, ?, CURRENT_TIMESTAMP)
-    `).bind(productId, size, stock))
-  ];
-  await env.DB.batch(statements);
+  // Upsert submitted sizes without deleting omitted rows: an open order may
+  // already hold a reservation against a size that the editor omits.
+  const statements = Object.entries(stockBySize).map(([size, stock]) => env.DB.prepare(`
+    INSERT INTO product_inventory (product_id, size, stock, updated_at)
+    VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+    ON CONFLICT(product_id, size) DO UPDATE SET
+      stock = excluded.stock,
+      updated_at = CURRENT_TIMESTAMP
+  `).bind(productId, size, stock));
+  if (statements.length) await env.DB.batch(statements);
 }
 
 async function listProducts(env) {
