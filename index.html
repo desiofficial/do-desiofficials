@@ -400,14 +400,12 @@ nav.main a:hover,nav.main a.on{color:var(--acc)}
     </div>
     <div class="panel rev">
       <div class="unique-viewer-wrap">
-        <div class="ph unique-viewer" id="uniquePh" tabindex="0" role="img" aria-label="Unique DO sample viewer. A 360 degree turntable preview is coming soon.">
+        <div class="ph unique-viewer" id="uniquePh" role="img" aria-label="Animated Unique DO garment preview">
           <span class="badge">UNIQUE / 001</span>
         </div>
-        <p class="unique-360-status" id="unique360Status"><strong>360° COMING SOON</strong><span>Interactive garment rotation is being prepared. Explore the current photo samples below.</span></p>
-        <div class="unique-samples" role="group" aria-label="Unique DO samples"><button type="button" class="on" aria-pressed="true" data-sample="assets/images/6.jpg" data-caption="SAMPLE 01 · FRONT · BACK · DETAIL STUDY" data-alt="Unique DO hoodie — front, back and detail study">SAMPLE 01</button><button type="button" aria-pressed="false" data-sample="assets/images/7.gif" data-caption="SAMPLE 02 · NEON TRIM TECH SHELL" data-alt="Unique DO neon trim tech shell sample">SAMPLE 02</button></div><p class="unique-viewer-caption" id="uniqueCaption">SAMPLE 01 · FRONT · BACK · DETAIL STUDY</p>
       </div>
       <h3 style="font-size:26px">UNIQUE DO / HOODIE</h3>
-      <p class="note" style="margin-top:8px">Explore the available photo samples now. The interactive 360° turntable activates when all 36 garment-angle frames are added to the Unique DO image set.</p>
+      <p class="note" style="margin-top:8px">Watch the Unique DO animated garment preview.</p>
       <div class="unique-release-note">EXCLUSIVE RELEASE · DETAILS TO BE ANNOUNCED</div>
     </div>
   </div>
@@ -1057,149 +1055,10 @@ async function refreshOrders(){
 }
 $("#acctBtn").onclick=openAccount;
 
-/* ============ Unique DO touch-friendly 360° viewer ============ */
+/* ============ Unique DO animated garment preview ============ */
 const uniqueViewer=$("#uniquePh");
-const uniqueCaption=$("#uniqueCaption");
-const uniqueStatus=$("#unique360Status");
-const sampleButtons=$$("#unique .unique-samples [data-sample]");
-const uniqueFrames=Array.from({length:36},(_,i)=>"assets/images/unique1/frame-"+String(i+1).padStart(2,"0")+".webp");
-const uniqueFrameCache=new Map();
-let uniqueFrameIndex=0,uniqueFrameReady=false,uniqueAssetsReady=false,uniquePointer=null,uniqueLastX=0,uniqueVelocity=0,uniqueDragRemainder=0,uniqueInertia=0,uniqueAuto=0,uniqueLastTime=0,uniqueInteracted=false;
-const uniqueReduced=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-const uniqueFrameImage=new Image();
-const getUniqueFrame=index=>{
-  const n=(index+36)%36;
-  if(!uniqueFrameCache.has(n)){
-    const image=new Image();
-    image.decoding="async";
-    image.src=uniqueFrames[n];
-    uniqueFrameCache.set(n,image);
-  }
-  return uniqueFrameCache.get(n);
-};
-const preloadUniqueFrame=index=>{getUniqueFrame(index);};
-const showUniqueFrame=index=>{
-  uniqueFrameIndex=(index+36)%36;
-  uniqueFrameImage.src=uniqueFrames[uniqueFrameIndex];
-  // Keep only nearby frames warm; the rest are fetched on demand while rotating.
-  for(const offset of [-2,-1,1,2])preloadUniqueFrame(uniqueFrameIndex+offset);
-};
-const setUniqueStatus=ready=>{
-  uniqueFrameReady=ready;
-  if(uniqueStatus)uniqueStatus.hidden=ready;
-  if(uniqueViewer){
-    uniqueViewer.classList.toggle("is-360-ready",ready);
-    uniqueViewer.setAttribute("aria-label",ready
-      ?"Interactive 360 degree Unique DO garment viewer. Drag, swipe or use left and right arrow keys to rotate."
-      :"Unique DO sample photo. A 360 degree turntable preview is coming soon.");
-  }
-};
 if(uniqueViewer){
-  fillPh(uniqueViewer,"assets/images/6.jpg","Unique DO hoodie — front, back and detail study");
-  uniqueViewer.setAttribute("aria-roledescription","360 degree product viewer");
-  uniqueFrameImage.className="unique-spin-frame";
-  uniqueFrameImage.alt="Unique DO hoodie turntable view";
-  uniqueFrameImage.decoding="async";
-  uniqueFrameImage.addEventListener("load",()=>{
-    uniqueViewer.querySelectorAll(".bd,img").forEach(node=>node.remove());
-    uniqueViewer.classList.remove("noimg");
-    uniqueViewer.prepend(uniqueFrameImage);
-    uniqueFrameCache.set(uniqueFrameIndex,uniqueFrameImage);
-    uniqueAssetsReady=true;
-    setUniqueStatus(true);
-    if(!uniqueReduced&&!uniqueInteracted)uniqueAuto=requestAnimationFrame(rotateUnique);
-  });
-  uniqueFrameImage.addEventListener("error",()=>setUniqueStatus(false),{once:true});
-  // Check the first frame before assigning it to an image, so the honest fallback has no broken-image request.
-  Promise.all(uniqueFrames.map(frame=>fetch(frame,{method:"HEAD"}))).then(responses=>{
-    if(responses.every(response=>response.ok&&response.headers.get("X-DO-Frame-Present")==="true"))uniqueFrameImage.src=uniqueFrames[0];
-    else setUniqueStatus(false);
-  }).catch(()=>setUniqueStatus(false));
-  const stopUniqueMotion=()=>{
-    if(uniqueAuto)cancelAnimationFrame(uniqueAuto);
-    if(uniqueInertia)cancelAnimationFrame(uniqueInertia);
-    uniqueAuto=0;uniqueInertia=0;
-  };
-  const renderUniqueIndex=delta=>{
-    if(!uniqueFrameReady)return;
-    const step=Math.trunc(delta);
-    if(step){
-      uniqueFrameIndex=(uniqueFrameIndex+step+36)%36;
-      uniqueFrameImage.src=uniqueFrames[uniqueFrameIndex];
-      for(const offset of [-1,1,2])preloadUniqueFrame(uniqueFrameIndex+offset);
-    }
-  };
-  function rotateUnique(time){
-    if(!uniqueFrameReady||uniquePointer!==null||uniqueReduced||uniqueInteracted)return;
-    if(time-uniqueLastTime>125){renderUniqueIndex(1);uniqueLastTime=time;}
-    uniqueAuto=requestAnimationFrame(rotateUnique);
-  }
-  const startUniqueInertia=()=>{
-    let velocity=uniqueVelocity;
-    const tick=()=>{
-      velocity*=.9;
-      if(Math.abs(velocity)<.12){uniqueInertia=0;return;}
-      renderUniqueIndex(Math.sign(velocity)*Math.max(1,Math.round(Math.abs(velocity))));
-      uniqueInertia=requestAnimationFrame(tick);
-    };
-    uniqueInertia=requestAnimationFrame(tick);
-  };
-  uniqueViewer.addEventListener("pointerdown",event=>{
-    if(!uniqueFrameReady)return;
-    uniqueInteracted=true;
-    stopUniqueMotion();
-    uniquePointer=event.pointerId;uniqueLastX=event.clientX;uniqueVelocity=0;uniqueDragRemainder=0;
-    uniqueViewer.setPointerCapture(event.pointerId);
-    uniqueViewer.classList.add("is-dragging");
-  });
-  uniqueViewer.addEventListener("pointermove",event=>{
-    if(uniquePointer!==event.pointerId)return;
-    const dx=event.clientX-uniqueLastX;uniqueLastX=event.clientX;
-    const frameDelta=-dx/4.5+uniqueDragRemainder;
-    const whole=Math.trunc(frameDelta);
-    uniqueDragRemainder=frameDelta-whole;
-    uniqueVelocity=whole||uniqueVelocity;
-    renderUniqueIndex(whole);
-  });
-  const endUniqueDrag=event=>{
-    if(uniquePointer!==event.pointerId)return;
-    uniquePointer=null;uniqueViewer.classList.remove("is-dragging");
-    if(Math.abs(uniqueVelocity)>1)startUniqueInertia();
-  };
-  uniqueViewer.addEventListener("pointerup",endUniqueDrag);
-  uniqueViewer.addEventListener("pointercancel",endUniqueDrag);
-  uniqueViewer.addEventListener("lostpointercapture",()=>{
-    uniquePointer=null;uniqueViewer.classList.remove("is-dragging");
-  });
-  uniqueViewer.addEventListener("keydown",event=>{
-    if(!uniqueFrameReady)return;
-    if(event.key==="ArrowRight"||event.key==="ArrowLeft"){
-      event.preventDefault();uniqueInteracted=true;stopUniqueMotion();
-      renderUniqueIndex(event.key==="ArrowRight"?1:-1);
-    }
-  });
-  sampleButtons.forEach((btn,index)=>btn.addEventListener("click",()=>{
-    sampleButtons.forEach(item=>{
-      const active=item===btn;
-      item.classList.toggle("on",active);
-      item.setAttribute("aria-pressed",String(active));
-    });
-    if(index===0&&uniqueAssetsReady){
-      stopUniqueMotion();
-      uniqueViewer.querySelectorAll(".bd,img").forEach(node=>node.remove());
-      uniqueViewer.prepend(uniqueFrameImage);
-      setUniqueStatus(true);
-      showUniqueFrame(uniqueFrameIndex);
-      if(!uniqueReduced&&!uniqueInteracted)uniqueAuto=requestAnimationFrame(rotateUnique);
-    }else{
-      stopUniqueMotion();
-      fillPh(uniqueViewer,btn.dataset.sample,btn.dataset.alt||"Unique DO sample");
-      const badge=uniqueViewer.querySelector(".badge");
-      if(badge)uniqueViewer.prepend(badge);
-      setUniqueStatus(false);
-    }
-    if(uniqueCaption)uniqueCaption.textContent=btn.dataset.caption||"";
-  }));
+  fillPh(uniqueViewer,"assets/images/7.gif","Unique DO animated garment preview");
 }
 /* ============ DO Uniform quick-buy ============ */
 function renderLookbookBuy(){
