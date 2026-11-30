@@ -110,7 +110,12 @@ try {
   page.on("console", message => { if (message.type() === "error") consoleErrors.push(message.text()); });
   await page.route("**/api/**", async route => {
     const url = new URL(route.request().url());
-    if (url.pathname === "/api/products") return route.fulfill({ status:200, contentType:"application/json", body:JSON.stringify([{ id:"browser-test-tee", name:"Browser Test Tee", code:"DO-TEST-001", price:1499, desc:"Headless storefront test product", status:"live", sizes:["S","M","L"], stock_by_size:{S:3,M:2,L:1}, images:["assets/images/3.png"] }]) });
+    if (url.pathname === "/api/products") return route.fulfill({ status:200, contentType:"application/json", body:JSON.stringify([
+      { id:"browser-test-tee", name:"Browser Test Tee", code:"DO-TEST-001", price:1499, desc:"Headless storefront test product", status:"live", sizes:["S","M","L"], stock_by_size:{S:3,M:2,L:1}, images:["assets/images/3.png"] },
+      { id:"do-001", name:"Full-Sleeve T-Shirt", code:"DO-001", price:4999, status:"live", sizes:["S","M","L","XL","XXL"], images:["assets/images/3.png"] },
+      { id:"do-002", name:"Joggers", code:"DO-002", price:9999, status:"live", sizes:["S","M","L","XL","XXL"], images:["assets/images/4.png"] },
+      { id:"do-003", name:"Signature Hoodie", code:"DO-003", price:11999, status:"live", sizes:["S","M","L","XL","XXL"], images:["assets/images/5.png"] }
+    ]) });
     if (url.pathname === "/api/membership/plans") return route.fulfill({ status:200, contentType:"application/json", body:JSON.stringify({ upi_id:"test@upi", plans:{m1:{label:"Monthly",price:99},m6:{label:"Six months",price:499},m12:{label:"Annual",price:899}} }) });
     return route.fulfill({ status:401, contentType:"application/json", body:JSON.stringify({error:"Test account is signed out"}) });
   });
@@ -118,7 +123,7 @@ try {
   await page.locator("#enter").click();
   await page.locator("#gate").waitFor({ state:"hidden" });
   await page.locator("#productGrid .card").first().waitFor({ state:"visible" });
-  assert.equal(await page.locator("#productGrid .card").count(), 1, "API product must render in the storefront");
+  assert.equal(await page.locator("#productGrid .card").count(), 4, "Collection grid must render all API products");
   await page.locator("#productGrid .card").first().click();
   const availableSize = page.locator("#pSizes button:not([disabled])").first();
   await availableSize.click();
@@ -148,6 +153,37 @@ try {
     await dialog.locator("[data-close]").click();
     assert.equal(await dialog.evaluate(node => node.open), false, "Dialog " + id + " close control must close it");
   }
+  // DO Uniform direct-purchase controls: inventory remains database-driven.
+  for (const pid of ["do-001","do-002","do-003"]) {
+    const box=page.locator('#do-lookbook .lb-buy[data-pid="'+pid+'"]');
+    assert.equal(await box.locator(".lb-sold").textContent(),"SOLD OUT",pid+" must show SOLD OUT without inventory");
+    assert.equal(await box.locator(".lb-size").isVisible(),false,pid+" size selector must be hidden without inventory");
+    assert.equal(await box.locator(".lb-actions button:visible").count(),0,pid+" purchase buttons must be hidden without inventory");
+  }
+  await page.evaluate(()=>{
+    for(const pid of ["do-001","do-002","do-003"]){
+      const p=PRODUCTS.find(x=>x.id===pid);
+      p.stock_by_size={S:3,M:3,L:3,XL:0,XXL:3};
+    }
+    renderLookbookBuy();
+  });
+  const teeBuy=page.locator('#do-lookbook .lb-buy[data-pid="do-001"]');
+  await teeBuy.locator(".lb-add").click();
+  assert.equal(await page.locator("#toast").textContent(),"Select a size first.","ADD TO CART without a size must show the selection toast");
+  await teeBuy.locator(".lb-size").selectOption("M");
+  await teeBuy.locator(".lb-add").click();
+  const savedCart=JSON.parse(await page.evaluate(()=>localStorage.getItem("do-cart")));
+  assert.ok(savedCart.some(line=>line.id==="do-001"&&line.size==="M"&&line.qty===1),"T-shirt M must be added to cart");
+  const joggerBuy=page.locator('#do-lookbook .lb-buy[data-pid="do-002"]');
+  await joggerBuy.locator(".lb-size").selectOption("L");
+  await joggerBuy.locator(".lb-now").click();
+  assert.equal(await page.locator("#cDlg").evaluate(dialog=>dialog.open),true,"BUY NOW must open direct checkout");
+  assert.equal(await page.locator("#cDlg .dhead h3").textContent(),"DIRECT CHECKOUT","Direct checkout heading must be shown");
+  assert.equal(await page.locator("#cTotal").textContent(),"₹9,999","Joggers direct checkout total must be ₹9,999");
+  await page.locator("#cDlg [data-close]").click();
+  assert.equal(await page.locator("#cDlg").evaluate(dialog=>dialog.open),false,"Direct checkout close control must close the dialog");
+  await page.locator("#productGrid .do-mix-add").first().click();
+  assert.match(await page.locator("#doMixStatus").textContent(),/1 of 4 pieces selected/,"Collection ADD TO MIX must still work");
   await page.locator("#unique .unique-samples [data-sample]").nth(1).click();
   assert.equal(await page.locator("#uniqueCaption").textContent(), "SAMPLE 02 · NEON TRIM TECH SHELL", "Unique DO sample switch must update the caption");
   assert.equal(await page.locator("#unique .unique-samples button.on").count(), 1, "Exactly one Unique DO sample must be active");
