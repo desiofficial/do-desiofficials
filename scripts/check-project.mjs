@@ -209,7 +209,7 @@ try {
   assert.match(await page.locator("#doMixStatus").textContent(),/1 of 4 pieces selected/,"Collection ADD TO MIX must still work");
   await page.locator("#unique .unique-samples [data-sample]").nth(1).click();
   assert.equal(await page.locator("#uniqueCaption").textContent(), "SAMPLE 02 · NEON TRIM TECH SHELL", "Unique DO sample switch must update caption");
-  assert.match(await page.locator("#uniquePh img").getAttribute("src"), /assets\\/images\\/7\\.gif$/, "Sample 02 must use the animated image");
+  assert.ok((await page.locator("#uniquePh img").getAttribute("src")).endsWith("assets/images/7.gif"), "Sample 02 must use the animated image");
   await page.locator("#unique .unique-samples [data-sample]").first().click();
   assert.equal(await page.locator("#unique360Status strong").textContent(), "360° COMING SOON", "Missing frames must show the honest fallback");
   assert.equal(await page.locator("#uniquePh img").count(), 1, "Fallback photo remains visible without turntable frames");
