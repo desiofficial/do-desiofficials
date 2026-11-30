@@ -13,9 +13,10 @@ const SESSION_DURATION = 7 * 24 * 60 * 60;
 
 /* Paid membership tiers (UPI, admin-approved). */
 const MEMBERSHIP_PLANS = {
-  m1:  { label: "1 Month",   price: 99,  days: 30 },
-  m6:  { label: "6 Months",  price: 499, days: 183 },
-  m12: { label: "12 Months", price: 999, days: 365 }
+  m1:       { label: "1 Month",   price: 99,  days: 30 },
+  m6:       { label: "6 Months",  price: 499, days: 183 },
+  m12:      { label: "12 Months", price: 999, days: 365 },
+  infinite: { label: "DO INFINITE · Lifetime", price: 49, lifetime: true }
 };
 const DAY_MS = 86400000;
 
@@ -1078,12 +1079,15 @@ async function decideMembershipPayment(request, env, id) {
     LIMIT 1
   `).bind(payment.customer_id).first();
 
+  // DO INFINITE is permanent. Existing lifetime access remains permanent.
+  const isLifetime = !!plan.lifetime || !!(existing && !existing.expires_at);
   const base = Math.max(
     Date.now(),
     existing?.expires_at ? new Date(existing.expires_at).getTime() : 0
   );
-
-  const expiresAt = new Date(base + plan.days * DAY_MS).toISOString();
+  const expiresAt = isLifetime
+    ? null
+    : new Date(base + plan.days * DAY_MS).toISOString();
 
   try {
     if (existing) {
