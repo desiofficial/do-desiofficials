@@ -45,7 +45,7 @@ def run_existing_production_base():
     for path in FILES[1:]:
         apply(db, path)
     tables = app_tables(db)
-    assert len(tables) == 26, f"existing base + 0002–0005 expected 26 application tables, got {len(tables)}"
+    assert len(tables) == 26, f"existing base + 0002–0006 expected 26 application tables, got {len(tables)}"
     assert db.execute("SELECT COUNT(*) FROM payment_references WHERE utr='123456789012' AND source='membership'").fetchone()[0] == 1
     columns = {row[1] for row in db.execute("PRAGMA table_info(store_orders)")}
     assert {"payment_app", "payment_time", "payer_last4"} <= columns

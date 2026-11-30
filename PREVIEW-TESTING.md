@@ -72,7 +72,7 @@ Do not run these steps during Preview setup. After the Preview checks pass and y
 npx wrangler d1 migrations apply do-desiofficials-db --remote --config wrangler.jsonc
 ```
 
-3. Confirm migration completion. Migration 0001 should be a no-op for the 18 existing application tables and 12 named indexes; 0002–0005 add the storefront order, inventory and payment-hardening schema.
+3. Confirm migration completion. Migration 0001 should be a no-op for the 18 existing application tables and 12 named indexes; 0002–0006 add the storefront order, inventory, payment-hardening and payment-metadata schema.
 4. You merge PR #13 yourself. Do not merge it before Preview and migration checks are accepted.
 5. Confirm the configured Cloudflare deployment pipeline has deployed the merged `main` revision successfully before any live-site test.
 6. Have the authorised adult/account owner perform and reconcile any real-money live UPI test against the actual credited transaction. A UPI handoff or submitted UTR is not proof of payment.
