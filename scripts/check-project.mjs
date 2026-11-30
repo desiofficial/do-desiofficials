@@ -1,4 +1,5 @@
 import { readFileSync, readdirSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { extname, resolve, sep, join } from "node:path";
 import { tmpdir } from "node:os";
@@ -341,11 +342,22 @@ console.log("PASS Wrangler configs: isolated Preview D1 and migration target mat
 
 const migrations = readdirSync("migrations").filter(name => /^\d+_.+\.sql$/.test(name)).sort();
 assert.ok(migrations.length >= 3, "Expected migrations 0002–0004 were not found");
-for (const required of ["0002_store_orders.sql", "0003_product_inventory.sql", "0004_unique_store_payment_reference.sql"]) {
+for (const required of ["0001_base_schema.sql", "0002_store_orders.sql", "0003_product_inventory.sql", "0004_unique_store_payment_reference.sql", "0005_payments_hardening.sql"]) {
   assert.ok(migrations.includes(required), "Missing migration: " + required);
   readFileSync("migrations/" + required, "utf8");
 }
 console.log("PASS D1 migrations: " + migrations.join(", "));
+const baseSchema = readFileSync("migrations/0001_base_schema.sql", "utf8");
+assert.ok((baseSchema.match(/CREATE TABLE IF NOT EXISTS/g) || []).length === 18, "0001 must define all 18 captured application tables");
+assert.ok((baseSchema.match(/CREATE (?:UNIQUE )?INDEX IF NOT EXISTS/g) || []).length === 12, "0001 must define all 12 captured named indexes");
+assert.ok(!baseSchema.includes("_cf_KV"), "Cloudflare-managed _cf_KV must not be provisioned by an application migration");
+const previewSeed = readFileSync("seed-preview.sql", "utf8");
+assert.ok(previewSeed.includes("[TEST] Full-Sleeve T-Shirt") && previewSeed.includes("[TEST] Joggers") && previewSeed.includes("[TEST] Signature Hoodie"), "Preview seed must use visibly labelled TEST products");
+assert.ok(previewSeed.includes("'do-001'") && previewSeed.includes("'do-002'") && previewSeed.includes("'do-003'"), "Preview seed must match fallback catalogue IDs");
+const seedRunner = readFileSync("scripts/seed-preview.mjs", "utf8");
+assert.ok(seedRunner.includes("do-desiofficials-test") && seedRunner.includes("wrangler.preview-migrations.jsonc") && seedRunner.includes("SAFETY STOP"), "Preview seed runner must enforce its database target");
+execFileSync("python3", ["scripts/test-migrations.py"], { stdio: "inherit" });
+
 
 const ignore = readFileSync(".assetsignore", "utf8");
 for (const entry of ["node_modules/", ".github/", "scripts/", "migrations/", "package.json", "wrangler*.jsonc", "*.sql"]) {
