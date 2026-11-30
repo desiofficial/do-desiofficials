@@ -73,3 +73,6 @@
 #do-lookbook .lb-now{background:#b8ff24;color:#070907}
 #do-lookbook .lb-sold{margin:0;padding:12px 0;color:#8e9685;font-size:11px;font-weight:800;letter-spacing:.16em;text-align:center;border:1px solid rgba(238,241,229,.18)}
 @media(max-width:520px){#do-lookbook .lb-actions{grid-template-columns:1fr}}
+
+/* The component styles must not override the native hidden state. */
+#do-lookbook .lb-buy [hidden]{display:none!important}
