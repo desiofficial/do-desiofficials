@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<rect width="512" height="512" rx="92" fill="#050505"/>
+<path d="M256 42 297 157 412 116 371 231 486 272 371 313 412 428 297 387 256 502 215 387 100 428 141 313 26 272 141 231 100 116 215 157Z" fill="#d7ff3a" opacity=".12"/>
+<circle cx="256" cy="256" r="168" fill="none" stroke="#d7ff3a" stroke-width="10"/>
+<text x="256" y="290" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="142" font-weight="900" letter-spacing="-12" fill="#f2f0eb">DO</text>
+<path d="M150 336h212" stroke="#d7ff3a" stroke-width="12" stroke-linecap="round"/>
+</svg>
