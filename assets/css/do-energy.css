@@ -1,0 +1,14 @@
+/* DO ENERGY — signature animated brand interlude */
+.do-energy{position:relative;isolation:isolate;overflow:hidden;padding:clamp(44px,7vw,88px) 0;background:#030503;border-top:1px solid rgba(184,255,36,.2);border-bottom:1px solid rgba(184,255,36,.2)}
+.do-energy::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 50% 48%,rgba(143,255,0,.13),transparent 58%),linear-gradient(90deg,#030503,#080d04 50%,#030503)}
+.do-energy-inner{width:min(1120px,calc(100% - 40px));margin:auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,1.15fr);align-items:center;gap:clamp(24px,5vw,64px)}
+.do-energy-copy .eyebrow{color:#b8ff24}
+.do-energy-copy h2{font-size:clamp(34px,5vw,64px);margin:14px 0}
+.do-energy-copy p:not(.eyebrow){max-width:390px;color:#aaa;line-height:1.7}
+.do-energy-art{position:relative;min-width:0}
+.do-energy-art::after{content:"";position:absolute;inset:12%;z-index:-1;border-radius:50%;background:#8dff00;filter:blur(65px);opacity:.16}
+.do-energy-art img{width:100%;height:auto;max-height:440px;object-fit:contain;border:1px solid rgba(184,255,36,.18);background:#020302;box-shadow:0 18px 65px rgba(0,0,0,.5),0 0 34px rgba(142,255,0,.08)}
+.do-energy-caption{display:flex;justify-content:space-between;gap:12px;margin-top:12px;color:#8c9b78;font-size:9px;letter-spacing:.2em;text-transform:uppercase}
+.do-energy-mark{color:#b8ff24}
+@media(max-width:760px){.do-energy-inner{grid-template-columns:1fr;gap:22px}.do-energy-copy h2{margin:10px 0}.do-energy-art img{max-height:330px}.do-energy{padding:48px 0}}
+@media(prefers-reduced-motion:reduce){.do-energy-art img{animation:none}}
