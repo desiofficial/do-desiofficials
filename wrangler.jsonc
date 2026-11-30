@@ -14,8 +14,7 @@
     "directory": "./",
     "binding": "ASSETS",
     "run_worker_first": [
-      "/api/*",
-      "/assets/images/unique1/*"
+      "/api/*"
     ]
   },
   "d1_databases": [
