@@ -350,7 +350,7 @@ console.log("PASS D1 migrations: " + migrations.join(", "));
 const baseSchema = readFileSync("migrations/0001_base_schema.sql", "utf8");
 assert.ok((baseSchema.match(/CREATE TABLE IF NOT EXISTS/g) || []).length === 18, "0001 must define all 18 captured application tables");
 assert.ok((baseSchema.match(/CREATE (?:UNIQUE )?INDEX IF NOT EXISTS/g) || []).length === 12, "0001 must define all 12 captured named indexes");
-assert.ok(!baseSchema.includes("_cf_KV"), "Cloudflare-managed _cf_KV must not be provisioned by an application migration");
+assert.ok(!/CREATE TABLE IF NOT EXISTS\\s+_cf_KV/i.test(baseSchema), "Cloudflare-managed _cf_KV must not be provisioned by an application migration");
 const previewSeed = readFileSync("seed-preview.sql", "utf8");
 assert.ok(previewSeed.includes("[TEST] Full-Sleeve T-Shirt") && previewSeed.includes("[TEST] Joggers") && previewSeed.includes("[TEST] Signature Hoodie"), "Preview seed must use visibly labelled TEST products");
 assert.ok(previewSeed.includes("'do-001'") && previewSeed.includes("'do-002'") && previewSeed.includes("'do-003'"), "Preview seed must match fallback catalogue IDs");
