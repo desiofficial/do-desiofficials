@@ -247,7 +247,7 @@ assert.ok(storefront.includes('toast("Select a size first.",true)'), "DO Uniform
 assert.ok(readFileSync("assets/js/storefront-experience.js","utf8").includes('cart?.addEventListener("click",()=>mainCart?.click())'), "Bottom dock cart must use the existing shared cart handler");
 assert.ok(storefront.includes('$("#cartBtn").onclick=openCart'), "Header cart must open the cart");
 assert.ok(storefront.includes('$("#cDlg .dhead h3").textContent="DIRECT CHECKOUT"'), "BUY NOW must open direct checkout");
-assert.ok(storefront.includes("const checkoutLines=directCheckoutItems||cart"), "Direct checkout must submit its selected line");
+assert.ok(storefront.includes("const sourceLines=directCheckoutItems||cart"), "Direct checkout must submit its selected line");
 console.log("PASS storefront contracts: direct checkout, cart entry points and size prompt");
 
 const config = parseJsonc(readFileSync("wrangler.jsonc", "utf8"), "wrangler.jsonc");
