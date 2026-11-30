@@ -81,6 +81,11 @@ function checkInlineScripts(path) {
 const worker = readFileSync("worker.js", "utf8").replace(/\bexport\s+default\s+/, "const __worker = ");
 new Script(worker, { filename: "worker.js" });
 console.log("PASS worker.js: JavaScript syntax");
+assert.ok(worker.includes("product_inventory") && worker.includes("stock_by_size"), "Worker must expose per-size inventory");
+assert.ok(worker.includes("Not enough stock for"), "Order creation must reject quantities above available stock");
+const adminSource=readFileSync("admin.html","utf8");
+assert.ok(adminSource.includes('name="stock_S"') && adminSource.includes('name="stock_One_Size"'), "Admin editor must expose per-size stock fields");
+assert.ok(adminSource.includes("body.stock_by_size[size]"), "Admin editor must submit per-size stock to the Worker");
 
 checkInlineScripts("index.html");
 checkInlineScripts("admin.html");
