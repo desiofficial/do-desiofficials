@@ -1196,6 +1196,8 @@ function renderLookbookBuy(){
   $$("#do-lookbook .lb-buy").forEach(box=>{
     const p=prodById(box.dataset.pid),sel=box.querySelector(".lb-size"),actions=box.querySelector(".lb-actions"),sold=box.querySelector(".lb-sold");
     if(!p||p.status!=="live"){sel.hidden=true;actions.hidden=true;sold.hidden=false;return}
+    const priceEl=box.closest(".do-lookbook-card")?.querySelector(".do-lookbook-info span");
+    if(priceEl)priceEl.textContent=inr(p.price);
     const previous=sel.value,available=(p.sizes||[]).filter(size=>stockFor(p,size)>0);
     sel.replaceChildren(el("option",{value:""},"SELECT SIZE"));
     (p.sizes||[]).forEach(size=>{const stock=stockFor(p,size);sel.append(el("option",{value:size,disabled:stock<1},stock>0?size:size+" · SOLD OUT"))});
