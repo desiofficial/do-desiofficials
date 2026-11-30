@@ -199,3 +199,15 @@ dialog.drawer{border-radius:0}
 #unique .unique-samples button.on{background:var(--acc);border-color:var(--acc);color:#080a07}
 #unique .unique-viewer-caption{font-size:9px;letter-spacing:.15em;color:var(--acc);line-height:1.5}
 @media(prefers-reduced-motion:reduce){#unique .unique-viewer{scroll-behavior:auto}}
+
+/* Collection discovery: quick search and useful sorting without leaving the page. */
+.collection-tools{display:grid;grid-template-columns:minmax(0,1fr) minmax(170px,.34fr);gap:12px 18px;align-items:end;margin:34px 0 0;padding:18px;border:1px solid var(--line);background:linear-gradient(120deg,rgba(197,243,107,.045),rgba(255,255,255,.012))}
+.collection-tools label{display:flex;flex-direction:column;gap:8px;min-width:0}
+.collection-tools label>span{font-size:9px;letter-spacing:.2em;color:var(--acc);font-weight:700}
+.collection-tools input,.collection-tools select{width:100%;min-width:0;min-height:48px;border:1px solid rgba(238,241,229,.18);background:#080a07;color:var(--fg);padding:12px 14px;font:inherit;font-size:13px;letter-spacing:.01em;outline-offset:2px}
+.collection-tools input::placeholder{color:#777c70}
+.collection-result{grid-column:1/-1;color:var(--mute);font-size:10px;letter-spacing:.14em;text-transform:uppercase}
+.collection-empty{grid-column:1/-1;display:grid;justify-items:start;gap:12px;padding:34px 24px;border:1px dashed rgba(197,243,107,.28);background:rgba(197,243,107,.025)}
+.collection-empty strong{font-size:clamp(22px,4vw,32px);letter-spacing:-.04em}
+.collection-empty p{color:var(--mute);font-size:13px}
+@media(max-width:560px){.collection-tools{grid-template-columns:1fr;padding:14px;gap:12px;margin-top:26px}.collection-result{grid-column:1}}
