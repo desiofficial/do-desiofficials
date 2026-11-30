@@ -174,6 +174,7 @@ try {
   await page.evaluate(()=>DOMembership.openAuth("signup"));
   await page.locator(".dm-dlg .dm-x").waitFor({state:"visible"});
   await page.locator(".dm-dlg .dm-x").click();
+  await page.locator(".dm-dlg").waitFor({state:"detached"});
   assert.equal(await page.locator(".dm-dlg").count(), 0, "Dynamically created YOUR DO ID panel must close and be removed");
   for (const dialog of await page.locator("dialog").all()) {
     const id = await dialog.getAttribute("id");
