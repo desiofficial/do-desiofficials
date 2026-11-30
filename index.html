@@ -1036,7 +1036,7 @@ const uniqueStatus=$("#unique360Status");
 const sampleButtons=$$("#unique .unique-samples [data-sample]");
 const uniqueFrames=Array.from({length:36},(_,i)=>"assets/images/unique1/frame-"+String(i+1).padStart(2,"0")+".webp");
 const uniqueFrameCache=new Map();
-let uniqueFrameIndex=0,uniqueFrameReady=false,uniquePointer=null,uniqueLastX=0,uniqueVelocity=0,uniqueDragRemainder=0,uniqueInertia=0,uniqueAuto=0,uniqueLastTime=0,uniqueInteracted=false;
+let uniqueFrameIndex=0,uniqueFrameReady=false,uniqueAssetsReady=false,uniquePointer=null,uniqueLastX=0,uniqueVelocity=0,uniqueDragRemainder=0,uniqueInertia=0,uniqueAuto=0,uniqueLastTime=0,uniqueInteracted=false;
 const uniqueReduced=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const uniqueFrameImage=new Image();
 const getUniqueFrame=index=>{
@@ -1077,6 +1077,7 @@ if(uniqueViewer){
     uniqueViewer.classList.remove("noimg");
     uniqueViewer.prepend(uniqueFrameImage);
     uniqueFrameCache.set(uniqueFrameIndex,uniqueFrameImage);
+    uniqueAssetsReady=true;
     setUniqueStatus(true);
     if(!uniqueReduced&&!uniqueInteracted)uniqueAuto=requestAnimationFrame(rotateUnique);
   });
@@ -1155,10 +1156,13 @@ if(uniqueViewer){
       item.classList.toggle("on",active);
       item.setAttribute("aria-pressed",String(active));
     });
-    if(index===0&&uniqueFrameReady){
+    if(index===0&&uniqueAssetsReady){
+      stopUniqueMotion();
       uniqueViewer.querySelectorAll(".bd,img").forEach(node=>node.remove());
       uniqueViewer.prepend(uniqueFrameImage);
+      setUniqueStatus(true);
       showUniqueFrame(uniqueFrameIndex);
+      if(!uniqueReduced&&!uniqueInteracted)uniqueAuto=requestAnimationFrame(rotateUnique);
     }else{
       stopUniqueMotion();
       fillPh(uniqueViewer,btn.dataset.sample,btn.dataset.alt||"Unique DO sample");
