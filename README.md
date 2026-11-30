@@ -49,10 +49,11 @@ This command uses `wrangler.preview-migrations.jsonc` and must remain pointed at
 
 Configure runtime values in Cloudflare, not in browser code:
 
-- Variables: `GOOGLE_CLIENT_ID`, `UPI_ID`, `PAYEE_NAME`, `UPI_PAYEE_NAME`
-- Secrets: `GOOGLE_CLIENT_SECRET`, `SESSION_SECRET`
+- Variables: `GOOGLE_CLIENT_ID`, `PAYEE_NAME`, `UPI_PAYEE_NAME`
+- Secrets: `GOOGLE_CLIENT_SECRET`, `SESSION_SECRET`, `UPI_ID`, `ADMIN_EMAILS` (comma-separated administrator emails)
+- Optional Turnstile: `TURNSTILE_SECRET` secret plus `TURNSTILE_SITE_KEY` variable.
 
-Preview variables and secrets are configured separately from Production. Keep OAuth credentials and session secrets out of Git. The adult business owner must manage payment-provider onboarding and payment configuration.
+Preview variables and secrets are configured separately from Production. Keep OAuth credentials and session secrets out of Git. The business owner must manage Cloudflare payment configuration and any future merchant-provider onboarding.
 
 ## Orders and payment review
 

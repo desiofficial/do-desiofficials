@@ -2513,7 +2513,11 @@ async function decideStoreOrder(request, env, id, adminEmail) {
 
   const order = await env.DB.prepare(`
     SELECT id, order_status, payment_status, payment_reference,
-           stock_released_at, total_amount
+           stock_released_at, total_amount,
+           CASE WHEN payment_reference IS NOT NULL AND (
+             (SELECT COUNT(*) FROM store_orders s2 WHERE s2.payment_reference = store_orders.payment_reference) +
+             (SELECT COUNT(*) FROM membership_payments m2 WHERE UPPER(TRIM(m2.utr)) = UPPER(TRIM(store_orders.payment_reference)))
+           ) > 1 THEN 1 ELSE 0 END AS duplicate_utr
     FROM store_orders WHERE id = ? LIMIT 1
   `).bind(id).first();
   if (!order) return json({ error: "Order not found." }, 404);
@@ -2529,6 +2533,7 @@ async function decideStoreOrder(request, env, id, adminEmail) {
     if (order.order_status === "cancelled" || order.payment_status !== "submitted" || !order.payment_reference) {
       return json({ error: "Only active orders with a submitted UTR can be verified." }, 409);
     }
+    if (order.duplicate_utr) return json({ error: "This UTR appears on more than one payment record. Resolve the duplicate before verification." }, 409);
     statements = [env.DB.prepare(`
       UPDATE store_orders
       SET payment_status = 'paid', order_status = 'processing',
@@ -2571,7 +2576,7 @@ async function decideStoreOrder(request, env, id, adminEmail) {
       return json({ error: "A shipped or delivered order cannot be cancelled here." }, 409);
     }
     const refundNote = String(body.refund_note || "").trim().slice(0, 500);
-    if (order.payment_status === "paid" && refundNote.length < 5) {
+    if (["paid", "submitted"].includes(order.payment_status) && refundNote.length < 5) {
       return json({ error: "A paid order can only be cancelled with an explicit refund note." }, 400);
     }
     const legacyOrder = order.stock_released_at === "legacy-not-reserved";

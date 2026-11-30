@@ -1040,10 +1040,12 @@ async function confirmPay(o,utr,btn){
     return;
   }
   btn.disabled=true;
+  let accepted=false;
   try{
     const res=await postJSON("/api/order/pay",{id:o.id,utr});
     if(!res.ok){toast((res.data&&res.data.error)||"Could not submit. Check your connection and try again.",true);return}
-  }finally{o.paymentSubmitting=false;btn.disabled=true}
+    accepted=true;
+  }finally{o.paymentSubmitting=false;btn.disabled=accepted}
   o.status="payment_submitted";o.utr=utr;putOrder(o);
   const b=$("#payBody");b.replaceChildren(
     el("div",{class:"center"},el("p",{class:"eyebrow"},"Order #"+o.id),el("h3",{style:"font-size:30px;margin:10px 0"},"PAYMENT SUBMITTED"),

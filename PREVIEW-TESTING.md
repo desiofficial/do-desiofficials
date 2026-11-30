@@ -29,9 +29,9 @@ The existing catalogue, customer, and membership tables are part of the pre-exis
 
 Cloudflare Worker Previews do not inherit production variables or secrets automatically. Configure the following in the Worker's **Previews Base** settings (or for this Preview specifically):
 
-- Runtime variables: `UPI_ID` (the business's public payment address; configured by the adult business owner), `PAYEE_NAME`, and `UPI_PAYEE_NAME`.
-- Runtime variables: `GOOGLE_CLIENT_ID`.
-- Secrets: `GOOGLE_CLIENT_SECRET` and `SESSION_SECRET`.
+- Runtime variables: `PAYEE_NAME`, `UPI_PAYEE_NAME`, and `GOOGLE_CLIENT_ID`.
+- Secrets: `UPI_ID`, `ADMIN_EMAILS` (comma-separated administrator emails), `GOOGLE_CLIENT_SECRET`, and `SESSION_SECRET`.
+- Optional Turnstile: `TURNSTILE_SECRET` secret and `TURNSTILE_SITE_KEY` public variable; set both to enable the challenge.
 
 Keep OAuth credentials and session secrets in Cloudflare, never in GitHub or a Wrangler JSON file. The Google OAuth client must also allow the exact Preview callback URL before Preview sign-in can work. Payment submission in Preview is only a test flow; never treat a redirect, screenshot, or customer-entered reference as proof of payment.
 

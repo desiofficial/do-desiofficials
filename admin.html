@@ -90,7 +90,8 @@ async function loadOrders(){
   };
   const add=(label,action,cls="btn",payload={})=>{const b=document.createElement("button");b.className=cls;b.textContent=label;b.onclick=()=>decide(action,payload,label);actions.append(b)};
   if(o.payment_status==="submitted"&&o.order_status!=="cancelled"){
-   add("Verify","verify_payment","btn primary");
+   if(o.duplicate_utr){const duplicate=document.createElement("span");duplicate.className="notice";duplicate.textContent="Duplicate UTR — do not verify";actions.append(duplicate)}
+   else add("Verify","verify_payment","btn primary");
    const reject=document.createElement("button");reject.className="btn danger";reject.textContent="Reject";
    reject.onclick=()=>{const reason=prompt("Reason for rejecting this payment:");if(!reason||reason.trim().length<3){toast("A rejection reason is required.",true);return}decide("reject_payment",{reject_reason:reason.trim()},"Reject payment")};actions.append(reject);
   }
@@ -98,7 +99,7 @@ async function loadOrders(){
   if(o.order_status==="shipped")add("Deliver","deliver","btn primary");
   if(!["cancelled","delivered","shipped","payment_rejected"].includes(o.order_status)){
    const cancel=document.createElement("button");cancel.className="btn danger";cancel.textContent="Cancel";
-   cancel.onclick=()=>{let refund_note="";if(o.payment_status==="paid"){refund_note=prompt("Paid order: enter refund reference / refund handling note (required):")||"";if(refund_note.trim().length<5){toast("A refund note is required to cancel a paid order.",true);return}}decide("cancel",{refund_note},"Cancel order")};actions.append(cancel);
+   cancel.onclick=()=>{let refund_note="";if(["paid","submitted"].includes(o.payment_status)){refund_note=prompt("Payment claimed/confirmed: enter refund reference / refund handling note (required):")||"";if(refund_note.trim().length<5){toast("A refund note is required to cancel a paid order.",true);return}}decide("cancel",{refund_note},"Cancel order")};actions.append(cancel);
   }
   item.append(info,actions);box.append(item);
  }
