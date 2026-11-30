@@ -1434,6 +1434,49 @@ async function submitStoreOrderPayment(request, env) {
   return json({ success: true, status: "payment_submitted" });
 }
 
+async function expireStaleStoreOrders(env, now = new Date()) {
+  const cutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
+  const stale = await env.DB.prepare(`
+    SELECT id FROM store_orders
+    WHERE order_status IN ('awaiting_payment', 'pending')
+      AND payment_status = 'pending'
+      AND payment_reference IS NULL
+      AND created_at < ?
+      AND stock_released_at IS NULL
+    ORDER BY created_at ASC
+    LIMIT 200
+  `).bind(cutoff).all();
+  let expired = 0;
+  for (const order of stale.results || []) {
+    const marker = now.toISOString() + ":" + randomString(8);
+    const result = await env.DB.batch([
+      env.DB.prepare(`
+        UPDATE store_orders
+        SET order_status = 'cancelled', stock_released_at = ?,
+            decided_at = ?, updated_at = ?
+        WHERE id = ? AND order_status IN ('awaiting_payment', 'pending')
+          AND payment_status = 'pending' AND payment_reference IS NULL
+          AND created_at < ? AND stock_released_at IS NULL
+      `).bind(marker, now.toISOString(), now.toISOString(), order.id, cutoff),
+      env.DB.prepare(`
+        UPDATE product_inventory
+        SET stock = stock + (
+          SELECT COALESCE(SUM(oi.quantity), 0)
+          FROM store_order_items oi
+          WHERE oi.order_id = ? AND oi.product_id = product_inventory.product_id
+            AND oi.size = product_inventory.size
+        ), updated_at = ?
+        WHERE EXISTS (
+          SELECT 1 FROM store_orders so
+          WHERE so.id = ? AND so.stock_released_at = ?
+        )
+      `).bind(order.id, now.toISOString(), order.id, marker)
+    ]);
+    if (result?.[0]?.meta?.changes) expired++;
+  }
+  return expired;
+}
+
 async function getStoreOrder(env, id) {
   if (!/^[a-f0-9]{24}$/i.test(id)) {
     return json({ error: "Invalid order ID." }, 400);
@@ -2881,6 +2924,11 @@ async function handleRequest(request, env) {
 ========================================= */
 
 export default {
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(expireStaleStoreOrders(env).catch(error => {
+      console.error("Scheduled order expiry failed:", error);
+    }));
+  },
   async fetch(request, env) {
     try {
       return await handleRequest(request, env);
