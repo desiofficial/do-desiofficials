@@ -821,7 +821,7 @@ let cur=null,curSize=null,curQty=1;
 const pDlg=$("#pDlg");
 function openProduct(p){
   cur=p;curSize=null;curQty=1;
-  const sold=p.status==="soldout";
+  const sold=p.status==="soldout"||!p.sizes.some(z=>Number(p.stock_by_size?.[z]||0)>0);
   $("#pTitle").textContent=p.name;$("#pCode").textContent=[p.code,p.tag].filter(Boolean).join(" · ");
   $("#pPrice").textContent=inr(p.price);$("#pDesc").textContent=p.desc;
   const frame=$("#pPh"),th=$("#pThumbs");th.replaceChildren();
@@ -832,13 +832,13 @@ function openProduct(p){
     b.onclick=()=>{fillPh(frame,u,p.name);$$("button",th).forEach(x=>x.classList.toggle("on",x===b))};th.append(b);
   });
   $("#pAdd").disabled=sold;$("#pBuy").disabled=sold;$("#pAdd").textContent=sold?"SOLD OUT":"ADD TO CART ↗";
-  $("#pQty").textContent=1;$("#pSizeErr").textContent="";
+  $("#pQty").textContent=1;$("#pSizeErr").textContent="";$("#pMinus").disabled=true;$("#pPlus").disabled=true;
   const s=$("#pSizes");s.replaceChildren();
-  p.sizes.forEach(z=>{const b=el("button",{type:"button","aria-pressed":"false"},z);b.onclick=()=>{curSize=z;$$("button",s).forEach(x=>{x.classList.toggle("on",x===b);x.setAttribute("aria-pressed",x===b)});$("#pSizeErr").textContent=""};s.append(b)});
+  p.sizes.forEach(z=>{const stock=Number(p.stock_by_size?.[z]||0);const b=el("button",{type:"button","aria-pressed":"false",disabled:stock<1},stock>0?z:z+" · SOLD OUT");b.onclick=()=>{if(stock<1)return;curSize=z;curQty=1;$("#pQty").textContent="1";$("#pMinus").disabled=true;$("#pPlus").disabled=Math.min(stock,10)<=1;$("#pAdd").disabled=false;$("#pBuy").disabled=false;$("button",s).forEach(x=>{x.classList.toggle("on",x===b);x.setAttribute("aria-pressed",x===b)});$("#pSizeErr").textContent=""};s.append(b)});
   pDlg.showModal();
 }
-$("#pMinus").onclick=()=>{curQty=Math.max(1,curQty-1);$("#pQty").textContent=curQty};
-$("#pPlus").onclick=()=>{curQty=Math.min(10,curQty+1);$("#pQty").textContent=curQty};
+$("#pMinus").onclick=()=>{curQty=Math.max(1,curQty-1);$("#pQty").textContent=curQty;$("#pMinus").disabled=curQty<=1;$("#pPlus").disabled=curQty>=Math.min(10,Number(cur?.stock_by_size?.[curSize]||0))};
+$("#pPlus").onclick=()=>{const max=Math.min(10,Number(cur?.stock_by_size?.[curSize]||0));curQty=Math.min(max,curQty+1);$("#pQty").textContent=curQty;$("#pPlus").disabled=curQty>=max};
 function needSize(){const stock=Number(cur?.stock_by_size?.[curSize]||0);if(!curSize||stock<1||curQty>stock||curQty>10){$("#pSizeErr").textContent=!curSize?"— select an available size":"— only "+stock+" available";return true}return false}
 $("#pAdd").onclick=()=>{if(needSize())return;addToCart(cur.id,curSize,curQty);pDlg.close();toast(`${cur.name} (${curSize}) added to cart`)};
 $("#pBuy").onclick=()=>{if(needSize())return;pDlg.close();openDirectCheckout()};
