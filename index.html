@@ -1213,6 +1213,19 @@ $("#contactForm").addEventListener("submit",e=>{
 });
 
 /* ============ dialogs, nav highlight, reveal ============ */
+$("#" + "dialog").forEach(d=>{
+  d.addEventListener("click",e=>{
+    const closeControl=e.target instanceof Element?e.target.closest("[data-close]"):null;
+    if(e.target===d||closeControl){e.preventDefault();d.close();}
+  });
+  d.addEventListener("cancel",()=>{if(d.open)d.close();});
+});
+document.addEventListener("click",e=>{
+  const closeControl=e.target instanceof Element?e.target.closest("dialog [data-close]"):null;
+  if(!closeControl)return;
+  const dialog=closeControl.closest("dialog");
+  if(dialog?.open){e.preventDefault();dialog.close();}
+});
 $$("dialog").forEach(d=>{
   d.addEventListener("click",e=>{if(e.target===d||e.target.closest("[data-close]"))d.close()});
 });
