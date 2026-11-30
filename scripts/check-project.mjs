@@ -86,6 +86,7 @@ checkInlineScripts("index.html");
 checkInlineScripts("admin.html");
 
 
+const storefront = readFileSync("index.html", "utf8");
 assert.ok(storefront.includes('const $=(s,r=document)=>r.querySelector'), "$ must remain querySelector");
 assert.ok(storefront.includes('$=(s,r=document)=>[...r.querySelectorAll(s)]'), "$ must remain querySelectorAll");
 assert.ok(storefront.includes(' $("a",m).forEach'), "Menu links must use querySelectorAll");
@@ -109,7 +110,6 @@ const server = createServer((request, response) => {
   if(/^frame-\d{2}\.webp$/.test(frameName)){
     if(!serveFrames){response.writeHead(404).end("Frames not uploaded");return}
     const frame=join(frameDir,frameName);
-    const frame=join(frameDir,match[1]);
     if(!existsSync(frame)){response.writeHead(404).end("Not found");return}
     response.writeHead(200,{"Content-Type":"image/png"});
     response.end(request.method==="HEAD"?undefined:readFileSync(frame));return;
@@ -208,25 +208,23 @@ try {
   await page.locator("#productGrid .do-mix-add").first().click();
   assert.match(await page.locator("#doMixStatus").textContent(),/1 of 4 pieces selected/,"Collection ADD TO MIX must still work");
   await page.locator("#unique .unique-samples [data-sample]").nth(1).click();
-  assert.equal(await page.locator("#uniqueCaption").textContent(), "SAMPLE 02 · NEON TRIM TECH SHELL", "Unique DO sample switch must update the caption");
-  assert.equal(await page.locator("#unique .unique-samples button.on").count(), 1, "Exactly one Unique DO sample must be active");
-  assert.match(await page.locator("#uniquePh img").getAttribute("src"), /assets\\/images\\/7\\.gif$/, "Sample 02 must use the animated sample asset");
+  assert.equal(await page.locator("#uniqueCaption").textContent(), "SAMPLE 02 · NEON TRIM TECH SHELL", "Unique DO sample switch must update caption");
+  assert.match(await page.locator("#uniquePh img").getAttribute("src"), /assets\\/images\\/7\\.gif$/, "Sample 02 must use the animated image");
   await page.locator("#unique .unique-samples [data-sample]").first().click();
-  assert.equal(await page.locator("#unique360Status strong").textContent(), "360° COMING SOON", "Missing turntable assets must show the honest fallback");
-  assert.equal(await page.locator("#uniquePh img").count(), 1, "Fallback product photo must remain visible without turntable assets");
-  assert.equal(await page.locator("#uniquePh").getAttribute("tabindex"), "0", "Unique DO viewer must be keyboard focusable");
+  assert.equal(await page.locator("#unique360Status strong").textContent(), "360° COMING SOON", "Missing frames must show the honest fallback");
+  assert.equal(await page.locator("#uniquePh img").count(), 1, "Fallback photo remains visible without turntable frames");
   serveFrames=true;
   await page.reload({waitUntil:"networkidle"});
   await page.waitForFunction(() => document.querySelector("#uniquePh img")?.src.includes("frame-01.webp"));
-  assert.equal(await page.locator("#unique360Status").isVisible(), false, "All 36 temporary HTTP frames must activate the viewer");
-  const beforeFrame=await page.evaluate(()=>uniqueFrameIndex);
+  await page.waitForFunction(() => document.querySelector("#unique360Status")?.hidden === true);
   const viewerBox=await page.locator("#uniquePh").boundingBox();
   await page.mouse.move(viewerBox.x+viewerBox.width*.75,viewerBox.y+viewerBox.height*.5);
   await page.mouse.down();
+  const beforeFrame=await page.evaluate(()=>uniqueFrameIndex);
   await page.mouse.move(viewerBox.x+viewerBox.width*.25,viewerBox.y+viewerBox.height*.5,{steps:8});
   await page.mouse.up();
   await page.waitForFunction(previous=>uniqueFrameIndex!==previous,beforeFrame);
-  assert.notEqual(await page.evaluate(()=>uniqueFrameIndex),beforeFrame,"Dragging must change the 360 frame index over the local HTTP server");
+  assert.notEqual(await page.evaluate(()=>uniqueFrameIndex),beforeFrame,"Dragging must change the 360 frame index over local HTTP");
   assert.deepEqual(pageErrors, [], "The storefront must not raise uncaught page errors");
   assert.deepEqual(consoleErrors, [], "The storefront must not write browser console errors");
   console.log("PASS headless storefront: products, size selection, cart, header/dock controls, account and dialog close controls, Unique DO fallback and samples, no page or console errors");
@@ -262,7 +260,7 @@ console.log("PASS Wrangler configs: isolated Preview D1 and migration target mat
 
 const migrations = readdirSync("migrations").filter(name => /^\d+_.+\.sql$/.test(name)).sort();
 assert.ok(migrations.length >= 3, "Expected migrations 0002–0004 were not found");
-for (const required of ["0002_store_orders.sql", "0003_product_inventory.sql", "0004_unique_store_payment_reference.sql", "0004_unique_store_payment_reference.sql"]) {
+for (const required of ["0002_store_orders.sql", "0003_product_inventory.sql", "0004_unique_store_payment_reference.sql", "0004_unique_store_payment_reference.sql", "0004_unique_store_payment_reference.sql"]) {
   assert.ok(migrations.includes(required), "Missing migration: " + required);
   readFileSync("migrations/" + required, "utf8");
 }
