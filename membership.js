@@ -607,7 +607,7 @@
         href: upi
       }, `OPEN UPI APP · PAY ₹${plan.price}`),
 
-      h("p", { class: "dm-upi", hidden: typeof CONFIG !== "undefined" && !CONFIG.SHOW_UPI_ID }, `UPI ID: ${S.cfg.upi_id}`),
+      h("p", { class: "dm-upi", style: (typeof CONFIG !== "undefined" && !CONFIG.SHOW_UPI_ID) ? "display:none" : "" }, `UPI ID: ${S.cfg.upi_id}`),
       h("button", {
         class: "dm-btn",
         type: "button",
