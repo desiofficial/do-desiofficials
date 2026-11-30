@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       confirmation:
-        description: 'Type APPLY PRODUCTION MIGRATION 0006 to proceed'
+        description: 'Type APPLY PREVIEW MIGRATION 0006 to proceed'
         required: true
         type: string
 
@@ -18,7 +18,7 @@ concurrency:
 jobs:
   apply-migration:
     name: Apply migration 0006 to Preview D1
-    if: github.ref == 'refs/heads/do-improvements' && inputs.confirmation == 'APPLY PRODUCTION MIGRATION 0006'
+    if: github.ref == 'refs/heads/do-improvements' && inputs.confirmation == 'APPLY PREVIEW MIGRATION 0006'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
