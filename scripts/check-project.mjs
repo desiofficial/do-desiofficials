@@ -113,6 +113,7 @@ try {
     return route.fulfill({ status:401, contentType:"application/json", body:JSON.stringify({error:"Test account is signed out"}) });
   });
   await page.goto("http://127.0.0.1:" + server.address().port + "/", { waitUntil:"networkidle" });
+  await page.locator("#enter").click();
   await page.locator("#productGrid .card").first().waitFor({ state:"visible" });
   assert.equal(await page.locator("#productGrid .card").count(), 1, "API product must render in the storefront");
   await page.locator("#productGrid .card").first().click();
@@ -147,6 +148,9 @@ try {
   await page.locator("#unique .unique-samples [data-sample]").nth(1).click();
   assert.equal(await page.locator("#uniqueCaption").textContent(), "SAMPLE 02 · NEON TRIM TECH SHELL", "Unique DO sample switch must update the caption");
   assert.equal(await page.locator("#unique .unique-samples button.on").count(), 1, "Exactly one Unique DO sample must be active");
+  assert.equal(await page.locator("#unique360Status strong").textContent(), "360° COMING SOON", "Missing turntable assets must show a clear coming-soon state");
+  assert.equal(await page.locator("#uniquePh").getAttribute("tabindex"), "0", "Unique DO viewer must be keyboard focusable");
+  assert.equal(await page.locator("#uniquePh img").count(), 1, "Fallback product photo must remain visible without turntable assets");
   assert.deepEqual(pageErrors, [], "The storefront must not raise uncaught page errors");
   console.log("PASS headless storefront: products, size selection, cart, header/dock controls, account and dialog close controls, Unique DO samples, no page errors");
 } finally {
