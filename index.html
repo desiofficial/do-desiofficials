@@ -1089,40 +1089,53 @@ const uniqueCaption=$("#uniqueCaption");
 const uniqueStatus=$("#unique360Status");
 const sampleButtons=$$("#unique .unique-samples [data-sample]");
 const uniqueFrames=Array.from({length:36},(_,i)=>"assets/images/unique1/frame-"+String(i+1).padStart(2,"0")+".webp");
-let uniqueFrameIndex=0,uniqueFrameReady=false,uniquePointer=null,uniqueLastX=0,uniqueVelocity=0,uniqueInertia=0,uniqueAuto=0,uniqueLastTime=0;
+const uniqueFrameCache=new Map();
+let uniqueFrameIndex=0,uniqueFrameReady=false,uniquePointer=null,uniqueLastX=0,uniqueVelocity=0,uniqueDragRemainder=0,uniqueInertia=0,uniqueAuto=0,uniqueLastTime=0,uniqueInteracted=false;
 const uniqueReduced=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const uniqueFrameImage=new Image();
-const preloadUniqueFrame=index=>{
+const getUniqueFrame=index=>{
   const n=(index+36)%36;
-  const image=new Image();
-  image.src=uniqueFrames[n];
+  if(!uniqueFrameCache.has(n)){
+    const image=new Image();
+    image.decoding="async";
+    image.src=uniqueFrames[n];
+    uniqueFrameCache.set(n,image);
+  }
+  return uniqueFrameCache.get(n);
 };
+const preloadUniqueFrame=index=>{getUniqueFrame(index);};
 const showUniqueFrame=index=>{
   uniqueFrameIndex=(index+36)%36;
   uniqueFrameImage.src=uniqueFrames[uniqueFrameIndex];
+  // Keep only nearby frames warm; the rest are fetched on demand while rotating.
   for(const offset of [-2,-1,1,2])preloadUniqueFrame(uniqueFrameIndex+offset);
 };
 const setUniqueStatus=ready=>{
   uniqueFrameReady=ready;
   if(uniqueStatus)uniqueStatus.hidden=ready;
-  if(uniqueViewer)uniqueViewer.classList.toggle("is-360-ready",ready);
-  if(ready){uniqueViewer.setAttribute("role","img");uniqueViewer.setAttribute("aria-label","Interactive 360 degree Unique DO garment viewer. Drag or use arrow keys to rotate.");}
+  if(uniqueViewer){
+    uniqueViewer.classList.toggle("is-360-ready",ready);
+    uniqueViewer.setAttribute("aria-label",ready
+      ?"Interactive 360 degree Unique DO garment viewer. Drag, swipe or use left and right arrow keys to rotate."
+      :"Unique DO sample photo. A 360 degree turntable preview is coming soon.");
+  }
 };
 if(uniqueViewer){
   fillPh(uniqueViewer,"assets/images/6.jpg","Unique DO hoodie — front, back and detail study");
+  uniqueViewer.setAttribute("aria-roledescription","360 degree product viewer");
   uniqueFrameImage.className="unique-spin-frame";
   uniqueFrameImage.alt="Unique DO hoodie turntable view";
   uniqueFrameImage.decoding="async";
-  uniqueFrameImage.loading="eager";
   uniqueFrameImage.addEventListener("load",()=>{
     uniqueViewer.querySelectorAll(".bd,img").forEach(node=>node.remove());
     uniqueViewer.classList.remove("noimg");
     uniqueViewer.prepend(uniqueFrameImage);
+    uniqueFrameCache.set(uniqueFrameIndex,uniqueFrameImage);
     setUniqueStatus(true);
-    if(!uniqueReduced)uniqueAuto=requestAnimationFrame(rotateUnique);
+    if(!uniqueReduced&&!uniqueInteracted)uniqueAuto=requestAnimationFrame(rotateUnique);
   });
   uniqueFrameImage.addEventListener("error",()=>setUniqueStatus(false),{once:true});
-  // Probe only the first frame; remaining frames are requested lazily as the user rotates.
+  // Probe only frame 01. If the turntable set is absent, the existing photo remains visible.
   uniqueFrameImage.src=uniqueFrames[0];
   const stopUniqueMotion=()=>{
     if(uniqueAuto)cancelAnimationFrame(uniqueAuto);
@@ -1132,17 +1145,21 @@ if(uniqueViewer){
   const renderUniqueIndex=delta=>{
     if(!uniqueFrameReady)return;
     const step=Math.trunc(delta);
-    if(step){uniqueFrameIndex=(uniqueFrameIndex+step+360)%36;uniqueFrameImage.src=uniqueFrames[uniqueFrameIndex];preloadUniqueFrame(uniqueFrameIndex+1);preloadUniqueFrame(uniqueFrameIndex-1);}
+    if(step){
+      uniqueFrameIndex=(uniqueFrameIndex+step+36)%36;
+      uniqueFrameImage.src=uniqueFrames[uniqueFrameIndex];
+      for(const offset of [-1,1,2])preloadUniqueFrame(uniqueFrameIndex+offset);
+    }
   };
   function rotateUnique(time){
-    if(!uniqueFrameReady||uniquePointer!==null||uniqueReduced)return;
-    if(time-uniqueLastTime>95){renderUniqueIndex(1);uniqueLastTime=time;}
+    if(!uniqueFrameReady||uniquePointer!==null||uniqueReduced||uniqueInteracted)return;
+    if(time-uniqueLastTime>125){renderUniqueIndex(1);uniqueLastTime=time;}
     uniqueAuto=requestAnimationFrame(rotateUnique);
   }
   const startUniqueInertia=()=>{
     let velocity=uniqueVelocity;
     const tick=()=>{
-      velocity*=.91;
+      velocity*=.9;
       if(Math.abs(velocity)<.12){uniqueInertia=0;return;}
       renderUniqueIndex(Math.sign(velocity)*Math.max(1,Math.round(Math.abs(velocity))));
       uniqueInertia=requestAnimationFrame(tick);
@@ -1151,35 +1168,53 @@ if(uniqueViewer){
   };
   uniqueViewer.addEventListener("pointerdown",event=>{
     if(!uniqueFrameReady)return;
-    stopUniqueMotion();uniquePointer=event.pointerId;uniqueLastX=event.clientX;uniqueVelocity=0;
+    uniqueInteracted=true;
+    stopUniqueMotion();
+    uniquePointer=event.pointerId;uniqueLastX=event.clientX;uniqueVelocity=0;uniqueDragRemainder=0;
     uniqueViewer.setPointerCapture(event.pointerId);
     uniqueViewer.classList.add("is-dragging");
   });
   uniqueViewer.addEventListener("pointermove",event=>{
     if(uniquePointer!==event.pointerId)return;
     const dx=event.clientX-uniqueLastX;uniqueLastX=event.clientX;
-    const steps=-dx/5;uniqueVelocity=steps;renderUniqueIndex(Math.round(steps));
+    const frameDelta=-dx/4.5+uniqueDragRemainder;
+    const whole=Math.trunc(frameDelta);
+    uniqueDragRemainder=frameDelta-whole;
+    uniqueVelocity=whole||uniqueVelocity;
+    renderUniqueIndex(whole);
   });
   const endUniqueDrag=event=>{
     if(uniquePointer!==event.pointerId)return;
     uniquePointer=null;uniqueViewer.classList.remove("is-dragging");
-    if(Math.abs(uniqueVelocity)>.8)startUniqueInertia();
+    if(Math.abs(uniqueVelocity)>1)startUniqueInertia();
   };
   uniqueViewer.addEventListener("pointerup",endUniqueDrag);
   uniqueViewer.addEventListener("pointercancel",endUniqueDrag);
-  uniqueViewer.addEventListener("lostpointercapture",()=>{uniquePointer=null;uniqueViewer.classList.remove("is-dragging")});
+  uniqueViewer.addEventListener("lostpointercapture",()=>{
+    uniquePointer=null;uniqueViewer.classList.remove("is-dragging");
+  });
   uniqueViewer.addEventListener("keydown",event=>{
     if(!uniqueFrameReady)return;
     if(event.key==="ArrowRight"||event.key==="ArrowLeft"){
-      event.preventDefault();stopUniqueMotion();renderUniqueIndex(event.key==="ArrowRight"?1:-1);
+      event.preventDefault();uniqueInteracted=true;stopUniqueMotion();
+      renderUniqueIndex(event.key==="ArrowRight"?1:-1);
     }
   });
   sampleButtons.forEach((btn,index)=>btn.addEventListener("click",()=>{
-    sampleButtons.forEach(item=>{const active=item===btn;item.classList.toggle("on",active);item.setAttribute("aria-pressed",String(active))});
-    if(index===0&&uniqueFrameReady){uniqueViewer.querySelectorAll(".bd,img").forEach(node=>node.remove());uniqueViewer.prepend(uniqueFrameImage);showUniqueFrame(uniqueFrameIndex);}
-    else{
-      stopUniqueMotion();fillPh(uniqueViewer,btn.dataset.sample,btn.dataset.alt||"Unique DO sample");
-      uniqueViewer.prepend(uniqueViewer.querySelector(".badge"));
+    sampleButtons.forEach(item=>{
+      const active=item===btn;
+      item.classList.toggle("on",active);
+      item.setAttribute("aria-pressed",String(active));
+    });
+    if(index===0&&uniqueFrameReady){
+      uniqueViewer.querySelectorAll(".bd,img").forEach(node=>node.remove());
+      uniqueViewer.prepend(uniqueFrameImage);
+      showUniqueFrame(uniqueFrameIndex);
+    }else{
+      stopUniqueMotion();
+      fillPh(uniqueViewer,btn.dataset.sample,btn.dataset.alt||"Unique DO sample");
+      const badge=uniqueViewer.querySelector(".badge");
+      if(badge)uniqueViewer.prepend(badge);
       setUniqueStatus(false);
     }
     if(uniqueCaption)uniqueCaption.textContent=btn.dataset.caption||"";
