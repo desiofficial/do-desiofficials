@@ -249,6 +249,8 @@ assert.ok(storefront.includes("const checkoutLines=directCheckoutItems||cart"), 
 console.log("PASS storefront contracts: direct checkout, cart entry points and size prompt");
 
 const config = parseJsonc(readFileSync("wrangler.jsonc", "utf8"), "wrangler.jsonc");
+assert.ok(worker.includes("X-DO-Frame-Present") && worker.includes("env.ASSETS.fetch(request)"), "Worker must probe frame assets without browser-side 404s");
+assert.ok(config.assets?.run_worker_first?.includes("/assets/images/unique1/*"), "Unique DO frame HEAD probes must run through the Worker asset binding");
 const migrationConfig = parseJsonc(
   readFileSync("wrangler.preview-migrations.jsonc", "utf8"),
   "wrangler.preview-migrations.jsonc"
