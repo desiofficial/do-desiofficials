@@ -1,6 +1,7 @@
-import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { extname, resolve, sep } from "node:path";
+import { extname, resolve, sep, join } from "node:path";
+import { tmpdir } from "node:os";
 import { chromium } from "playwright";
 import { Script } from "node:vm";
 import assert from "node:assert/strict";
@@ -87,6 +88,17 @@ checkInlineScripts("admin.html");
 const storefront = readFileSync("index.html", "utf8");
 assert.ok(storefront.includes("const sampleButtons=$$(\"#unique .unique-samples [data-sample]\");"), "Unique DO sample buttons must use querySelectorAll");
 
+const storefront = readFileSync("index.html", "utf8");
+assert.ok(storefront.includes('const $=(s,r=document)=>r.querySelector'), "$ must remain querySelector");
+assert.ok(storefront.includes('$=(s,r=document)=>[...r.querySelectorAll(s)]'), "$ must remain querySelectorAll");
+assert.ok(storefront.includes('$("a",m).forEach'), "Menu links must use querySelectorAll");
+assert.ok(storefront.includes('else if(v===false||v==null)continue;else e.setAttribute(k,v===true?"":v)'), "el() must skip false/null attributes");
+assert.ok(storefront.includes('$("dialog").forEach'), "All dialogs must register close handlers");
+assert.ok(storefront.includes('dialog [data-close]'), "Dialog close delegation must be present");
+assert.ok(storefront.includes('data-sample="assets/images/6.jpg"') && storefront.includes('data-sample="assets/images/7.gif"'), "Both Unique DO sample assets must be wired");
+function scanJs(dir){let out=[];for(const entry of readdirSync(dir,{withFileTypes:true})){const p=join(dir,entry.name);if(entry.isDirectory())out=out.concat(scanJs(p));else if(entry.isFile()&&p.endsWith(".js"))out.push(p)}return out}
+for(const path of ["index.html","membership.js",...scanJs("assets/js")]){const source=readFileSync(path,"utf8");assert.ok(!/\$\([^)]*\)\s*\.forEach\s*\(/.test(source),path+" has no direct $().forEach");const re=/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*\$\([^)]*\)[\s\S]{0,1200}?\b\1\s*\.forEach\s*\(/;assert.ok(!re.test(source),path+" has no assigned $().forEach")}
+console.log("PASS selector regression across storefront, membership and asset scripts");
 const mimeTypes = { ".css":"text/css", ".gif":"image/gif", ".html":"text/html", ".jpg":"image/jpeg", ".js":"text/javascript", ".png":"image/png", ".svg":"image/svg+xml" };
 const root = resolve(".");
 const server = createServer((request, response) => {
