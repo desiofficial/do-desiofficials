@@ -9,7 +9,8 @@
     "check": "node scripts/check-project.mjs",
     "build": "npm run check",
     "preview": "wrangler preview",
-    "migrate:preview": "wrangler d1 migrations apply PREVIEW_DB --remote --config wrangler.preview-migrations.jsonc"
+    "migrate:preview": "wrangler d1 migrations apply PREVIEW_DB --remote --config wrangler.preview-migrations.jsonc",
+    "test:migrations": "python3 scripts/test-migrations.py"
   },
   "devDependencies": {
     "wrangler": "4.135.0",
