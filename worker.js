@@ -2431,18 +2431,6 @@ async function handleRequest(request, env) {
   const path = url.pathname;
   const method = request.method.toUpperCase();
 
-  /* Probe optional Unique DO turntable assets without exposing browser-side 404s. */
-  if (path.startsWith("/assets/images/unique1/frame-") && path.endsWith(".webp") && method === "HEAD") {
-    const asset = await env.ASSETS.fetch(request);
-    return new Response(null, {
-      status: 200,
-      headers: {
-        "X-DO-Frame-Present": asset.ok ? "true" : "false",
-        "Cache-Control": "no-store"
-      }
-    });
-  }
-
   /* HEALTH CHECK */
 
   if (path === "/api/status" && method === "GET") {
