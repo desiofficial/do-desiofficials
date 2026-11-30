@@ -2,11 +2,6 @@ function getRedirectUri(request) {
   return new URL("/auth/google/callback", request.url).toString();
 }
 
-const ADMIN_EMAILS = [
-  "desioficials@gmail.com",
-  "desiofficials26@gmail.com"
-];
-
 const SESSION_COOKIE = "do_session";
 const STATE_COOKIE = "do_oauth_state";
 const SESSION_DURATION = 7 * 24 * 60 * 60;
@@ -104,10 +99,10 @@ function clearCookie(name) {
   return `${name}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`;
 }
 
-function isAdmin(email) {
-  return ADMIN_EMAILS.includes(
-    String(email || "").toLowerCase()
-  );
+function isAdmin(email, env) {
+  const configured = String(env?.ADMIN_EMAILS || "").split(",")
+    .map(value => value.trim().toLowerCase()).filter(Boolean);
+  return configured.includes(String(email || "").trim().toLowerCase());
 }
 
 function isValidId(value) {
@@ -219,7 +214,7 @@ async function createSession(user, env) {
     name: user.name || "",
     picture: user.picture || "",
     customerId: user.customerId,
-    role: isAdmin(user.email) ? "admin" : "customer",
+    role: env.ADMIN_EMAILS && isAdmin(user.email, env) ? "admin" : "customer",
     exp: Math.floor(Date.now() / 1000) + SESSION_DURATION
   };
 
@@ -299,16 +294,13 @@ async function requireCustomer(request, env) {
 }
 
 async function requireAdmin(request, env) {
-  const user = await getCurrentUser(request, env);
-
-  if (!user || !isAdmin(user.email)) {
-    return {
-      error: json({
-        error: "Administrator access required."
-      }, 403)
-    };
+  if (!String(env.ADMIN_EMAILS || "").trim()) {
+    return { error: json({ error: "ADMIN_EMAILS secret is not configured. Administrator access is disabled until it is set." }, 503) };
   }
-
+  const user = await getCurrentUser(request, env);
+  if (!user || !isAdmin(user.email, env)) {
+    return { error: json({ error: "Administrator access required." }, 403) };
+  }
   return { user };
 }
 
@@ -612,14 +604,11 @@ async function googleCallback(request, env) {
 
     const email = googleUser.email.toLowerCase();
 
-    if (
-      loginMode === "admin" &&
-      !isAdmin(email)
-    ) {
-      return new Response(
-        "Access denied. This account is not an authorized DO administrator.",
-        { status: 403 }
-      );
+    if (loginMode === "admin" && !String(env.ADMIN_EMAILS || "").trim()) {
+      return new Response("ADMIN_EMAILS secret is not configured. Administrator access is disabled until it is set.", { status: 503 });
+    }
+    if (loginMode === "admin" && !isAdmin(email, env)) {
+      return new Response("Access denied. This account is not an authorized DO administrator.", { status: 403 });
     }
 
     const customer = await saveGoogleCustomer(
@@ -2642,26 +2631,7 @@ async function handleRequest(request, env) {
   /* HEALTH CHECK */
 
   if (path === "/api/status" && method === "GET") {
-    return json({
-      brand: "DO DESI OFFICIALS",
-      status: "online"
-    });
-  }
-
-  /* DATABASE CHECK */
-
-  if (path === "/api/db-check" && method === "GET") {
-    const result = await env.DB.prepare(`
-      SELECT COUNT(*) AS total
-      FROM sqlite_master
-      WHERE type = 'table'
-        AND name NOT LIKE 'sqlite_%'
-    `).first();
-
-    return json({
-      database: "connected",
-      tables: result.total
-    });
+    return json({ status: "ok" });
   }
 
   /* GOOGLE AUTHENTICATION */
@@ -2695,7 +2665,7 @@ async function handleRequest(request, env) {
         email: user.email,
         name: user.name,
         picture: user.picture,
-        role: isAdmin(user.email)
+        role: env.ADMIN_EMAILS && isAdmin(user.email, env)
           ? "admin"
           : "customer"
       }
@@ -3066,6 +3036,16 @@ async function handleRequest(request, env) {
    WORKER ENTRY POINT
 ========================================= */
 
+function addSecurityHeaders(response) {
+  const headers = new Headers(response.headers);
+  headers.set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: https: blob:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://accounts.google.com https://oauth2.googleapis.com https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' https://accounts.google.com");
+  headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("X-Frame-Options", "DENY");
+  headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
 export default {
   async scheduled(controller, env, ctx) {
     ctx.waitUntil(expireStaleStoreOrders(env).catch(error => {
@@ -3073,24 +3053,16 @@ export default {
     }));
   },
   async fetch(request, env) {
+    let response;
     try {
-      return await handleRequest(request, env);
-
+      response = await handleRequest(request, env);
     } catch (error) {
       console.error("Worker error:", error);
-
       const path = new URL(request.url).pathname;
-
-      if (path.startsWith("/api/")) {
-        return json({
-          error: "Internal server error."
-        }, 500);
-      }
-
-      return new Response(
-        "Something went wrong. Please try again.",
-        { status: 500 }
-      );
+      response = path.startsWith("/api/")
+        ? json({ error: "Internal server error." }, 500)
+        : new Response("Something went wrong. Please try again.", { status: 500 });
     }
+    return addSecurityHeaders(response);
   }
 };
