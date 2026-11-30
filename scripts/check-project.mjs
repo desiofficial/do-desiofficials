@@ -88,14 +88,14 @@ checkInlineScripts("admin.html");
 
 const storefront = readFileSync("index.html", "utf8");
 assert.ok(storefront.includes('const $=(s,r=document)=>r.querySelector'), "$ must remain querySelector");
-assert.ok(storefront.includes('$=(s,r=document)=>[...r.querySelectorAll(s)]'), "$ must remain querySelectorAll");
-assert.ok(storefront.includes(' $("a",m).forEach'), "Menu links must use querySelectorAll");
+assert.ok(storefront.includes('$$=(s,r=document)=>[...r.querySelectorAll(s)]'), "$$ must remain querySelectorAll");
+assert.ok(storefront.includes('$$("a",m).forEach'), "Menu links must use querySelectorAll");
 assert.ok(storefront.includes('else if(v===false||v==null)continue;else e.setAttribute(k,v===true?"":v)'), "el() must skip false/null attributes");
-assert.ok(storefront.includes(' $("dialog").forEach'), "All dialogs must register close handlers");
+assert.ok(storefront.includes('$$("dialog").forEach'), "All dialogs must register close handlers");
 assert.ok(storefront.includes('dialog [data-close]'), "Dialog close delegation must be present");
 assert.ok(storefront.includes('data-sample="assets/images/6.jpg"') && storefront.includes('data-sample="assets/images/7.gif"'), "Both Unique DO sample assets must be wired");
 function scanJs(dir){let out=[];for(const entry of readdirSync(dir,{withFileTypes:true})){const p=join(dir,entry.name);if(entry.isDirectory())out=out.concat(scanJs(p));else if(entry.isFile()&&p.endsWith(".js"))out.push(p)}return out}
-for(const path of ["index.html","membership.js",...scanJs("assets/js")]){const source=readFileSync(path,"utf8");assert.ok(!/\$\([^)]*\)\s*\.forEach\s*\(/.test(source),path+" has no direct $().forEach");const re=/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*\$\([^)]*\)[\s\S]{0,1200}?\b\1\s*\.forEach\s*\(/;assert.ok(!re.test(source),path+" has no assigned $().forEach")}
+for(const path of ["index.html","membership.js",...scanJs("assets/js")]){const source=readFileSync(path,"utf8");assert.ok(!/(?<!\$)\$\([^)]*\)\s*\.forEach\s*\(/.test(source),path+" has no direct $().forEach");const re=/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*\$\([^)]*\)[\s\S]{0,1200}?\b\1\s*\.forEach\s*\(/;assert.ok(!re.test(source),path+" has no assigned $().forEach")}
 console.log("PASS selector regression across storefront, membership and asset scripts");
 const mimeTypes = { ".css":"text/css", ".gif":"image/gif", ".html":"text/html", ".jpg":"image/jpeg", ".js":"text/javascript", ".png":"image/png", ".svg":"image/svg+xml" };
 const root = resolve(".");
@@ -260,7 +260,7 @@ console.log("PASS Wrangler configs: isolated Preview D1 and migration target mat
 
 const migrations = readdirSync("migrations").filter(name => /^\d+_.+\.sql$/.test(name)).sort();
 assert.ok(migrations.length >= 3, "Expected migrations 0002–0004 were not found");
-for (const required of ["0002_store_orders.sql", "0003_product_inventory.sql"]) {
+for (const required of ["0002_store_orders.sql", "0003_product_inventory.sql", "0004_unique_store_payment_reference.sql"]) {
   assert.ok(migrations.includes(required), "Missing migration: " + required);
   readFileSync("migrations/" + required, "utf8");
 }
