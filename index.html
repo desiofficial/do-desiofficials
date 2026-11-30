@@ -839,15 +839,24 @@ function openProduct(p){
 }
 $("#pMinus").onclick=()=>{curQty=Math.max(1,curQty-1);$("#pQty").textContent=curQty};
 $("#pPlus").onclick=()=>{curQty=Math.min(10,curQty+1);$("#pQty").textContent=curQty};
-function needSize(){if(!curSize){$("#pSizeErr").textContent="— select a size";return true}return false}
+function needSize(){const stock=Number(cur?.stock_by_size?.[curSize]||0);if(!curSize||stock<1||curQty>stock||curQty>10){$("#pSizeErr").textContent=!curSize?"— select an available size":"— only "+stock+" available";return true}return false}
 $("#pAdd").onclick=()=>{if(needSize())return;addToCart(cur.id,curSize,curQty);pDlg.close();toast(`${cur.name} (${curSize}) added to cart`)};
-$("#pBuy").onclick=()=>{if(needSize())return;addToCart(cur.id,curSize,curQty);pDlg.close();openCart()};
+$("#pBuy").onclick=()=>{if(needSize())return;pDlg.close();openDirectCheckout()};
 
 /* ============ cart ============ */
 let cart=store.get("do-cart",[]);
+if(!Array.isArray(cart))cart=[];
+cart=cart.filter(l=>l&&typeof l.id==="string"&&typeof l.size==="string"&&Number.isInteger(Number(l.qty))&&Number(l.qty)>0&&Number(l.qty)<=9999).map(l=>({id:l.id,size:l.size,qty:Number(l.qty)}));
 const cDlg=$("#cDlg");
+let directCheckoutItems=null;
+function stockFor(p,size){return Math.max(0,Number(p?.stock_by_size?.[size]||0));}
 function saveCart(){store.set("do-cart",cart);renderCart()}
-function addToCart(id,size,qty){const l=cart.find(x=>x.id===id&&x.size===size);if(l)l.qty=Math.min(10,l.qty+qty);else cart.push({id,size,qty});saveCart()}
+function addToCart(id,size,qty){
+  const p=prodById(id),stock=stockFor(p,size),line=cart.find(x=>x.id===id&&x.size===size),next=(line?.qty||0)+qty;
+  if(!p||p.status!=="live"||stock<1||next>stock||next>10){toast(stock>0?"Only "+stock+" available in this size.":"This size is currently out of stock.",true);return false}
+  if(line)line.qty=next;else cart.push({id,size,qty});
+  saveCart();return true;
+}
 function cartTotal(){return cart.reduce((s,l)=>{const p=prodById(l.id);return s+(p?p.price*l.qty:0)},0)}
 function renderCart(){
   const n=cart.reduce((s,l)=>s+l.qty,0);
@@ -867,8 +876,18 @@ function renderCart(){
   });
   $("#cTotal").textContent=inr(cartTotal());$("#cFoot").hidden=false;
 }
-function openCart(){renderCart();cDlg.showModal()}
+function openCart(){directCheckoutItems=null;$("#cDlg .dhead h3").textContent="YOUR CART";renderCart();cDlg.showModal()}
+function openDirectCheckout(){
+  if(!cur||!curSize||stockFor(cur,curSize)<curQty)return;
+  directCheckoutItems=[{id:cur.id,size:curSize,qty:curQty}];
+  $("#cLines").replaceChildren(el("div",{class:"line direct-line"},ph(pic(cur),cur.name),el("div",{},el("b",{},cur.name),el("small",{},"Size "+curSize+" · Qty "+curQty)),el("b",{},inr(cur.price*curQty))));
+  $("#cTotal").textContent=inr(cur.price*curQty);$("#cFoot").hidden=false;
+  $("#cDlg .dhead h3").textContent="DIRECT CHECKOUT";
+  $("#checkoutForm button[type=submit]").disabled=false;
+  cDlg.showModal();
+}
 $("#cartBtn").onclick=openCart;
+$("#dockCart").onclick=openCart;
 
 /* ============ checkout + UPI payment ============ */
 const IS_MOBILE=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
