@@ -1034,11 +1034,11 @@ function statusPill(s){const[t,c]=STATUS[s]||[s,""];return el("span",{class:"sta
 async function confirmPay(o,utr,btn){
   if(o.paymentSubmitting||o.status!=="awaiting_payment")return;
   if(!/^\d{12}$/.test(utr)){toast("Enter the 12-digit UTR / reference number from your UPI app.",true);return}
-  o.paymentSubmitting=true;
   if(o.offline){
     toast("Manual order — not confirmed until DO replies. Online payment submission is unavailable for this older offline order.",true);
     return;
   }
+  o.paymentSubmitting=true;
   btn.disabled=true;
   let accepted=false;
   try{

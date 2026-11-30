@@ -275,6 +275,7 @@ console.log("PASS storefront contracts: direct checkout, cart entry points and s
 
 /* Payment hardening contracts: source-level checks plus 390px browser coverage above. */
 const paymentMigration=readFileSync("migrations/0005_payments_hardening.sql","utf8");
+const membershipSource=readFileSync("membership.js","utf8");
 assert.ok(worker.includes("UPDATE product_inventory") && worker.includes("SET stock = stock - ?") && worker.includes("stock >= ?"),"Order creation must conditionally reserve stock");
 assert.ok(worker.includes("stock_reservation_guard") && worker.includes("await env.DB.batch(statements)"),"Stock reservation and order writes must share an atomic D1 batch");
 assert.ok(!worker.includes('DELETE FROM product_inventory WHERE product_id = ?'),"Inventory edits must not delete rows holding order reservations");
@@ -289,6 +290,9 @@ assert.ok(worker.includes("normalizeUPIReference") && worker.includes("/^\\d{12}
 assert.ok(worker.includes("payment_references") && paymentMigration.includes("utr TEXT PRIMARY KEY"),"Store and membership UTRs must share a unique reference registry");
 assert.ok(worker.includes("getManualUPIPaymentDetails") && worker.includes("paymentReferenceInsertStatement") && readFileSync("index.html","utf8").includes("buildUPIPaymentIntent"),"UPI adapter functions must isolate payment handoff and reference registration");
 assert.ok(worker.includes("rateLimitRequest") && worker.includes("RATE_LIMITER") && worker.includes("rate_limit_events"),"IP rate limiting must support Cloudflare binding and D1 fallback");
+assert.ok(worker.includes("Too many order attempts") && worker.includes("Too many payment submissions") && worker.includes("}, 429)"),"Abuse controls must return friendly 429 responses");
+assert.ok(worker.includes("WHERE product_id = ? AND size = ? AND stock >= ?") && worker.includes("stock_reservation_guard"),"Two concurrent orders for the final unit must be serialized by the conditional decrement and transaction guard");
+assert.ok(worker.includes('payment_status !== "submitted" || !order.payment_reference'),"Admin verification must require a submitted UTR");
 assert.ok(worker.includes("verifyTurnstileIfEnabled") && worker.includes("TURNSTILE_SECRET"),"Turnstile must be optional and secret-gated");
 assert.ok(worker.includes("phone_last4") && worker.includes("substr(customer_phone, -4)"),"Public order lookup must require matching phone last four");
 assert.ok(worker.includes("ADMIN_EMAILS") && !worker.includes("const ADMIN_EMAILS = ["),"Admin allowlist must come from environment, not source");
@@ -298,6 +302,7 @@ assert.ok(worker.includes("HttpOnly; Secure; SameSite=Lax"),"Session cookies mus
 assert.ok(!readFileSync("index.html","utf8").includes("mrlast1997@okhdfcbank"),"UPI address must not be hardcoded in static source");
 assert.ok(readFileSync("admin.html","utf8").includes("Match UTR + exact amount + credit time"),"Admin payment checklist must be visible");
 assert.ok(readFileSync("admin/index.html","utf8").includes("Copy UTR"),"Admin index must include copyable UTR");
+assert.ok(membershipSource.includes("COPY UPI ID") && membershipSource.includes("submitButton.disabled") && membershipSource.includes("[0-9]{12}"),"Membership payment must share the 12-digit UTR UI and avoid duplicate submits");
 assert.ok(readFileSync("index.html","utf8").includes("Ordering temporarily unavailable — your order was NOT placed"),"Offline checkout must clearly state that no order was placed");
 const wranglerPaymentConfig=parseJsonc(readFileSync("wrangler.jsonc","utf8"),"wrangler.jsonc");
 assert.ok(wranglerPaymentConfig.triggers?.crons?.includes("0 * * * *"),"Hourly order expiry cron must be configured");
