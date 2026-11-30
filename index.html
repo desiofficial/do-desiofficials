@@ -340,18 +340,18 @@ nav.main a:hover,nav.main a.on{color:var(--acc)}
       <p class="lead">Four directions. One unmistakable identity. Explore the silhouettes shaping the DO wardrobe.</p>
     </div>
     <div class="do-lookbook-grid rev">
-      <a class="do-lookbook-card" href="#collection" aria-label="Shop the full-sleeve T-shirt in the Collection">
-        <div class="do-lookbook-art"><img src="assets/images/3.png" alt="Original DESI OFFICIALS full-sleeve T-shirt product photograph" loading="eager" fetchpriority="high"></div>
-        <div class="do-lookbook-info"><strong>Full-Sleeve T-Shirt</strong><span>₹4,999</span></div>
-      </a>
-      <a class="do-lookbook-card" href="#collection" aria-label="Shop DO joggers in the Collection">
-        <div class="do-lookbook-art"><img src="assets/images/4.png" alt="Original DESI OFFICIALS joggers product photograph" loading="eager" fetchpriority="high"></div>
-        <div class="do-lookbook-info"><strong>Joggers</strong><span>₹9,999</span></div>
-      </a>
-      <a class="do-lookbook-card" href="#collection" aria-label="Shop the signature hoodie in the Collection">
-        <div class="do-lookbook-art"><img src="assets/images/5.png" alt="Original DESI OFFICIALS signature hoodie product photograph" loading="eager" fetchpriority="high"></div>
-        <div class="do-lookbook-info"><strong>Signature Hoodie</strong><span>₹11,999</span></div>
-      </a>
+      <article class="do-lookbook-card" data-pid="do-001">
+        <a class="do-lookbook-link" href="#collection" aria-label="Shop the full-sleeve T-shirt in the Collection"><div class="do-lookbook-art"><img src="assets/images/3.png" alt="Original DESI OFFICIALS full-sleeve T-shirt product photograph" loading="eager" fetchpriority="high"></div><div class="do-lookbook-info"><strong>Full-Sleeve T-Shirt</strong><span>₹4,999</span></div></a>
+        <div class="lb-buy" data-pid="do-001"><select class="lb-size" aria-label="Select T-shirt size"><option value="">SELECT SIZE</option></select><div class="lb-actions"><button type="button" class="lb-add">ADD TO CART</button><button type="button" class="lb-now">BUY NOW</button></div><p class="lb-sold" hidden>SOLD OUT</p></div>
+      </article>
+      <article class="do-lookbook-card" data-pid="do-002">
+        <a class="do-lookbook-link" href="#collection" aria-label="Shop DO joggers in the Collection"><div class="do-lookbook-art"><img src="assets/images/4.png" alt="Original DESI OFFICIALS joggers product photograph" loading="eager" fetchpriority="high"></div><div class="do-lookbook-info"><strong>Joggers</strong><span>₹9,999</span></div></a>
+        <div class="lb-buy" data-pid="do-002"><select class="lb-size" aria-label="Select joggers size"><option value="">SELECT SIZE</option></select><div class="lb-actions"><button type="button" class="lb-add">ADD TO CART</button><button type="button" class="lb-now">BUY NOW</button></div><p class="lb-sold" hidden>SOLD OUT</p></div>
+      </article>
+      <article class="do-lookbook-card" data-pid="do-003">
+        <a class="do-lookbook-link" href="#collection" aria-label="Shop the signature hoodie in the Collection"><div class="do-lookbook-art"><img src="assets/images/5.png" alt="Original DESI OFFICIALS signature hoodie product photograph" loading="eager" fetchpriority="high"></div><div class="do-lookbook-info"><strong>Signature Hoodie</strong><span>₹11,999</span></div></a>
+        <div class="lb-buy" data-pid="do-003"><select class="lb-size" aria-label="Select hoodie size"><option value="">SELECT SIZE</option></select><div class="lb-actions"><button type="button" class="lb-add">ADD TO CART</button><button type="button" class="lb-now">BUY NOW</button></div><p class="lb-sold" hidden>SOLD OUT</p></div>
+      </article>
       <a class="do-lookbook-card" href="#unique" aria-label="View the exclusive Unique DO hoodie">
         <div class="do-lookbook-art"><img src="assets/images/6.jpg" alt="Unique DO hoodie shown from front, back and detail views" loading="eager" fetchpriority="high"></div>
         <div class="do-lookbook-info"><strong>Unique DO Hoodie</strong><span>↗</span></div>
@@ -703,7 +703,7 @@ const inr=n=>"₹"+n.toLocaleString("en-IN");
 const store={get(k,d){try{const v=localStorage.getItem(k);return v===null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 const sess={get(k){try{return sessionStorage.getItem(k)}catch{return null}},set(k,v){try{sessionStorage.setItem(k,v)}catch{}}};
 function toast(msg,err){const t=$("#toast");t.textContent=msg;t.className="toast show"+(err?" err":"");clearTimeout(toast.t);toast.t=setTimeout(()=>t.className="toast",3600)}
-function el(tag,attrs={},...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(attrs)){if(k==="class")e.className=v;else if(k.startsWith("on"))e.addEventListener(k.slice(2),v);else e.setAttribute(k,v)}kids.forEach(c=>e.append(c));return e}
+function el(tag,attrs={},...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(attrs)){if(k==="class")e.className=v;else if(k.startsWith("on"))e.addEventListener(k.slice(2),v);else if(v===false||v==null)continue;else e.setAttribute(k,v===true?"":v)}kids.forEach(c=>e.append(c));return e}
 function validEmail(v){return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)}
 function validPhone(v){return v.replace(/\D/g,"").length>=10}
 function img(src,alt){const i=el("img",{src,alt,loading:"lazy",decoding:"async"});return i}
@@ -812,7 +812,7 @@ async function loadProducts(){
   PRODUCTS=visibleApiProducts.length?apiProducts:FALLBACK_PRODUCTS.map(cleanProduct).filter(Boolean);
   cart=cart.filter(l=>{const p=prodById(l.id);return p&&p.status==="live"&&p.sizes.includes(l.size)});
   store.set("do-cart",cart);
-  renderProducts();renderCart();renderArchive();
+  renderProducts();renderCart();renderArchive();renderLookbookBuy();
 }
 let cur=null,curSize=null,curQty=1;
 const pDlg=$("#pDlg");
@@ -1166,6 +1166,26 @@ if(uniqueViewer){
     if(uniqueCaption)uniqueCaption.textContent=btn.dataset.caption||"";
   }));
 }
+/* ============ DO Uniform quick-buy ============ */
+function renderLookbookBuy(){
+  $("#do-lookbook .lb-buy").forEach(box=>{
+    const p=prodById(box.dataset.pid),sel=box.querySelector(".lb-size"),actions=box.querySelector(".lb-actions"),sold=box.querySelector(".lb-sold");
+    if(!p||p.status!=="live"){sel.hidden=true;actions.hidden=true;sold.hidden=false;return}
+    const available=(p.sizes||[]).filter(size=>Number(p.stock_by_size?.[size]||0)>0);
+    sel.replaceChildren(el("option",{value:""},"SELECT SIZE"));
+    available.forEach(size=>sel.append(el("option",{value:size},size)));
+    sel.hidden=!available.length;actions.hidden=!available.length;sold.hidden=!!available.length;
+  });
+}
+document.addEventListener("click",event=>{
+  const button=event.target instanceof Element?event.target.closest("#do-lookbook .lb-add,#do-lookbook .lb-now"):null;
+  if(!button)return;
+  const box=button.closest(".lb-buy"),product=prodById(box.dataset.pid),size=box.querySelector(".lb-size").value;
+  if(!product||!size){toast("Select an available size first.",true);return}
+  addToCart(product.id,size,1);
+  if(button.classList.contains("lb-now"))openCart();
+  else toast(product.name+" ("+size+") added to cart");
+});
 /* ============ archive ============ */
 let archiveFilter="all";
 function renderArchive(k=archiveFilter){
