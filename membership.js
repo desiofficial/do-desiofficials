@@ -710,45 +710,82 @@
   function paintMenu() {
     const menu = document.getElementById("menu");
     const top = menu?.querySelector(".top");
-
     if (!top) return;
 
     if (!mcard) {
-      mcard = h("button", {
-        type: "button",
+      mcard = h("section", {
         class: "dmc",
-        onclick: () => {
-          document.getElementById("menuClose")?.click();
-          document.getElementById("acctBtn")?.click();
-        }
+        "aria-label": "DO account"
       });
-
       top.after(mcard);
-
       menu.querySelectorAll("a").forEach((a, i) => {
         a.style.animationDelay = `${i * 0.05 + 0.1}s`;
       });
     }
 
     const u = S.user;
+    mcard.replaceChildren();
 
-    mcard.replaceChildren(
-      h("small", {},
-        u
-          ? u.active
-            ? "WELCOME TO THE FREQUENCY"
-            : "DO ID CREATED"
-          : "WELCOME TO DO"
-      ),
+    if (u) {
+      const details = h("button", {
+        type: "button",
+        class: "dmc-profile",
+        onclick: () => {
+          document.getElementById("menuClose")?.click();
+          document.getElementById("acctBtn")?.click();
+        },
+        "aria-label": "Open DO account details"
+      },
+        h("small", {}, u.active ? "WELCOME TO THE FREQUENCY" : "YOUR DO ID"),
+        h("b", {}, u.name || "DO MEMBER"),
+        h("span", { class: "dmc-id" }, u.do_id || "DO ID PENDING"),
+        h("span", { class: "dmc-status" }, u.active ? "ACTIVE MEMBER" : "MEMBERSHIP NOT ACTIVE")
+      );
 
-      h("b", {}, u ? u.name : "JOIN THE MOVEMENT"),
+      const actions = h("div", { class: "dmc-actions" },
+        h("button", {
+          type: "button",
+          class: "dmc-view",
+          onclick: () => {
+            document.getElementById("menuClose")?.click();
+            document.getElementById("acctBtn")?.click();
+          }
+        }, "VIEW ACCOUNT ↗"),
+        h("button", {
+          type: "button",
+          class: "dmc-logout",
+          onclick: async () => {
+            if (!window.DOMembership) return;
+            const button = actions.querySelector(".dmc-logout");
+            button.disabled = true;
+            button.textContent = "SIGNING OUT…";
+            try {
+              await window.DOMembership.logout();
+              document.getElementById("menuClose")?.click();
+            } catch (error) {
+              button.disabled = false;
+              button.textContent = "LOG OUT";
+            }
+          }
+        }, "LOG OUT")
+      );
+      mcard.append(details, actions);
+      return;
+    }
 
-      h("span", {},
-        u
-          ? `${u.do_id || "DO ID"} · ${u.active ? "MEMBER" : "VIEW MEMBERSHIP"}`
-          : "Google login · Instagram join"
-      )
+    const join = h("button", {
+      type: "button",
+      class: "dmc-join",
+      onclick: () => {
+        document.getElementById("menuClose")?.click();
+        openAuth();
+      }
+    },
+      h("small", {}, "YOUR IDENTITY STARTS HERE"),
+      h("b", { class: "dmc-shine" }, "JOIN THE MOVEMENT"),
+      h("span", {}, "Google login · Instagram join")
     );
+    mcard.append(join);
   }
 
   function paint() {
