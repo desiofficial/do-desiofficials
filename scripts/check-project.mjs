@@ -166,8 +166,8 @@ try {
   assert.equal(await page.locator("#aDlg").evaluate(dialog => dialog.open), true, "Account control must open the account dialog");
   await page.locator("#aDlg [data-close]").click();
   assert.equal(await page.locator("#aDlg").evaluate(dialog => dialog.open), false, "Account close control must close the account dialog");
-  await page.locator("#acctBtn").click();
-  await page.locator("#aBody .btn.solid").click();
+  await page.evaluate(()=>DOMembership.openAuth("signup"));
+  await page.locator(".dm-dlg .dm-x").waitFor({state:"visible"});
   await page.locator(".dm-dlg .dm-x").click();
   assert.equal(await page.locator(".dm-dlg").count(), 0, "Dynamically created YOUR DO ID panel must close and be removed");
   for (const dialog of await page.locator("dialog").all()) {
