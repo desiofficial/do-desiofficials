@@ -479,6 +479,21 @@ nav.main a:hover,nav.main a.on{color:var(--acc)}
   </div>
 </section>
 
+<section id="track-order">
+  <div class="wrap">
+    <p class="eyebrow">06 / Order support</p>
+    <h2>TRACK YOUR<br>ORDER.</h2>
+    <p class="lead">Check your order status from any device using your order ID and the last 4 digits of the phone number used at checkout.</p>
+    <form id="trackOrderForm" class="rev" style="max-width:560px;margin-top:24px" novalidate>
+      <label>Order ID<input name="order_id" required maxlength="24" autocomplete="off" placeholder="24-character order ID"></label>
+      <label>Last 4 digits of checkout phone<input name="phone_last4" required inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" placeholder="1234"></label>
+      <button class="btn solid" type="submit">CHECK ORDER STATUS ↗</button>
+      <p class="note" id="trackOrderStatus" role="status" aria-live="polite"></p>
+      <div id="trackOrderResult" hidden></div>
+    </form>
+  </div>
+</section>
+
 <section id="contact">
   <div class="wrap split">
     <div class="rev">
@@ -1063,6 +1078,36 @@ async function refreshOrders(){
   }));
 }
 $("#acctBtn").onclick=openAccount;
+
+$("#trackOrderForm").addEventListener("submit",async event=>{
+  event.preventDefault();
+  const form=event.currentTarget,fd=new FormData(form);
+  const id=String(fd.get("order_id")||"").trim();
+  const phone_last4=String(fd.get("phone_last4")||"").replace(/\D/g,"");
+  const status=$("#trackOrderStatus"),result=$("#trackOrderResult");
+  result.replaceChildren();result.hidden=true;status.textContent="";
+  if(!/^[a-f0-9]{24}$/i.test(id)||!/^\d{4}$/.test(phone_last4)){
+    status.textContent="Enter the 24-character order ID and exactly 4 phone digits.";return;
+  }
+  const button=form.querySelector('button[type="submit"]');button.disabled=true;button.textContent="CHECKING…";
+  try{
+    const response=await postJSON("/api/order/lookup",{id,phone_last4});
+    if(!response.ok){status.textContent=response.data?.error||"Tracking is temporarily unavailable.";return;}
+    const order=response.data;
+    const heading=el("h3",{},"Order #"+order.id);
+    const state=el("p",{},"Status: "+String(order.status||"unknown").replaceAll("_"," "));
+    const amount=el("p",{},"Expected amount: "+inr(order.expected_amount));
+    const placed=el("p",{},"Placed: "+new Date(order.created_at).toLocaleString("en-IN"));
+    const next=el("p",{class:"note"},"What happens next: "+order.what_next);
+    result.append(heading,state,amount,placed,next);
+    if(CONFIG.WHATSAPP){
+      const msg="Hi DO, please help me with order #"+order.id;
+      result.append(el("a",{class:"btn",href:"https://wa.me/"+CONFIG.WHATSAPP+"?text="+encodeURIComponent(msg),target:"_blank",rel:"noopener"},"MESSAGE US ABOUT THIS ORDER ↗"));
+    }
+    result.hidden=false;
+  }catch{status.textContent="Tracking is temporarily unavailable. Please try again."}
+  finally{button.disabled=false;button.textContent="CHECK ORDER STATUS ↗"}
+});
 
 /* ============ Unique DO touch-friendly 360° viewer ============ */
 const uniqueViewer=$("#uniquePh");

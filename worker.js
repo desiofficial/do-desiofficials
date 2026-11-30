@@ -1528,6 +1528,48 @@ async function expireStaleStoreOrders(env, now = new Date()) {
   return expired;
 }
 
+async function lookupStoreOrder(request, env) {
+  if (!await rateLimitRequest(request, env, "order-lookup", 10, 600)) {
+    return json({ error: "Too many tracking attempts. Please wait a few minutes and try again." }, 429);
+  }
+  let body;
+  try { body = await readJSON(request); }
+  catch (error) { return json({ error: errorMessage(error) }, 400); }
+  const id = String(body.id || "").trim();
+  const phoneLast4 = String(body.phone_last4 || "").replace(/\D/g, "");
+  if (!/^[a-f0-9]{24}$/i.test(id) || !/^\d{4}$/.test(phoneLast4)) {
+    return json({ error: "Enter the order ID and the last 4 digits of the checkout phone number." }, 400);
+  }
+  const order = await env.DB.prepare(`
+    SELECT id, order_status, payment_status, total_amount, created_at,
+           payment_submitted_at, payment_verified_at
+    FROM store_orders
+    WHERE id = ? AND substr(customer_phone, -4) = ?
+    LIMIT 1
+  `).bind(id, phoneLast4).first();
+  if (!order) return json({ error: "We couldn't find an order matching those details. Check the order ID and phone digits." }, 404);
+  const next = {
+    awaiting_payment: "Complete the UPI payment and submit the 12-digit UTR to DO.",
+    pending: "Complete the UPI payment and submit the 12-digit UTR to DO.",
+    payment_submitted: "DO is checking your UTR, exact amount and payment credit time.",
+    processing: "Payment verified. DO is preparing your order.",
+    shipped: "Your order has shipped. Keep an eye on your delivery updates.",
+    delivered: "Your order is marked delivered.",
+    payment_rejected: "The submitted payment reference could not be verified. Contact DO before making another payment.",
+    cancelled: "This order is cancelled. Contact DO if you need help."
+  }[order.order_status] || "DO will update this order as it moves through fulfilment.";
+  return json({
+    id: order.id,
+    status: order.order_status,
+    payment_status: order.payment_status,
+    expected_amount: Number(order.total_amount),
+    created_at: order.created_at,
+    payment_submitted_at: order.payment_submitted_at,
+    payment_verified_at: order.payment_verified_at,
+    what_next: next
+  });
+}
+
 async function getStoreOrder(env, id) {
   if (!/^[a-f0-9]{24}$/i.test(id)) {
     return json({ error: "Invalid order ID." }, 400);
@@ -2727,6 +2769,11 @@ async function handleRequest(request, env) {
   }
 
   /* STORE CHECKOUT / ORDER ROUTES */
+
+  if (path === "/api/order/lookup" && method === "POST") {
+    if (!checkOrigin(request)) return json({ error: "Invalid request origin." }, 403);
+    return lookupStoreOrder(request, env);
+  }
 
   if (path === "/api/order" && method === "POST") {
     if (!checkOrigin(request)) {
