@@ -952,7 +952,7 @@ $("#checkoutForm").addEventListener("submit",async e=>{
     }else if(res.api&&res.status!==503&&res.status!==404&&res.status!==405){
       toast((res.data&&res.data.error)||"Could not place your order. Please try again.",true);return;
     }else{
-      toast("Orders are temporarily unavailable. Please try again in a few minutes.",true);return;
+      toast("Ordering temporarily unavailable — your order was NOT placed. Please try again shortly.",true);return;
     }
     putOrder(order);if(directCheckoutItems)directCheckoutItems=null;else{cart=[];saveCart()}f.reset();cDlg.close();openPay(order);
   }finally{btn.disabled=false}
@@ -964,6 +964,10 @@ function openPay(o){
   const upiName=(o.upi&&o.upi.name)||CONFIG.PAYEE_NAME;
   const link=upiLink(upiId,upiName,o.total,"DO "+o.id);
   b.append(el("p",{class:"eyebrow"},"Order #"+o.id),el("p",{class:"payamt"},inr(o.total)));
+  if(o.offline){
+    b.append(el("p",{class:"note"},"Manual order — not confirmed until DO replies. This older offline record is not a confirmed online order."));
+    payDlg.showModal();return;
+  }
   if(o.status!=="awaiting_payment"){
     b.append(el("p",{},"Payment reference already submitted."),statusPill(o.status),
       el("p",{class:"note",style:"margin-top:14px"},"We're verifying your payment. You can track this order any time from the ◎ icon at the top."));
@@ -995,16 +999,14 @@ async function confirmPay(o,utr,btn){
   if(!/^\d{12}$/.test(utr)){toast("Enter the 12-digit UTR / reference number from your UPI app.",true);return}
   let offlineRoute=null;
   if(o.offline){
-    const c=o.customer||{};
-    const text=`Order ${o.id}\n\n${o.lines.map(lineText).join("\n")}\n\nTotal: ${inr(o.total)}\nUPI payment made. UTR: ${utr}\n\nName: ${c.name}\nPhone: ${c.phone}\nPincode: ${c.pin}\nAddress: ${c.address}`;
-    deliver(`DO order ${o.id} — UPI paid`,text,{type:"order",orderId:o.id,total:o.total,utr,customer:c});
-    offlineRoute=true;
-  }else{
-    btn.disabled=true;
-    const res=await postJSON("/api/order/pay",{id:o.id,utr});
-    btn.disabled=false;
-    if(!res.ok){toast((res.data&&res.data.error)||"Could not submit. Check your connection and try again.",true);return}
+    toast("Manual order — not confirmed until DO replies. Online payment submission is unavailable for this older offline order.",true);
+    return;
   }
+  btn.disabled=true;
+  try{
+    const res=await postJSON("/api/order/pay",{id:o.id,utr});
+    if(!res.ok){toast((res.data&&res.data.error)||"Could not submit. Check your connection and try again.",true);return}
+  }finally{btn.disabled=false}
   o.status="payment_submitted";o.utr=utr;putOrder(o);
   const b=$("#payBody");b.replaceChildren(
     el("div",{class:"center"},el("p",{class:"eyebrow"},"Order #"+o.id),el("h3",{style:"font-size:30px;margin:10px 0"},"PAYMENT SUBMITTED"),
@@ -1061,6 +1063,7 @@ function renderMyOrders(box){
   list.forEach(x=>{
     const li=el("li",{},el("b",{},`#${x.id} · ${inr(x.total)}`),el("br"),new Date(x.ts||x.date).toLocaleDateString("en-IN"),el("br"),
       (x.lines||[]).map(lineText).join(" | "));
+    if(x.offline){li.append(el("br"),el("p",{class:"note"},"Manual order — not confirmed until DO replies."))}
     if(x.status){li.append(el("br"),statusPill(x.status))}
     if(x.note)li.append(el("p",{class:"note",style:"margin-top:6px"},"Note from DO: "+x.note));
     if(x.status==="awaiting_payment"&&x.upi)li.append(el("div",{style:"margin-top:10px"},el("button",{class:"btn solid sm",type:"button",onclick:()=>{$("#aDlg").close();openPay(x)}},"COMPLETE PAYMENT ↗")));
