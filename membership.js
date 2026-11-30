@@ -529,41 +529,47 @@
     }
 
     const note = encodeURIComponent(`${S.user.do_id} ${plan.label}`);
-
-    const upi = `upi://pay?pa=${encodeURIComponent(S.cfg.upi_id)}&pn=${encodeURIComponent(S.cfg.payee || "DESI OFFICIALS")}&am=${plan.price}&cu=INR&tn=${note}`;
-
+    const upi = `upi://pay?pa=${encodeURIComponent(S.cfg.upi_id)}&pn=${encodeURIComponent(S.cfg.payee || "DESI OFFICIALS")}&am=${Number(plan.price).toFixed(2)}&cu=INR&tn=${note}`;
     const canvas = h("canvas", {
       class: "dm-qr",
-      width: "220",
-      height: "220"
+      width: "240",
+      height: "240",
+      "aria-label": "Scan this QR code with a UPI app to pay"
     });
-
     const msg = messageBox();
-
     const utr = h("input", {
       name: "utr",
-      placeholder: "UPI transaction / UTR number",
+      placeholder: "Enter UPI transaction ID / UTR",
       maxlength: "22",
+      minlength: "10",
+      pattern: "[A-Za-z0-9]{10,22}",
       required: "",
-      autocomplete: "off"
+      autocomplete: "off",
+      inputmode: "text"
     });
-
+    const submit = h("button", {
+      class: "dm-btn",
+      type: "submit",
+      style: "width:100%;margin-top:12px"
+    }, "I HAVE PAID · SUBMIT UTR");
     const form = h("form", {
       onsubmit: async e => {
         e.preventDefault();
         msg.textContent = "";
-
+        submit.disabled = true;
+        submit.textContent = "SUBMITTING…";
         try {
           await api("/api/membership/pay", {
             plan: key,
-            utr: utr.value.trim()
+            utr: utr.value.trim().toUpperCase()
           });
-
           await refresh();
-
-          modal("PAYMENT SUBMITTED",
+          modal("PAYMENT REFERENCE RECEIVED",
             h("p", {},
-              "Your payment reference has been submitted for verification. Your membership activates after approval."
+              "Your UTR has been submitted successfully. Our team will verify the transaction and activate your membership after confirmation."
+            ),
+            h("p", { class: "dm-dim" },
+              "Please keep your UPI transaction receipt until verification is complete."
             ),
             h("button", {
               class: "dm-btn",
@@ -571,37 +577,57 @@
               onclick: closeModal
             }, "DONE")
           );
-
         } catch (error) {
           msg.textContent = error.message;
+          submit.disabled = false;
+          submit.textContent = "I HAVE PAID · SUBMIT UTR";
         }
       }
     },
-      h("label", {}, "UPI transaction reference", utr),
-
-      h("button", {
-        class: "dm-btn",
-        type: "submit"
-      }, "SUBMIT PAYMENT"),
-
+      h("label", {}, "UPI transaction ID / UTR", utr),
+      submit,
       msg
     );
-
+    const copyUpi = h("button", {
+      class: "dm-btn",
+      type: "button",
+      style: "width:100%;margin-top:8px"
+    }, "COPY UPI ID");
+    copyUpi.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(S.cfg.upi_id);
+        copyUpi.textContent = "UPI ID COPIED";
+      } catch {
+        copyUpi.textContent = "SELECT THE UPI ID BELOW TO COPY";
+      }
+    });
     modal(`${plan.label} · ₹${plan.price}`,
       h("p", { class: "dm-dim" },
-        "Pay using GPay, PhonePe, Paytm, BHIM or another UPI app."
+        "Pay using your preferred UPI app. The payee and exact amount are pre-filled."
       ),
-
+      h("div", {
+        style: "border:1px solid #b8ff24;padding:14px;text-align:center;margin:12px 0"
+      },
+        h("div", { style: "font-size:36px;font-weight:900;color:#b8ff24" }, `₹${plan.price}`),
+        h("div", { style: "font-size:12px;color:#aaa;margin-top:4px" }, plan.lifetime ? "ONE-TIME · LIFETIME ACCESS" : plan.label.toUpperCase())
+      ),
       canvas,
-
       h("a", {
         class: "dm-btn dm-mobile",
-        href: upi
+        href: upi,
+        style: "display:block;text-align:center;width:100%;margin:12px 0"
       }, `OPEN UPI APP · PAY ₹${plan.price}`),
-
-      h("p", { class: "dm-upi" }, `UPI ID: ${S.cfg.upi_id}`),
-
-      form
+      h("p", { class: "dm-dim", style: "text-align:center;font-size:12px" },
+        "Or scan the QR code with Google Pay, PhonePe, Paytm, BHIM or another UPI app."
+      ),
+      h("p", { class: "dm-upi", style: "text-align:center;overflow-wrap:anywhere" }, `UPI ID: ${S.cfg.upi_id}`),
+      copyUpi,
+      h("div", { style: "border-top:1px solid #292929;margin-top:16px;padding-top:14px" },
+        h("p", { class: "dm-dim", style: "font-size:12px" },
+          "After paying, return here and enter the UTR shown in your UPI transaction details."
+        ),
+        form
+      )
     );
 
     loadQR()
@@ -612,95 +638,11 @@
       .catch(() => canvas.remove());
   }
 
-  /* ================================
-     DO INFINITE — NON-TRANSACTIONAL TEST FLOW
-     This preview does not create UPI intents, collect real UTRs,
-     call payment APIs, or activate membership.
-  ================================= */
-
-  function openInfiniteDemo() {
-    const appStatus = h("p", {
-      class: "dm-dim",
-      style: "text-align:center;margin:10px 0"
-    }, "No payment will be initiated. This is a test-mode preview.");
-
-    const appButtons = h("div", {
-      style: "display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:14px 0"
-    },
-      ...["Google Pay", "PhonePe", "Paytm", "BHIM / Other UPI"].map(name =>
-        h("button", {
-          class: "dm-btn",
-          type: "button",
-          style: "width:100%",
-          onclick: () => {
-            appStatus.textContent = name + " selected — test mode only; no app will open.";
-          }
-        }, name)
-      )
-    );
-
-    const demoRef = h("input", {
-      name: "demo-reference",
-      placeholder: "Enter a sample reference (e.g. DEMO123456)",
-      maxlength: "22",
-      autocomplete: "off"
-    });
-
-    const status = h("p", {
-      class: "dm-msg",
-      role: "status",
-      style: "margin-top:12px;color:#ffb020"
-    });
-
-    const form = h("form", {
-      onsubmit: event => {
-        event.preventDefault();
-        const value = demoRef.value.trim();
-        if (!/^[A-Za-z0-9-]{6,22}$/.test(value)) {
-          status.textContent = "Enter a sample reference of 6–22 letters, numbers or hyphens.";
-          return;
-        }
-        status.textContent = "DEMO SUBMISSION SAVED IN THIS SCREEN ONLY · STATUS: PENDING REVIEW. No payment was made and no membership was activated.";
-        status.className = "dm-msg";
-      }
-    },
-      h("label", {}, "Sample transaction reference (test only)", demoRef),
-      h("button", {
-        class: "dm-btn",
-        type: "submit",
-        style: "width:100%;margin-top:12px"
-      }, "SIMULATE REFERENCE SUBMISSION"),
-      status
-    );
-
-    modal("DO INFINITE · ₹49",
-      h("p", { class: "dm-dim" }, "ONE-TIME LIFETIME REGISTRATION"),
-      h("div", {
-        style: "border:1px solid #b8ff24;padding:14px;text-align:center;margin:14px 0"
-      },
-        h("div", { style: "font-size:38px;font-weight:900;color:#b8ff24" }, "₹49"),
-        h("small", { style: "letter-spacing:2px;color:#aaa" }, "TEST MODE · NO REAL PAYMENT")
-      ),
-      h("p", { class: "dm-dim" }, "UPI app selection preview"),
-      appButtons,
-      appStatus,
-      h("div", {
-        style: "border:1px dashed #555;padding:22px;text-align:center;margin:14px 0;color:#aaa"
-      },
-        h("strong", { style: "display:block;color:#b8ff24;margin-bottom:6px" }, "QR PREVIEW UNAVAILABLE"),
-        "A real payment QR is intentionally not generated in this test flow."
-      ),
-      form,
-      h("p", {
-        class: "dm-dim",
-        style: "font-size:11px;margin-top:14px"
-      }, "This demonstration does not open UPI apps, process money, send data to the server, or grant DO Infinite membership.")
-    );
-  }
-
+  /* DO INFINITE uses the same live UPI payment and verification flow
+     as the other membership plans. */
   document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("doInfiniteJoinButton")
-      ?.addEventListener("click", openInfiniteDemo);
+      ?.addEventListener("click", () => openPay("infinite"));
   });
 
   /* ================================
