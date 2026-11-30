@@ -538,6 +538,17 @@ nav.main a:hover,nav.main a.on{color:var(--acc)}
       <p class="eyebrow" id="pCode"></p>
       <p class="price" id="pPrice" style="font-size:26px;margin:8px 0 14px"></p>
       <p class="lead" id="pDesc" style="font-size:15px"></p>
+      <section class="product-truth" id="pTruthCard" aria-label="Verified product information">
+        <p class="eyebrow">DO / PRODUCT TRUTH</p>
+        <div class="product-truth-grid">
+          <div><span>PRODUCT CODE</span><strong id="pTruthCode">—</strong></div>
+          <div><span>PRODUCT TYPE</span><strong id="pTruthType">—</strong></div>
+          <div><span>PRICE</span><strong id="pTruthPrice">—</strong></div>
+          <div><span>AVAILABILITY</span><strong id="pTruthAvailability">—</strong></div>
+        </div>
+        <p class="product-truth-sizes" id="pTruthSizes" aria-live="polite"></p>
+        <p class="note">Only confirmed product information is shown here. Fabric, care and fit specifications will appear when DO has verified details to publish.</p>
+      </section>
       <p class="eyebrow" style="margin:22px 0 10px">Size <span id="pSizeErr" style="color:var(--danger);letter-spacing:0;text-transform:none"></span></p>
       <div class="sizes" id="pSizes"></div>
       <p class="eyebrow" style="margin:22px 0 10px">Quantity</p>
@@ -847,6 +858,12 @@ function openProduct(p){
   const sold=p.status==="soldout"||!p.sizes.some(z=>Number(p.stock_by_size?.[z]||0)>0);
   $("#pTitle").textContent=p.name;$("#pCode").textContent=[p.code,p.tag].filter(Boolean).join(" · ");
   $("#pPrice").textContent=inr(p.price);$("#pDesc").textContent=p.desc;
+  const availableSizes=p.sizes.filter(size=>Number(p.stock_by_size?.[size]||0)>0);
+  $("#pTruthCode").textContent=p.code||"Not supplied";
+  $("#pTruthType").textContent=p.tag||"Not categorised";
+  $("#pTruthPrice").textContent=inr(p.price);
+  $("#pTruthAvailability").textContent=availableSizes.length?"AVAILABLE":"CURRENTLY UNAVAILABLE";
+  $("#pTruthSizes").textContent=availableSizes.length?"Available sizes · "+availableSizes.join(" / "):"No sizes are currently available.";
   const frame=$("#pPh"),th=$("#pThumbs");th.replaceChildren();
   fillPh(frame,pic(p),p.name);
   if(p.images.length>1)p.images.forEach((u,i)=>{
