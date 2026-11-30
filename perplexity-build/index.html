@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en" data-theme="frequency">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DO — Desi Officials | Beyond Fashion</title>
+<meta name="description" content="DO — Desi Officials. Limited streetwear drops, one-of-one Unique DOs and the DO uniform, designed in India.">
+<link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=clash-display@500,600,700&f[]=satoshi@400,500,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<script src="store.js"></script>
+</head>
+<body>
+<a class="sr-only" href="#app">Skip to content</a>
+<div class="mode-banner" id="modeBanner" hidden></div>
+
+<header class="site-header">
+  <div class="wrap">
+    <button class="icon-btn menu-btn" id="menuBtn" aria-label="Open menu" aria-expanded="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+    <a class="wordmark" href="#/" aria-label="DO — Desi Officials home"><b>D<span>O</span></b><small>Desi Officials</small></a>
+    <nav class="nav" id="nav" aria-label="Main">
+      <a href="#/shop">Shop</a>
+      <a href="#/shop?c=unique-do">Unique DO</a>
+      <a href="#/lookbook">Lookbook</a>
+      <a href="#/themes">Themes &amp; ideas</a>
+      <a href="admin.html">Admin studio</a>
+    </nav>
+    <div class="header-actions">
+      <div class="theme-dots" id="themeDots" role="group" aria-label="Colour theme"></div>
+      <a class="icon-btn" href="#/shop" aria-label="Search the shop">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      </a>
+      <button class="icon-btn" id="bagBtn" aria-label="Open bag">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 8h14l-1 12H6L5 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>
+        <span class="bag-count" id="bagCount" data-empty="true">0</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main id="app" tabindex="-1"></main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div>
+      <div class="big">D<span>O</span>.</div>
+      <p class="eyebrow" style="margin-top:16px">Desi Officials — Till infinite</p>
+    </div>
+    <div>
+      <h4>Shop</h4>
+      <ul><li><a href="#/shop">All products</a></li><li><a href="#/shop?c=unique-do">Unique DO</a></li><li><a href="#/lookbook">Lookbook</a></li><li><a href="#/checkout">Bag &amp; checkout</a></li></ul>
+    </div>
+    <div>
+      <h4>DO</h4>
+      <ul><li><a href="#/themes">Themes &amp; ideas</a></li><li><a href="admin.html">Admin studio</a></li><li><a href="/">Current site</a></li></ul>
+    </div>
+    <div class="foot-note"><span>© 2026 DO — Desi Officials. Made in India.</span><span>Perplexity build · branch do-perplexity-build</span></div>
+  </div>
+</footer>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-label="Your bag" aria-hidden="true">
+  <div class="drawer-head"><h2>Your bag</h2><button class="icon-btn" id="closeBag" aria-label="Close bag"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <div class="drawer-body" id="bagBody"></div>
+  <div class="drawer-foot" id="bagFoot"></div>
+</aside>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="app.js"></script>
+</body>
+</html>

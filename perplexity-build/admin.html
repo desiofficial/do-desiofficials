@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en" data-theme="frequency">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Product studio · DO admin</title>
+<link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=clash-display@600,700&f[]=satoshi@400,500,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="admin.css">
+<script src="store.js"></script>
+</head>
+<body class="admin">
+<div class="mode-banner" id="modeBanner" hidden></div>
+<header class="site-header">
+  <div class="wrap">
+    <a class="wordmark" href="index.html"><b>D<span>O</span></b><small>Product studio</small></a>
+    <div class="header-actions">
+      <a class="btn small ghost" href="index.html" target="_blank" rel="noopener">View store ↗</a>
+      <button class="btn small solid" id="newBtn">+ New product</button>
+    </div>
+  </div>
+</header>
+
+<main class="studio wrap" id="studio">
+  <section class="stats" id="stats" aria-label="Catalogue summary"></section>
+
+  <div class="studio-grid">
+    <section class="panel list-panel" aria-labelledby="listTitle">
+      <div class="panel-head">
+        <h2 id="listTitle">Products</h2>
+        <div class="seg" role="group" aria-label="Filter by status" id="statusFilter">
+          <button aria-pressed="true" data-f="all">All</button><button aria-pressed="false" data-f="live">Live</button><button aria-pressed="false" data-f="draft">Draft</button><button aria-pressed="false" data-f="low">Low stock</button>
+        </div>
+      </div>
+      <label class="search" style="margin:0 0 12px;min-width:0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr-only">Search products</span><input id="listQ" type="search" placeholder="Search products"></label>
+      <div id="list" class="plist"></div>
+    </section>
+
+    <section class="panel editor-panel" aria-labelledby="edTitle">
+      <div class="panel-head"><h2 id="edTitle">New product</h2><span class="note" id="dirty"></span></div>
+      <form id="ed" class="form" novalidate>
+        <div class="field"><label>Product type</label>
+          <div class="seg big" role="radiogroup" aria-label="Product type" id="typeSeg">
+            <button type="button" role="radio" aria-checked="true" aria-pressed="true" data-type="buy"><b>Buy now</b><span>Regular stock, fixed price</span></button>
+            <button type="button" role="radio" aria-checked="false" aria-pressed="false" data-type="auction"><b>Unique DO</b><span>One-of-one, members bid</span></button>
+          </div>
+        </div>
+
+        <div class="field"><label for="fName">Name</label><input id="fName" name="name" placeholder="e.g. Oversized Graffiti Tee" required maxlength="120"><span class="err"></span></div>
+        <div class="two">
+          <div class="field"><label for="fCat">Collection</label><input id="fCat" name="category" list="cats" placeholder="Pick or type a new one" maxlength="100"><datalist id="cats"></datalist></div>
+          <div class="field"><label for="fPrice">Price (₹)</label><input id="fPrice" name="price" type="number" inputmode="numeric" min="1" step="1" placeholder="4999" required><span class="err"></span></div>
+        </div>
+
+        <div class="two auction-only" hidden>
+          <div class="field"><label for="fBid">Starting bid (₹)</label><input id="fBid" name="startingBid" type="number" inputmode="numeric" min="0" step="1" placeholder="2999"><span class="err"></span></div>
+          <div class="field"><label for="fEnd">Auction ends</label><input id="fEnd" name="auctionEnd" type="datetime-local"><span class="err"></span></div>
+        </div>
+
+        <div class="field"><label>Image</label>
+          <div class="drop" id="drop" tabindex="0" role="button" aria-label="Upload or choose a product image">
+            <img id="dropImg" alt="" hidden>
+            <div class="drop-msg" id="dropMsg"><b>Drop a photo here</b><span>or click to upload · JPG, PNG, WebP</span></div>
+            <input type="file" id="file" accept="image/*" hidden>
+          </div>
+          <div class="pick" id="pick" aria-label="Or pick a DO image"></div>
+          <input id="fImg" name="image" placeholder="…or paste an image URL / site path" class="input" style="margin-top:8px">
+          <span class="note" id="imgNote"></span>
+        </div>
+
+        <div class="field"><label for="fDesc">Description</label><textarea id="fDesc" name="description" maxlength="2000" placeholder="Fabric, fit, what makes it DO."></textarea></div>
+
+        <div class="field"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><label>Stock by size</label>
+          <div style="display:flex;gap:6px;align-items:center"><input class="input" id="fillN" type="number" min="0" max="9999" placeholder="Qty" style="width:76px;min-height:32px;padding:4px 10px" aria-label="Fill all sizes with"><button type="button" class="btn small ghost" id="fillAll">Fill all</button><button type="button" class="btn small ghost" id="oneSize">One size</button></div></div>
+          <div class="stock-grid" id="stockGrid"></div>
+          <span class="note" id="stockTotal"></span>
+        </div>
+
+        <div class="field"><label>Visibility</label>
+          <div class="seg" role="radiogroup" aria-label="Visibility" id="statusSeg">
+            <button type="button" role="radio" data-status="live" aria-pressed="true" aria-checked="true">Live</button><button type="button" role="radio" data-status="draft" aria-pressed="false" aria-checked="false">Draft</button><button type="button" role="radio" data-status="soldout" aria-pressed="false" aria-checked="false">Sold out</button>
+          </div>
+        </div>
+
+        <div class="ed-actions">
+          <button type="submit" class="btn solid" id="saveBtn">Save product</button>
+          <button type="button" class="btn ghost" id="dupBtn" hidden>Duplicate</button>
+          <button type="button" class="btn ghost danger" id="delBtn" hidden>Delete</button>
+        </div>
+      </form>
+    </section>
+
+    <aside class="panel preview-panel" aria-label="Live preview">
+      <div class="panel-head"><h2>Live preview</h2><span class="note">How shoppers see it</span></div>
+      <div id="preview"></div>
+      <div class="tips">
+        <b>Quick tips</b>
+        <ul><li>Buy now items never need auction dates. They're set for you.</li><li>Use <b>Duplicate</b> for colourways: change the name and image, then save.</li><li>Set a size to 0 to show it as sold out.</li></ul>
+      </div>
+    </aside>
+  </div>
+</main>
+
+<div class="modal" id="confirm" hidden role="dialog" aria-modal="true" aria-labelledby="cTitle">
+  <div class="modal-card"><h3 id="cTitle">Delete product?</h3><p class="note" id="cText"></p><div class="ed-actions"><button class="btn ghost" id="cNo">Cancel</button><button class="btn solid danger-solid" id="cYes">Delete</button></div></div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="admin.js"></script>
+</body>
+</html>
