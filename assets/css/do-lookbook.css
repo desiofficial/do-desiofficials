@@ -47,3 +47,8 @@
 @media(prefers-reduced-motion:reduce){
  #do-lookbook .do-lookbook-art img,#collection #productGrid>.card .ph img,#unique #uniquePh,#unique #uniquePh>img{transition:none}
 }
+
+/* Unique DO sample selector */
+#unique .unique-samples{display:flex;gap:8px;margin-top:10px}
+#unique .unique-samples button{flex:1;min-height:40px;border:1px solid rgba(197,243,107,.28);background:transparent;color:#c5f36b;font:inherit;font-size:10px;font-weight:800;letter-spacing:.16em;cursor:pointer}
+#unique .unique-samples button.on{background:#b8ff24;color:#070907;border-color:#b8ff24}
