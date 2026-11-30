@@ -9,62 +9,86 @@ The DO storefront is a Cloudflare Worker with static assets, a D1 database, Goog
 - `worker.js` — Worker API, authentication, product and order routes
 - `assets/images/` — product and brand imagery
 - `assets/css/` and `assets/js/` — storefront experience layers
-- `migrations/` — D1 order and inventory migrations
-- `wrangler.jsonc` — production and Preview Worker configuration
+- `migrations/` — ordered D1 schema and payment migrations (0001–0005)
+- `seed-preview.sql` — visibly labelled TEST catalogue data for Preview only
+- `wrangler.jsonc` — Worker configuration (production D1 and Preview binding)
 - `wrangler.preview-migrations.jsonc` — isolated Preview D1 migration target
-- `PREVIEW-TESTING.md` — deployment, migration and environment setup
+- `PREVIEW-TESTING.md` — migration, seed, deployment and environment runbook
 
 ## Branches
 
 - `main` is the production branch.
 - `do-improvements` is the development/Preview branch.
-- Test the Preview before promoting changes to `main`. Do not run the production deploy command from the development branch.
+- Test Preview before promoting changes to `main`. Do not deploy production from the development branch.
 
-## Tooling
+## Tooling and local checks
 
-Node.js 20 or newer is required. Wrangler is pinned in `package.json`.
+Node.js 20 or newer, Python 3 with its standard SQLite module, and the pinned Wrangler/Playwright dependencies are required.
 
 ```sh
 npm install
 npm run check
-```
-
-To bundle the Worker without publishing it:
-
-```sh
+npm run test:migrations
 npx wrangler deploy --dry-run
 ```
 
-## Preview database
+The migration tests use temporary in-memory SQLite databases. They cover both a completely empty Preview database and an existing production base schema: 0001 creates the base on empty DB, is a schema/data no-op on an existing base, and 0002–0005 apply cleanly in both cases.
 
-The Preview Worker is bound to a separate D1 database. After authenticating Wrangler with the Cloudflare account, apply pending Preview migrations with:
+## Preview database: required order
+
+The Preview database is `do-desiofficials-test`. The production database is `do-desiofficials-db`. Keep `wrangler.preview-migrations.jsonc` pointed only at the test database.
+
+After authenticating Wrangler with the correct Cloudflare account, run:
 
 ```sh
 npm run migrate:preview
+npm run seed:preview
 ```
 
-This command uses `wrangler.preview-migrations.jsonc` and must remain pointed at the test database. Never change it to the production database ID. See `PREVIEW-TESTING.md` for Preview variables, secrets and Google OAuth callback setup.
+The migration command applies 0001–0005 to Preview. The seed command has a hard-coded safety gate: it verifies the Preview config database name and refuses the production `wrangler.jsonc` path. It inserts three clearly labelled TEST products with the fallback IDs `do-001`, `do-002`, and `do-003`, plus test stock for S, M, L, XL and XXL.
+
+**Never run `seed-preview.sql` against production. Never point `wrangler.preview-migrations.jsonc` at the production database.** The seed data is test-only and should never be promoted to production.
+
+See `PREVIEW-TESTING.md` for the full Preview checkout/payment/admin/expiry verification sequence and the separate production migration command. Production migration is a later, explicit operation after Preview has passed; it is not run by these scripts.
 
 ## Runtime configuration
 
 Configure runtime values in Cloudflare, not in browser code:
 
-- Variables: `GOOGLE_CLIENT_ID`, `UPI_ID`, `PAYEE_NAME`, `UPI_PAYEE_NAME`
-- Secrets: `GOOGLE_CLIENT_SECRET`, `SESSION_SECRET`
+- Variables: `GOOGLE_CLIENT_ID`, `PAYEE_NAME`, `UPI_PAYEE_NAME`
+- Secrets: `GOOGLE_CLIENT_SECRET`, `SESSION_SECRET`, `UPI_ID`, `ADMIN_EMAILS` (comma-separated administrator emails)
+- Optional Turnstile: `TURNSTILE_SECRET` secret plus `TURNSTILE_SITE_KEY` variable.
 
-Preview variables and secrets are configured separately from Production. Keep OAuth credentials and session secrets out of Git. The adult business owner must manage payment-provider onboarding and payment configuration.
+Preview variables and secrets are configured separately from Production. Keep OAuth credentials and session secrets out of Git.
 
 ## Orders and payment review
 
 The storefront creates orders using server-side product prices and checks per-size inventory. UPI handoff and customer-entered references do not confirm a payment. An authorised administrator must verify payment against the merchant's actual payment records before approving an order. Do not treat screenshots or redirects as payment confirmation.
 
+## Manual UPI payment runbook
+
+DO currently uses direct UPI intent + QR and manual UTR review. There is no payment gateway or automatic bank confirmation.
+
+### Verify a payment
+
+1. Open **Admin → Orders** and note the expected amount, submitted 12-digit UTR, customer phone and submission time.
+2. Open the merchant bank / UPI app and search the exact UTR in credited transactions.
+3. Match the UTR, exact credited amount and credit time; confirm the payee account is the DO account.
+4. Only when all details match, select **Verify**. A screenshot or customer message is not proof of credit.
+5. If any value does not match, select **Reject**, enter a reason, and contact the customer before taking further payment action.
+
+### Mismatched amounts and refunds
+
+Never verify a partial, excess, missing or mismatched credit. Reject the submitted reference with a clear reason and contact the customer. For a paid order, use **Cancel** only after the refund has actually been handled; record the refund reference / handling note.
+
+### 24-hour expiry
+
+Orders awaiting payment with no submitted UTR expire after 24 hours. The hourly Worker Cron marks them cancelled and restores their reserved stock once. An order with a submitted UTR is never auto-expired; it remains for admin review. Orders created before the hardening migration are marked as legacy and are not stock-restored by this release.
+
+## When DO gets a merchant account
+
+Keep the storefront and order state machine. Replace the UPI handoff and manual UTR review adapters with verified provider checkout/webhook events. Keep stock reservation, expiry, audit and fulfilment rules intact. Do not enable gateway payments until merchant onboarding, webhook signature verification, refunds and reconciliation are configured and tested.
+
 ## Automated validation
 
-GitHub Actions runs:
-
-1. Worker and inline browser JavaScript syntax checks
-2. Wrangler JSONC and Preview database-isolation checks
-3. Migration-file and static-asset exclusion checks
-4. Wrangler `deploy --dry-run` bundling validation
-
-A successful dry run validates the local bundle; it does not prove that Cloudflare has deployed the Preview.
+GitHub Actions runs JavaScript syntax checks, Playwright storefront checks, SQLite migration scenarios, Wrangler configuration/Preview isolation checks, static-asset exclusion checks, and a Wrangler `deploy --dry-run` bundle check. A dry run does not publish the Worker.

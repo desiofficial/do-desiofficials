@@ -1,4 +1,5 @@
 import { readFileSync, readdirSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { extname, resolve, sep, join } from "node:path";
 import { tmpdir } from "node:os";
@@ -89,6 +90,7 @@ assert.ok(adminSource.includes("body.stock_by_size[size]"), "Admin editor must s
 
 checkInlineScripts("index.html");
 checkInlineScripts("admin.html");
+checkInlineScripts("admin/index.html");
 
 
 const storefront = readFileSync("index.html", "utf8");
@@ -141,6 +143,10 @@ try {
   page.on("console", message => { if (message.type() === "error") consoleErrors.push(message.text()); });
   await page.route("**/api/**", async route => {
     const url = new URL(route.request().url());
+    if(url.pathname==="/api/order/lookup")return route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({id:"a".repeat(24),status:"processing",payment_status:"paid",expected_amount:1499,created_at:new Date().toISOString(),what_next:"DO is preparing your order."})});
+    if(url.pathname==="/api/order"&&route.request().method()==="POST"){
+      return route.fulfill({status:201,contentType:"application/json",body:JSON.stringify({id:"b".repeat(24),ts:new Date().toISOString(),total:1499,lines:[],status:"awaiting_payment",upi:{id:"test@example",name:"DO"}})});
+    }
     if (url.pathname === "/api/products") return route.fulfill({ status:200, contentType:"application/json", body:JSON.stringify([
       { id:"browser-test-tee", name:"Browser Test Tee", code:"DO-TEST-001", price:1499, desc:"Headless storefront test product", status:"live", sizes:["S","M","L"], stock_by_size:{S:3,M:2,L:1}, images:["assets/images/3.png"] },
       { id:"do-001", name:"Full-Sleeve T-Shirt", code:"DO-001", price:4999, status:"live", sizes:["S","M","L","XL","XXL"], images:["assets/images/3.png"] },
@@ -151,8 +157,15 @@ try {
     return route.fulfill({ status:200, contentType:"application/json", body:JSON.stringify({authenticated:false,user:null}) });
   });
   await page.goto("http://127.0.0.1:" + server.address().port + "/", { waitUntil:"networkidle" });
+  await page.evaluate(()=>{CONFIG.WHATSAPP="919000000000"});
   await page.locator("#enter").click();
   await page.locator("#gate").waitFor({ state:"hidden" });
+  await page.locator('#trackOrderForm input[name="order_id"]').fill("a".repeat(24));
+  await page.locator('#trackOrderForm input[name="phone_last4"]').fill("1234");
+  await page.locator("#trackOrderForm button[type=submit]").click();
+  await page.locator("#trackOrderResult").waitFor({state:"visible"});
+  assert.match(await page.locator("#trackOrderResult").textContent(),/preparing your order/i,"Public tracking must show what happens next");
+  assert.match(await page.locator("#trackOrderResult a").getAttribute("href"),/wa\.me\/919000000000/,"Tracking should offer WhatsApp when configured");
   await page.locator("#productGrid .card").first().waitFor({ state:"visible" });
   assert.equal(await page.locator("#productGrid .card").count(), 4, "Collection grid must render all API products");
   await page.locator("#productGrid .card").first().click();
@@ -234,6 +247,26 @@ try {
   await page.mouse.up();
   await page.waitForFunction(previous=>uniqueFrameIndex!==previous,beforeFrame);
   assert.notEqual(await page.evaluate(()=>uniqueFrameIndex),beforeFrame,"Dragging must change the 360 frame index over local HTTP");
+  // Reset to a known in-stock product so the offline checkout test is independent of earlier cart cases.
+  await page.evaluate(()=>{cart=[{id:"browser-test-tee",size:"S",qty:1}];saveCart()});
+  // If the order API is unreachable, checkout must not create or label a local order as confirmed.
+  await page.locator("#cartBtn").click();
+  await page.locator('#checkoutForm input[name="name"]').fill("Test Customer");
+  await page.locator('#checkoutForm input[name="phone"]').fill("9876543210");
+  await page.locator('#checkoutForm input[name="pin"]').fill("302001");
+  await page.locator('#checkoutForm textarea[name="address"]').fill("123 Test Street, Jaipur");
+  // Simulate an unreachable API at the fetch boundary without emitting browser network-console noise.
+  await page.evaluate(()=>{
+    const realFetch=window.fetch.bind(window);
+    window.fetch=(input,init={})=>{
+      const requestUrl=new URL(typeof input==="string"?input:input.url,location.href);
+      if(requestUrl.pathname==="/api/order"&&init.method==="POST")return Promise.reject(new TypeError("Failed to fetch"));
+      return realFetch(input,init);
+    };
+  });
+  await page.locator('#checkoutForm button[type="submit"]').click();
+  await page.waitForFunction(()=>document.querySelector("#toast")?.textContent.includes("NOT placed"));
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("do-orders")||"[]").some(o=>o.offline)),false,"Offline fallback must not save a fake manual order");
   assert.deepEqual(pageErrors, [], "The storefront must not raise uncaught page errors");
   assert.deepEqual(consoleErrors, [], "The storefront must not write browser console errors");
   console.log("PASS headless storefront: products, size selection, cart, header/dock controls, account and dialog close controls, Unique DO fallback and samples, no page or console errors");
@@ -249,6 +282,44 @@ assert.ok(storefront.includes('$("#cartBtn").onclick=openCart'), "Header cart mu
 assert.ok(storefront.includes('$("#cDlg .dhead h3").textContent="DIRECT CHECKOUT"'), "BUY NOW must open direct checkout");
 assert.ok(storefront.includes("const sourceLines=directCheckoutItems||cart"), "Direct checkout must submit its selected line");
 console.log("PASS storefront contracts: direct checkout, cart entry points and size prompt");
+
+/* Payment hardening contracts: source-level checks plus 390px browser coverage above. */
+const paymentMigration=readFileSync("migrations/0005_payments_hardening.sql","utf8");
+const membershipSource=readFileSync("membership.js","utf8");
+assert.ok(worker.includes("UPDATE product_inventory") && worker.includes("SET stock = stock - ?") && worker.includes("stock >= ?"),"Order creation must conditionally reserve stock");
+assert.ok(worker.includes("stock_reservation_guard") && worker.includes("await env.DB.batch(statements)"),"Stock reservation and order writes must share an atomic D1 batch");
+assert.ok(!worker.includes('DELETE FROM product_inventory WHERE product_id = ?'),"Inventory edits must not delete rows holding order reservations");
+assert.ok(worker.includes("stock_released_at IS NULL") && worker.includes("stock_released_at = ?"),"Stock release must be guarded against double restoration");
+assert.ok(paymentMigration.includes("DEFAULT 'legacy-not-reserved'") && worker.includes("stock_released_at = 'legacy-not-reserved'"),"Pre-migration orders must not restore stock they never reserved");
+assert.ok(paymentMigration.includes("stock_reservation_guard: Not enough stock") && paymentMigration.includes("order_open_limit_guard: maximum three open unpaid orders"),"Reservation and phone-limit guards must return identifiable constraint errors");
+assert.ok(worker.includes("payment_reference IS NULL") && worker.includes("created_at < ?"),"Expiry must target only stale orders without a submitted UTR");
+assert.ok(worker.includes("async scheduled(") && worker.includes("expireStaleStoreOrders"),"Worker scheduled handler must run order expiry");
+assert.ok(worker.includes("order_status === \"cancelled\"") && worker.includes("Only active orders with a submitted UTR can be verified"),"Cancelled orders must not be verified");
+assert.ok(worker.includes("paid order can only be cancelled with an explicit refund note"),"Paid-order cancellation must require a refund note");
+assert.ok(worker.includes("verified_by = ?") && worker.includes("decided_at = ?") && worker.includes("reject_reason"),"Admin decision audit fields must be written");
+assert.ok(worker.includes("normalizeUPIReference") && worker.includes("/^\\d{12}$/"),"Store and membership must share the 12-digit UTR validator");
+assert.ok(worker.includes("payment_references") && paymentMigration.includes("utr TEXT PRIMARY KEY"),"Store and membership UTRs must share a unique reference registry");
+assert.ok(worker.includes("getManualUPIPaymentDetails") && worker.includes("paymentReferenceInsertStatement") && readFileSync("index.html","utf8").includes("buildUPIPaymentIntent"),"UPI adapter functions must isolate payment handoff and reference registration");
+assert.ok(worker.includes("rateLimitRequest") && worker.includes("RATE_LIMITER") && worker.includes("rate_limit_events"),"IP rate limiting must support Cloudflare binding and D1 fallback");
+assert.ok(worker.includes("Too many order attempts") && worker.includes("Too many payment submissions") && worker.includes("}, 429)"),"Abuse controls must return friendly 429 responses");
+assert.ok(worker.includes("WHERE product_id = ? AND size = ? AND stock >= ?") && worker.includes("stock_reservation_guard"),"Two concurrent orders for the final unit must be serialized by the conditional decrement and transaction guard");
+assert.ok(worker.includes('payment_status !== "submitted" || !order.payment_reference'),"Admin verification must require a submitted UTR");
+assert.ok(worker.includes("verifyTurnstileIfEnabled") && worker.includes("TURNSTILE_SECRET"),"Turnstile must be optional and secret-gated");
+assert.ok(worker.includes("phone_last4") && worker.includes("substr(customer_phone, -4)"),"Public order lookup must require matching phone last four");
+assert.ok(worker.includes("ADMIN_EMAILS") && !worker.includes("const ADMIN_EMAILS = ["),"Admin allowlist must come from environment, not source");
+assert.ok(!worker.includes("/api/db-check"),"Database introspection endpoint must be removed");
+assert.ok(worker.includes("Content-Security-Policy") && worker.includes("X-Content-Type-Options") && worker.includes("X-Frame-Options") && worker.includes("Referrer-Policy") && worker.includes("Permissions-Policy"),"All Worker responses must receive security headers");
+assert.ok(readFileSync("_headers","utf8").includes("Content-Security-Policy") && readFileSync("_headers","utf8").includes("X-Frame-Options"),"Static assets must receive security headers through the Cloudflare _headers file");
+assert.ok(worker.includes("HttpOnly; Secure; SameSite=Lax"),"Session cookies must remain HttpOnly, Secure and SameSite");
+assert.ok(!/UPI_ID\s*:\s*["'][^"']+/.test(readFileSync("index.html","utf8")),"UPI address must not be hardcoded in static source");
+assert.ok(!/"UPI_ID"\s*:/.test(readFileSync("wrangler.jsonc","utf8")),"UPI_ID must be supplied from Cloudflare secrets, not Wrangler source");
+assert.ok(readFileSync("admin.html","utf8").includes("Match UTR + exact amount + credit time"),"Admin payment checklist must be visible");
+assert.ok(readFileSync("admin/index.html","utf8").includes("Copy UTR"),"Admin index must include copyable UTR");
+assert.ok(membershipSource.includes("COPY UPI ID") && membershipSource.includes("submitButton.disabled") && membershipSource.includes("[0-9]{12}"),"Membership payment must share the 12-digit UTR UI and avoid duplicate submits");
+assert.ok(readFileSync("index.html","utf8").includes("Ordering temporarily unavailable — your order was NOT placed"),"Offline checkout must clearly state that no order was placed");
+const wranglerPaymentConfig=parseJsonc(readFileSync("wrangler.jsonc","utf8"),"wrangler.jsonc");
+assert.ok(wranglerPaymentConfig.triggers?.crons?.includes("0 * * * *"),"Hourly order expiry cron must be configured");
+console.log("PASS payment hardening contracts: reservations, expiry, state machine, rate limits, UTR uniqueness, admin review, tracking and security");
 
 const config = parseJsonc(readFileSync("wrangler.jsonc", "utf8"), "wrangler.jsonc");
 assert.ok(worker.includes("X-DO-Frame-Present") && worker.includes("env.ASSETS.fetch(request)"), "Worker must probe frame assets without browser-side 404s");
@@ -271,14 +342,27 @@ console.log("PASS Wrangler configs: isolated Preview D1 and migration target mat
 
 const migrations = readdirSync("migrations").filter(name => /^\d+_.+\.sql$/.test(name)).sort();
 assert.ok(migrations.length >= 3, "Expected migrations 0002–0004 were not found");
-for (const required of ["0002_store_orders.sql", "0003_product_inventory.sql", "0004_unique_store_payment_reference.sql"]) {
+for (const required of ["0001_base_schema.sql", "0002_store_orders.sql", "0003_product_inventory.sql", "0004_unique_store_payment_reference.sql", "0005_payments_hardening.sql"]) {
   assert.ok(migrations.includes(required), "Missing migration: " + required);
   readFileSync("migrations/" + required, "utf8");
 }
 console.log("PASS D1 migrations: " + migrations.join(", "));
+const baseSchema = readFileSync("migrations/0001_base_schema.sql", "utf8");
+assert.ok((baseSchema.match(/CREATE TABLE IF NOT EXISTS/g) || []).length === 18, "0001 must define all 18 captured application tables");
+assert.ok((baseSchema.match(/CREATE (?:UNIQUE )?INDEX IF NOT EXISTS/g) || []).length === 12, "0001 must define all 12 captured named indexes");
+assert.ok(!/CREATE TABLE IF NOT EXISTS\\s+_cf_KV/i.test(baseSchema), "Cloudflare-managed _cf_KV must not be provisioned by an application migration");
+const previewSeed = readFileSync("seed-preview.sql", "utf8");
+assert.ok(previewSeed.includes("[TEST] Full-Sleeve T-Shirt") && previewSeed.includes("[TEST] Joggers") && previewSeed.includes("[TEST] Signature Hoodie"), "Preview seed must use visibly labelled TEST products");
+assert.ok(previewSeed.includes("'do-001'") && previewSeed.includes("'do-002'") && previewSeed.includes("'do-003'"), "Preview seed must match fallback catalogue IDs");
+const seedRunner = readFileSync("scripts/seed-preview.mjs", "utf8");
+assert.ok(seedRunner.includes("do-desiofficials-test") && seedRunner.includes("wrangler.preview-migrations.jsonc") && seedRunner.includes("SAFETY STOP"), "Preview seed runner must enforce its database target");
+execFileSync("python3", ["scripts/test-migrations.py"], { stdio: "inherit" });
+
 
 const ignore = readFileSync(".assetsignore", "utf8");
 for (const entry of ["node_modules/", ".github/", "scripts/", "migrations/", "package.json", "wrangler*.jsonc", "*.sql"]) {
   assert.ok(ignore.split(/\r?\n/).includes(entry), "Static asset ignore rule missing: " + entry);
 }
 console.log("PASS asset exclusions: build files and database migrations are not published as site assets");
+
+// Regression suite updated for the public tracking test after the welcome gate.

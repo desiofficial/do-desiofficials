@@ -542,54 +542,62 @@
 
     const utr = h("input", {
       name: "utr",
-      placeholder: "UPI transaction / UTR number",
-      maxlength: "22",
+      placeholder: "12-digit UTR / UPI reference number",
+      maxlength: "12",
+      minlength: "12",
+      pattern: "[0-9]{12}",
+      inputmode: "numeric",
       required: "",
       autocomplete: "off"
     });
-
+    const utrHint = h("p", { class: "dm-dim", role: "status" },
+      "Enter exactly 12 digits from your UPI transaction details (GPay, PhonePe or Paytm).");
+    const submitButton = h("button", {
+      class: "dm-btn",
+      type: "submit",
+      disabled: true
+    }, "SUBMIT PAYMENT");
+    utr.addEventListener("input", () => {
+      const valid = /^\d{12}$/.test(utr.value.trim());
+      utrHint.textContent = valid
+        ? "UTR format looks correct. DO will verify the payment manually."
+        : "Enter exactly 12 digits from the UPI transaction details.";
+      submitButton.disabled = !valid;
+    });
     const form = h("form", {
       onsubmit: async e => {
         e.preventDefault();
         msg.textContent = "";
-
+        if (!/^\d{12}$/.test(utr.value.trim())) {
+          msg.textContent = "Enter the 12-digit UTR shown in your UPI app.";
+          return;
+        }
+        submitButton.disabled = true;
+        let submitted = false;
         try {
-          await api("/api/membership/pay", {
-            plan: key,
-            utr: utr.value.trim()
-          });
-
+          await api("/api/membership/pay", { plan: key, utr: utr.value.trim() });
+          submitted = true;
           await refresh();
-
           modal("PAYMENT SUBMITTED",
-            h("p", {},
-              "Your payment reference has been submitted for verification. Your membership activates after approval."
-            ),
-            h("button", {
-              class: "dm-btn",
-              type: "button",
-              onclick: closeModal
-            }, "DONE")
+            h("p", {}, "Your payment reference has been submitted for verification. Your membership activates after approval."),
+            h("button", { class: "dm-btn", type: "button", onclick: closeModal }, "DONE")
           );
-
         } catch (error) {
           msg.textContent = error.message;
+        } finally {
+          if (!submitted) submitButton.disabled = !/^\d{12}$/.test(utr.value.trim());
         }
       }
     },
-      h("label", {}, "UPI transaction reference", utr),
-
-      h("button", {
-        class: "dm-btn",
-        type: "submit"
-      }, "SUBMIT PAYMENT"),
-
+      h("label", {}, "12-digit UTR / UPI reference (shown in your UPI app)", utr),
+      utrHint,
+      submitButton,
       msg
     );
 
     modal(`${plan.label} · ₹${plan.price}`,
       h("p", { class: "dm-dim" },
-        "Pay using GPay, PhonePe, Paytm, BHIM or another UPI app."
+        "Pay using GPay, PhonePe, Paytm, BHIM or another UPI app. After paying, open transaction details and copy the 12-digit UTR / UPI Ref No."
       ),
 
       canvas,
@@ -599,7 +607,16 @@
         href: upi
       }, `OPEN UPI APP · PAY ₹${plan.price}`),
 
-      h("p", { class: "dm-upi" }, `UPI ID: ${S.cfg.upi_id}`),
+      h("p", { class: "dm-upi", style: (typeof CONFIG !== "undefined" && !CONFIG.SHOW_UPI_ID) ? "display:none" : "" }, `UPI ID: ${S.cfg.upi_id}`),
+      h("button", {
+        class: "dm-btn",
+        type: "button",
+        hidden: typeof CONFIG !== "undefined" && !CONFIG.SHOW_UPI_ID,
+        onclick: async () => {
+          try { await navigator.clipboard.writeText(S.cfg.upi_id); }
+          catch { msg.textContent = "Copy is unavailable on this device. Select the UPI ID above."; }
+        }
+      }, "COPY UPI ID"),
 
       form
     );

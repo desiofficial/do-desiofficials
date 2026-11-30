@@ -2,11 +2,6 @@ function getRedirectUri(request) {
   return new URL("/auth/google/callback", request.url).toString();
 }
 
-const ADMIN_EMAILS = [
-  "desioficials@gmail.com",
-  "desiofficials26@gmail.com"
-];
-
 const SESSION_COOKIE = "do_session";
 const STATE_COOKIE = "do_oauth_state";
 const SESSION_DURATION = 7 * 24 * 60 * 60;
@@ -104,10 +99,10 @@ function clearCookie(name) {
   return `${name}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`;
 }
 
-function isAdmin(email) {
-  return ADMIN_EMAILS.includes(
-    String(email || "").toLowerCase()
-  );
+function isAdmin(email, env) {
+  const configured = String(env?.ADMIN_EMAILS || "").split(",")
+    .map(value => value.trim().toLowerCase()).filter(Boolean);
+  return configured.includes(String(email || "").trim().toLowerCase());
 }
 
 function isValidId(value) {
@@ -219,7 +214,7 @@ async function createSession(user, env) {
     name: user.name || "",
     picture: user.picture || "",
     customerId: user.customerId,
-    role: isAdmin(user.email) ? "admin" : "customer",
+    role: env.ADMIN_EMAILS && isAdmin(user.email, env) ? "admin" : "customer",
     exp: Math.floor(Date.now() / 1000) + SESSION_DURATION
   };
 
@@ -299,16 +294,13 @@ async function requireCustomer(request, env) {
 }
 
 async function requireAdmin(request, env) {
-  const user = await getCurrentUser(request, env);
-
-  if (!user || !isAdmin(user.email)) {
-    return {
-      error: json({
-        error: "Administrator access required."
-      }, 403)
-    };
+  if (!String(env.ADMIN_EMAILS || "").trim()) {
+    return { error: json({ error: "ADMIN_EMAILS secret is not configured. Administrator access is disabled until it is set." }, 503) };
   }
-
+  const user = await getCurrentUser(request, env);
+  if (!user || !isAdmin(user.email, env)) {
+    return { error: json({ error: "Administrator access required." }, 403) };
+  }
   return { user };
 }
 
@@ -612,14 +604,11 @@ async function googleCallback(request, env) {
 
     const email = googleUser.email.toLowerCase();
 
-    if (
-      loginMode === "admin" &&
-      !isAdmin(email)
-    ) {
-      return new Response(
-        "Access denied. This account is not an authorized DO administrator.",
-        { status: 403 }
-      );
+    if (loginMode === "admin" && !String(env.ADMIN_EMAILS || "").trim()) {
+      return new Response("ADMIN_EMAILS secret is not configured. Administrator access is disabled until it is set.", { status: 503 });
+    }
+    if (loginMode === "admin" && !isAdmin(email, env)) {
+      return new Response("Access denied. This account is not an authorized DO administrator.", { status: 403 });
     }
 
     const customer = await saveGoogleCustomer(
@@ -933,77 +922,70 @@ async function joinDO(request, env) {
    Plans: ₹99 / 1 month, ₹499 / 6 months, ₹999 / 12 months
 ========================================= */
 
+function getCheckoutConfig(env) {
+  return json({ turnstile_site_key: env.TURNSTILE_SECRET ? (env.TURNSTILE_SITE_KEY || "") : "" });
+}
+
+// Manual UPI adapter boundary. A future gateway can replace this adapter
+// and the shared reference-registration helper without changing order state logic.
+function getManualUPIPaymentDetails(env, amount = 0, note = "") {
+  return {
+    method: "manual_upi",
+    id: String(env.UPI_ID || ""),
+    name: String(env.UPI_PAYEE_NAME || env.PAYEE_NAME || "DO DESI OFFICIALS"),
+    amount: Number(amount || 0),
+    note: String(note || "")
+  };
+}
+
+function paymentReferenceInsertStatement(env, utr, source, recordId, submittedAt = new Date().toISOString()) {
+  return env.DB.prepare(`
+    INSERT INTO payment_references (utr, source, record_id, submitted_at)
+    VALUES (?, ?, ?, ?)
+  `).bind(utr, source, recordId, submittedAt);
+}
+
 function getMembershipPlans(env) {
-  return json({
-    plans: MEMBERSHIP_PLANS,
-    upi_id: env.UPI_ID || "",
-    payee: env.PAYEE_NAME || "DESI OFFICIALS"
-  });
+  const payment = getManualUPIPaymentDetails(env);
+  return json({ plans: MEMBERSHIP_PLANS, upi_id: payment.id, payee: payment.name, payment_method: payment.method });
 }
 
 async function submitMembershipPayment(request, env) {
+  if (!await rateLimitRequest(request, env, "membership-pay", 6, 600)) {
+    return json({ error: "Too many payment submissions. Please wait a few minutes and try again." }, 429);
+  }
   const auth = await requireCustomer(request, env);
-
   if (auth.error) return auth.error;
-
   const body = await readJSON(request);
-
   const planKey = String(body.plan || "");
   const plan = MEMBERSHIP_PLANS[planKey];
-  const utr = String(body.utr || "").trim().toUpperCase();
-
-  if (!plan) {
-    return json({
-      error: "Please choose a valid membership plan."
-    }, 400);
-  }
-
-  if (!/^[A-Z0-9]{10,22}$/.test(utr)) {
-    return json({
-      error: "Enter the UPI transaction / UTR number (10–22 letters or digits)."
-    }, 400);
-  }
-
+  const utr = normalizeUPIReference(body.utr);
+  if (!plan) return json({ error: "Please choose a valid membership plan." }, 400);
+  if (!utr) return json({ error: "Enter the 12-digit UTR / UPI reference number shown in your payment app." }, 400);
   const open = await env.DB.prepare(`
-    SELECT COUNT(*) AS total
-    FROM membership_payments
-    WHERE customer_id = ?
-      AND status = 'pending'
+    SELECT COUNT(*) AS total FROM membership_payments
+    WHERE customer_id = ? AND status = 'pending'
   `).bind(auth.user.customerId).first();
-
   if (Number(open?.total || 0) >= 3) {
-    return json({
-      error: "You already have payments awaiting approval."
-    }, 429);
+    return json({ error: "You already have payments awaiting approval." }, 429);
   }
-
+  const paymentId = randomString(18);
   try {
-    await env.DB.prepare(`
-      INSERT INTO membership_payments (
-        id, customer_id, plan, amount, utr, status, created_at
-      )
-      VALUES (?, ?, ?, ?, ?, 'pending', CURRENT_TIMESTAMP)
-    `).bind(
-      randomString(18),
-      auth.user.customerId,
-      planKey,
-      plan.price,
-      utr
-    ).run();
-
+    await env.DB.batch([
+      paymentReferenceInsertStatement(env, utr, "membership", paymentId),
+      env.DB.prepare(`
+        INSERT INTO membership_payments (
+          id, customer_id, plan, amount, utr, status, created_at
+        ) VALUES (?, ?, ?, ?, ?, 'pending', CURRENT_TIMESTAMP)
+      `).bind(paymentId, auth.user.customerId, planKey, plan.price, utr)
+    ]);
   } catch (error) {
     if (String(error.message || "").includes("UNIQUE")) {
-      return json({
-        error: "This transaction number was already submitted."
-      }, 409);
+      return json({ error: "This 12-digit UPI reference has already been submitted." }, 409);
     }
     return databaseError(error);
   }
-
-  return json({
-    success: true,
-    message: "Payment submitted. We'll confirm it shortly."
-  }, 201);
+  return json({ success: true, message: "Payment submitted. We'll confirm it shortly." }, 201);
 }
 
 async function adminMembershipPayments(env) {
@@ -1216,6 +1198,59 @@ function storeOrderId() {
   ).join("");
 }
 
+function normalizeUPIReference(value) {
+  const utr = String(value || "").replace(/\s/g, "");
+  return /^\d{12}$/.test(utr) ? utr : null;
+}
+
+async function rateLimitRequest(request, env, scope, max = 6, windowSeconds = 600) {
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const digest = await crypto.subtle.digest("SHA-256", encoder.encode(ip));
+  const keyHash = Array.from(new Uint8Array(digest)).map(x => x.toString(16).padStart(2, "0")).join("");
+  const key = scope + ":" + keyHash;
+  if (env.RATE_LIMITER && typeof env.RATE_LIMITER.limit === "function") {
+    const result = await env.RATE_LIMITER.limit({ key });
+    return !!result?.success;
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const start = now - (now % windowSeconds);
+  const result = await env.DB.prepare(`
+    INSERT INTO rate_limit_events (bucket_key, window_start, request_count)
+    VALUES (?, ?, 1)
+    ON CONFLICT(bucket_key) DO UPDATE SET
+      request_count = CASE WHEN rate_limit_events.window_start = excluded.window_start
+        THEN rate_limit_events.request_count + 1 ELSE 1 END,
+      window_start = excluded.window_start
+    RETURNING request_count
+  `).bind(key, start).first();
+  return Number(result?.request_count || 0) <= max;
+}
+
+async function verifyTurnstileIfEnabled(request, env, token) {
+  if (!env.TURNSTILE_SECRET) return null;
+  if (!env.TURNSTILE_SITE_KEY) return json({ error: "Security check is not fully configured. Please contact DO." }, 503);
+  if (!token) return json({ error: "Please complete the security check and try again." }, 400);
+  const form = new URLSearchParams({
+    secret: env.TURNSTILE_SECRET,
+    response: String(token),
+    remoteip: request.headers.get("CF-Connecting-IP") || ""
+  });
+  try {
+    const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: form
+    });
+    const result = await response.json();
+    if (!response.ok || !result.success) {
+      return json({ error: "Security check could not be verified. Please refresh and try again." }, 403);
+    }
+    return null;
+  } catch {
+    return json({ error: "Security check is temporarily unavailable. Please try again." }, 503);
+  }
+}
+
 async function createStoreOrder(request, env) {
   let body;
   try {
@@ -1229,7 +1264,12 @@ async function createStoreOrder(request, env) {
   const phone = String(customer.phone || "").replace(/\D/g, "");
   const pin = String(customer.pin || "").trim();
   const address = String(customer.address || "").trim();
+  if (!env.UPI_ID) return json({ error: "UPI checkout is temporarily unavailable. Please contact DO." }, 503);
   const items = Array.isArray(body.items) ? body.items : [];
+  const limited = await rateLimitRequest(request, env, "order-create", 6, 600);
+  if (!limited) return json({ error: "Too many order attempts. Please wait a few minutes and try again." }, 429);
+  const turnstileError = await verifyTurnstileIfEnabled(request, env, body.turnstileToken || body.turnstile_token);
+  if (turnstileError) return turnstileError;
 
   if (
     name.length < 2 || name.length > 100 ||
@@ -1239,6 +1279,16 @@ async function createStoreOrder(request, env) {
     items.length < 1 || items.length > 20
   ) {
     return json({ error: "Please provide valid delivery details and cart items." }, 400);
+  }
+
+  const openOrders = await env.DB.prepare(`
+    SELECT COUNT(*) AS total FROM store_orders
+    WHERE customer_phone = ?
+      AND order_status IN ('awaiting_payment', 'pending', 'payment_submitted')
+      AND payment_status IN ('pending', 'submitted')
+  `).bind(phone).first();
+  if (Number(openOrders?.total || 0) >= 3) {
+    return json({ error: "You already have 3 unpaid orders open. Complete payment or contact DO for help." }, 429);
   }
 
   const normalized = [];
@@ -1314,23 +1364,54 @@ async function createStoreOrder(request, env) {
     env.DB.prepare(`
       INSERT INTO store_orders (
         id, customer_name, customer_phone, delivery_pincode,
-        delivery_address, total_amount, order_status, payment_status, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, 'awaiting_payment', 'pending', ?)
+        delivery_address, total_amount, order_status, payment_status, created_at, stock_released_at
+      ) VALUES (?, ?, ?, ?, ?, ?, 'awaiting_payment', 'pending', ?, NULL)
     `).bind(id, name, phone, pin, address, total, createdAt),
-    ...normalized.map(line => env.DB.prepare(`
-      INSERT INTO store_order_items (
-        id, order_id, product_id, product_code, product_name,
-        size, quantity, unit_price, line_total
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).bind(
-      storeOrderId(), id, line.productId, line.code, line.name,
-      line.size, line.qty, line.unitPrice, line.lineTotal
-    ))
+    env.DB.prepare("DELETE FROM stock_reservation_guard"),
+    env.DB.prepare("DELETE FROM order_open_limit_guard")
   ];
+  for (const line of normalized) {
+    statements.push(env.DB.prepare(`
+      UPDATE product_inventory
+      SET stock = stock - ?, updated_at = ?
+      WHERE product_id = ? AND size = ? AND stock >= ?
+    `).bind(line.qty, createdAt, line.productId, line.size, line.qty));
+    // CHECK constraint makes a failed conditional decrement abort the entire D1 batch.
+    statements.push(env.DB.prepare(`
+      INSERT INTO stock_reservation_guard (ok)
+      VALUES (CASE WHEN changes() = 1 THEN 1 ELSE 0 END)
+    `));
+  }
+  statements.push(env.DB.prepare("DELETE FROM stock_reservation_guard"));
+  statements.push(env.DB.prepare(`
+    INSERT INTO order_open_limit_guard (ok)
+    VALUES (CASE WHEN (
+      SELECT COUNT(*) FROM store_orders
+      WHERE customer_phone = ?
+        AND order_status IN ('awaiting_payment', 'pending', 'payment_submitted')
+        AND payment_status IN ('pending', 'submitted')
+    ) <= 3 THEN 1 ELSE 0 END)
+  `).bind(phone));
+  statements.push(env.DB.prepare("DELETE FROM order_open_limit_guard"));
+  statements.push(...normalized.map(line => env.DB.prepare(`
+    INSERT INTO store_order_items (
+      id, order_id, product_id, product_code, product_name,
+      size, quantity, unit_price, line_total
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).bind(
+    storeOrderId(), id, line.productId, line.code, line.name,
+    line.size, line.qty, line.unitPrice, line.lineTotal
+  )));
 
   try {
     await env.DB.batch(statements);
   } catch (error) {
+    if (String(error?.message || "").includes("stock_reservation_guard")) {
+      return json({ error: "Not enough stock" }, 409);
+    }
+    if (String(error?.message || "").includes("order_open_limit_guard")) {
+      return json({ error: "You already have 3 unpaid orders open. Complete payment or contact DO for help." }, 429);
+    }
     return databaseError(error);
   }
 
@@ -1346,75 +1427,145 @@ async function createStoreOrder(request, env) {
       price: line.unitPrice
     })),
     status: "awaiting_payment",
-    upi: {
-      id: String(env.UPI_ID || ""),
-      name: String(env.UPI_PAYEE_NAME || "DO DESI OFFICIALS")
-    }
+    upi: getManualUPIPaymentDetails(env, total, "DO ORDER " + id)
   }, 201);
 }
 
 async function submitStoreOrderPayment(request, env) {
+  if (!await rateLimitRequest(request, env, "order-pay", 8, 600)) {
+    return json({ error: "Too many payment submissions. Please wait a few minutes and try again." }, 429);
+  }
   let body;
-  try {
-    body = await readJSON(request);
-  } catch (error) {
-    return json({ error: errorMessage(error) }, 400);
-  }
-
+  try { body = await readJSON(request); }
+  catch (error) { return json({ error: errorMessage(error) }, 400); }
   const id = String(body.id || "").trim();
-  const utr = String(body.utr || "").replace(/\s/g, "");
-
-  if (!/^[a-f0-9]{24}$/i.test(id) || !/^\d{12}$/.test(utr)) {
-    return json({ error: "A valid order ID and 12-digit payment reference are required." }, 400);
+  const utr = normalizeUPIReference(body.utr);
+  if (!/^[a-f0-9]{24}$/i.test(id) || !utr) {
+    return json({ error: "Enter the 12-digit UTR / UPI reference number from your payment app." }, 400);
   }
-
   const order = await env.DB.prepare(`
-    SELECT id, payment_status, payment_reference
-    FROM store_orders
-    WHERE id = ?
-    LIMIT 1
+    SELECT id, order_status, payment_status, payment_reference
+    FROM store_orders WHERE id = ? LIMIT 1
   `).bind(id).first();
-
   if (!order) return json({ error: "Order not found." }, 404);
-  if (order.payment_status === "paid") {
-    return json({ error: "This order has already been marked as paid." }, 409);
-  }
-  const duplicateReference = await env.DB.prepare(`
-    SELECT id FROM store_orders WHERE payment_reference = ? AND id <> ? LIMIT 1
-  `).bind(utr, id).first();
-  if (duplicateReference) {
-    return json({ error: "This UPI reference has already been submitted for another order." }, 409);
-  }
-  if (order.payment_reference === utr) {
-    return json({ success: true, status: "payment_submitted" });
-  }
-  if (order.payment_reference) {
-    return json({ error: "A payment reference has already been submitted for this order." }, 409);
-  }
-
+  if (order.order_status === "cancelled") return json({ error: "This order is cancelled and cannot accept a payment reference." }, 409);
+  if (order.payment_status === "paid") return json({ error: "This order has already been marked as paid." }, 409);
+  if (order.payment_reference) return json({ error: "A payment reference has already been submitted for this order." }, 409);
+  const now = new Date().toISOString();
   try {
-    const result = await env.DB.prepare(`
-      UPDATE store_orders
-      SET payment_reference = ?,
-          payment_status = 'submitted',
-          order_status = 'payment_submitted',
-          payment_submitted_at = ?
-      WHERE id = ?
-        AND payment_status = 'pending'
-        AND payment_reference IS NULL
-    `).bind(utr, new Date().toISOString(), id).run();
-
-    if (!result.meta?.changes) {
+    const result = await env.DB.batch([
+      paymentReferenceInsertStatement(env, utr, "store", id, now),
+      env.DB.prepare(`
+        UPDATE store_orders
+        SET payment_reference = ?, payment_status = 'submitted',
+            order_status = 'payment_submitted', payment_submitted_at = ?
+        WHERE id = ? AND order_status <> 'cancelled'
+          AND payment_status = 'pending' AND payment_reference IS NULL
+      `).bind(utr, now, id),
+      env.DB.prepare(`
+        INSERT INTO payment_reference_guard (ok)
+        VALUES (CASE WHEN changes() = 1 THEN 1 ELSE 0 END)
+      `),
+      env.DB.prepare("DELETE FROM payment_reference_guard")
+    ]);
+    if (!result?.[1]?.meta?.changes) {
       return json({ error: "Payment reference could not be saved. Refresh the order and try again." }, 409);
     }
   } catch (error) {
     if (String(error?.message || "").includes("UNIQUE")) {
-      return json({ error: "This UPI reference has already been submitted for another order." }, 409);
+      return json({ error: "This 12-digit UPI reference has already been submitted." }, 409);
+    }
+    if (String(error?.message || "").includes("payment_reference_guard")) {
+      return json({ error: "This order can no longer accept a payment reference." }, 409);
     }
     return databaseError(error);
   }
-
   return json({ success: true, status: "payment_submitted" });
+}
+
+async function expireStaleStoreOrders(env, now = new Date()) {
+  const cutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
+  const stale = await env.DB.prepare(`
+    SELECT id FROM store_orders
+    WHERE order_status IN ('awaiting_payment', 'pending')
+      AND payment_status = 'pending'
+      AND payment_reference IS NULL
+      AND created_at < ?
+      AND stock_released_at IS NULL
+    ORDER BY created_at ASC
+    LIMIT 200
+  `).bind(cutoff).all();
+  let expired = 0;
+  for (const order of stale.results || []) {
+    const marker = now.toISOString() + ":" + randomString(8);
+    const result = await env.DB.batch([
+      env.DB.prepare(`
+        UPDATE store_orders
+        SET order_status = 'cancelled', stock_released_at = ?,
+            decided_at = ?, updated_at = ?
+        WHERE id = ? AND order_status IN ('awaiting_payment', 'pending')
+          AND payment_status = 'pending' AND payment_reference IS NULL
+          AND created_at < ? AND stock_released_at IS NULL
+      `).bind(marker, now.toISOString(), now.toISOString(), order.id, cutoff),
+      env.DB.prepare(`
+        UPDATE product_inventory
+        SET stock = stock + (
+          SELECT COALESCE(SUM(oi.quantity), 0)
+          FROM store_order_items oi
+          WHERE oi.order_id = ? AND oi.product_id = product_inventory.product_id
+            AND oi.size = product_inventory.size
+        ), updated_at = ?
+        WHERE EXISTS (
+          SELECT 1 FROM store_orders so
+          WHERE so.id = ? AND so.stock_released_at = ?
+        )
+      `).bind(order.id, now.toISOString(), order.id, marker)
+    ]);
+    if (result?.[0]?.meta?.changes) expired++;
+  }
+  return expired;
+}
+
+async function lookupStoreOrder(request, env) {
+  if (!await rateLimitRequest(request, env, "order-lookup", 10, 600)) {
+    return json({ error: "Too many tracking attempts. Please wait a few minutes and try again." }, 429);
+  }
+  let body;
+  try { body = await readJSON(request); }
+  catch (error) { return json({ error: errorMessage(error) }, 400); }
+  const id = String(body.id || "").trim();
+  const phoneLast4 = String(body.phone_last4 || "").replace(/\D/g, "");
+  if (!/^[a-f0-9]{24}$/i.test(id) || !/^\d{4}$/.test(phoneLast4)) {
+    return json({ error: "Enter the order ID and the last 4 digits of the checkout phone number." }, 400);
+  }
+  const order = await env.DB.prepare(`
+    SELECT id, order_status, payment_status, total_amount, created_at,
+           payment_submitted_at, payment_verified_at
+    FROM store_orders
+    WHERE id = ? AND substr(customer_phone, -4) = ?
+    LIMIT 1
+  `).bind(id, phoneLast4).first();
+  if (!order) return json({ error: "We couldn't find an order matching those details. Check the order ID and phone digits." }, 404);
+  const next = {
+    awaiting_payment: "Complete the UPI payment and submit the 12-digit UTR to DO.",
+    pending: "Complete the UPI payment and submit the 12-digit UTR to DO.",
+    payment_submitted: "DO is checking your UTR, exact amount and payment credit time.",
+    processing: "Payment verified. DO is preparing your order.",
+    shipped: "Your order has shipped. Keep an eye on your delivery updates.",
+    delivered: "Your order is marked delivered.",
+    payment_rejected: "The submitted payment reference could not be verified. Contact DO before making another payment.",
+    cancelled: "This order is cancelled. Contact DO if you need help."
+  }[order.order_status] || "DO will update this order as it moves through fulfilment.";
+  return json({
+    id: order.id,
+    status: order.order_status,
+    payment_status: order.payment_status,
+    expected_amount: Number(order.total_amount),
+    created_at: order.created_at,
+    payment_submitted_at: order.payment_submitted_at,
+    payment_verified_at: order.payment_verified_at,
+    what_next: next
+  });
 }
 
 async function getStoreOrder(env, id) {
@@ -1471,14 +1622,16 @@ async function attachProductInventory(env, products) {
 }
 
 async function saveProductInventory(env, productId, stockBySize) {
-  const statements = [
-    env.DB.prepare("DELETE FROM product_inventory WHERE product_id = ?").bind(productId),
-    ...Object.entries(stockBySize).map(([size, stock]) => env.DB.prepare(`
-      INSERT INTO product_inventory (product_id, size, stock, updated_at)
-      VALUES (?, ?, ?, CURRENT_TIMESTAMP)
-    `).bind(productId, size, stock))
-  ];
-  await env.DB.batch(statements);
+  // Upsert submitted sizes without deleting omitted rows: an open order may
+  // already hold a reservation against a size that the editor omits.
+  const statements = Object.entries(stockBySize).map(([size, stock]) => env.DB.prepare(`
+    INSERT INTO product_inventory (product_id, size, stock, updated_at)
+    VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+    ON CONFLICT(product_id, size) DO UPDATE SET
+      stock = excluded.stock,
+      updated_at = CURRENT_TIMESTAMP
+  `).bind(productId, size, stock));
+  if (statements.length) await env.DB.batch(statements);
 }
 
 async function listProducts(env) {
@@ -2311,7 +2464,12 @@ async function adminStoreOrders(env) {
     SELECT id, customer_name, customer_phone, delivery_pincode,
            delivery_address, total_amount, order_status, payment_status,
            payment_reference, created_at, payment_submitted_at,
-           payment_verified_at
+           payment_verified_at, verified_by, decided_at, reject_reason,
+           refund_note, stock_released_at,
+           CASE WHEN payment_reference IS NOT NULL AND (
+             (SELECT COUNT(*) FROM store_orders s2 WHERE s2.payment_reference = store_orders.payment_reference) +
+             (SELECT COUNT(*) FROM membership_payments m2 WHERE UPPER(TRIM(m2.utr)) = UPPER(TRIM(store_orders.payment_reference)))
+           ) > 1 THEN 1 ELSE 0 END AS duplicate_utr
     FROM store_orders
     ORDER BY created_at DESC
     LIMIT 200
@@ -2341,84 +2499,132 @@ async function adminStoreOrders(env) {
   });
 }
 
-async function decideStoreOrder(request, env, id) {
+async function decideStoreOrder(request, env, id, adminEmail) {
   if (!/^[a-f0-9]{24}$/i.test(id)) {
     return json({ error: "Invalid order ID." }, 400);
   }
-
   let body;
-  try {
-    body = await readJSON(request);
-  } catch (error) {
-    return json({ error: errorMessage(error) }, 400);
-  }
+  try { body = await readJSON(request); }
+  catch (error) { return json({ error: errorMessage(error) }, 400); }
 
   const action = String(body.action || "");
   const allowed = ["verify_payment", "reject_payment", "cancel", "ship", "deliver"];
-  if (!allowed.includes(action)) {
-    return json({ error: "Unsupported order action." }, 400);
-  }
+  if (!allowed.includes(action)) return json({ error: "Unsupported order action." }, 400);
 
   const order = await env.DB.prepare(`
-    SELECT id, order_status, payment_status
+    SELECT id, order_status, payment_status, payment_reference,
+           stock_released_at, total_amount,
+           CASE WHEN payment_reference IS NOT NULL AND (
+             (SELECT COUNT(*) FROM store_orders s2 WHERE s2.payment_reference = store_orders.payment_reference) +
+             (SELECT COUNT(*) FROM membership_payments m2 WHERE UPPER(TRIM(m2.utr)) = UPPER(TRIM(store_orders.payment_reference)))
+           ) > 1 THEN 1 ELSE 0 END AS duplicate_utr
     FROM store_orders WHERE id = ? LIMIT 1
   `).bind(id).first();
-
   if (!order) return json({ error: "Order not found." }, 404);
+  if (order.order_status === "cancelled" &&
+      ["verify_payment", "reject_payment", "cancel"].includes(action)) {
+    return json({ error: "This order is cancelled and can no longer be reviewed." }, 409);
+  }
 
   const now = new Date().toISOString();
-  let result;
+  const marker = now + ":" + randomString(8);
+  let statements = [];
+  if (action === "verify_payment") {
+    if (order.order_status === "cancelled" || order.payment_status !== "submitted" || !order.payment_reference) {
+      return json({ error: "Only active orders with a submitted UTR can be verified." }, 409);
+    }
+    if (order.duplicate_utr) return json({ error: "This UTR appears on more than one payment record. Resolve the duplicate before verification." }, 409);
+    statements = [env.DB.prepare(`
+      UPDATE store_orders
+      SET payment_status = 'paid', order_status = 'processing',
+          payment_verified_at = ?, verified_by = ?, decided_at = ?, updated_at = ?
+      WHERE id = ? AND order_status <> 'cancelled'
+        AND payment_status = 'submitted' AND payment_reference IS NOT NULL
+    `).bind(now, adminEmail, now, now, id)];
+  } else if (action === "reject_payment") {
+    if (order.order_status === "cancelled" || order.payment_status !== "submitted" || !order.payment_reference) {
+      return json({ error: "Only active orders with a submitted UTR can be rejected." }, 409);
+    }
+    const rejectReason = String(body.reject_reason || "").trim().slice(0, 500);
+    if (rejectReason.length < 3) return json({ error: "Enter a reason before rejecting this payment." }, 400);
+    if (order.stock_released_at === "legacy-not-reserved") {
+      statements = [env.DB.prepare(`
+        UPDATE store_orders SET payment_status = 'rejected', order_status = 'payment_rejected',
+          verified_by = ?, decided_at = ?, reject_reason = ?, updated_at = ?
+        WHERE id = ? AND payment_status = 'submitted' AND payment_reference IS NOT NULL
+          AND stock_released_at = 'legacy-not-reserved'
+      `).bind(adminEmail, now, rejectReason, now, id)];
+    } else {
+      statements = [
+        env.DB.prepare(`
+          UPDATE store_orders SET payment_status = 'rejected', order_status = 'payment_rejected',
+            verified_by = ?, decided_at = ?, reject_reason = ?, stock_released_at = ?, updated_at = ?
+          WHERE id = ? AND order_status <> 'cancelled' AND payment_status = 'submitted'
+            AND payment_reference IS NOT NULL AND stock_released_at IS NULL
+        `).bind(adminEmail, now, rejectReason, marker, now, id),
+        env.DB.prepare(`
+          UPDATE product_inventory SET stock = stock + (
+            SELECT COALESCE(SUM(oi.quantity), 0) FROM store_order_items oi
+            WHERE oi.order_id = ? AND oi.product_id = product_inventory.product_id AND oi.size = product_inventory.size
+          ), updated_at = ?
+          WHERE EXISTS (SELECT 1 FROM store_orders so WHERE so.id = ? AND so.stock_released_at = ?)
+        `).bind(id, now, id, marker)
+      ];
+    }
+  } else if (action === "cancel") {
+    if (["shipped", "delivered"].includes(order.order_status)) {
+      return json({ error: "A shipped or delivered order cannot be cancelled here." }, 409);
+    }
+    const refundNote = String(body.refund_note || "").trim().slice(0, 500);
+    if (["paid", "submitted"].includes(order.payment_status) && refundNote.length < 5) {
+      return json({ error: "A paid order can only be cancelled with an explicit refund note." }, 400);
+    }
+    const legacyOrder = order.stock_released_at === "legacy-not-reserved";
+    if (order.stock_released_at && !legacyOrder) return json({ error: "Stock for this order has already been released." }, 409);
+    if (legacyOrder) {
+      statements = [env.DB.prepare(`
+        UPDATE store_orders SET order_status = 'cancelled', refund_note = ?, verified_by = ?,
+          decided_at = ?, updated_at = ?
+        WHERE id = ? AND order_status NOT IN ('shipped', 'delivered', 'cancelled')
+          AND stock_released_at = 'legacy-not-reserved'
+      `).bind(refundNote || null, adminEmail, now, now, id)];
+    } else {
+      statements = [
+        env.DB.prepare(`
+          UPDATE store_orders SET order_status = 'cancelled', refund_note = ?, verified_by = ?,
+            decided_at = ?, stock_released_at = ?, updated_at = ?
+          WHERE id = ? AND order_status NOT IN ('shipped', 'delivered', 'cancelled') AND stock_released_at IS NULL
+        `).bind(refundNote || null, adminEmail, now, marker, now, id),
+        env.DB.prepare(`
+          UPDATE product_inventory SET stock = stock + (
+            SELECT COALESCE(SUM(oi.quantity), 0) FROM store_order_items oi
+            WHERE oi.order_id = ? AND oi.product_id = product_inventory.product_id AND oi.size = product_inventory.size
+          ), updated_at = ?
+          WHERE EXISTS (SELECT 1 FROM store_orders so WHERE so.id = ? AND so.stock_released_at = ?)
+        `).bind(id, now, id, marker)
+      ];
+    }
+  } else {
+    if (order.payment_status !== "paid") {
+      return json({ error: "Verify payment before fulfilment updates." }, 409);
+    }
+    const next = action === "ship" ? "shipped" : "delivered";
+    const expected = action === "ship" ? "processing" : "shipped";
+    statements = [env.DB.prepare(`
+      UPDATE store_orders
+      SET order_status = ?, verified_by = ?, decided_at = ?, updated_at = ?
+      WHERE id = ? AND order_status = ? AND payment_status = 'paid'
+    `).bind(next, adminEmail, now, now, id, expected)];
+  }
 
   try {
-    if (action === "verify_payment") {
-      if (order.payment_status !== "submitted") {
-        return json({ error: "Only submitted payments can be verified." }, 409);
-      }
-      result = await env.DB.prepare(`
-        UPDATE store_orders
-        SET payment_status = 'paid', order_status = 'processing',
-            payment_verified_at = ?, updated_at = ?
-        WHERE id = ? AND payment_status = 'submitted'
-      `).bind(now, now, id).run();
-    } else if (action === "reject_payment") {
-      if (order.payment_status !== "submitted") {
-        return json({ error: "Only submitted payments can be rejected." }, 409);
-      }
-      result = await env.DB.prepare(`
-        UPDATE store_orders
-        SET payment_status = 'rejected', order_status = 'payment_rejected',
-            updated_at = ?
-        WHERE id = ? AND payment_status = 'submitted'
-      `).bind(now, id).run();
-    } else if (action === "cancel") {
-      if (["shipped", "delivered"].includes(order.order_status)) {
-        return json({ error: "A shipped or delivered order cannot be cancelled here." }, 409);
-      }
-      result = await env.DB.prepare(`
-        UPDATE store_orders
-        SET order_status = 'cancelled', updated_at = ?
-        WHERE id = ? AND order_status NOT IN ('shipped', 'delivered', 'cancelled')
-      `).bind(now, id).run();
-    } else {
-      if (order.payment_status !== "paid") {
-        return json({ error: "Verify payment before fulfilment updates." }, 409);
-      }
-      const next = action === "ship" ? "shipped" : "delivered";
-      const expected = action === "ship" ? ["processing"] : ["shipped"];
-      result = await env.DB.prepare(`
-        UPDATE store_orders
-        SET order_status = ?, updated_at = ?
-        WHERE id = ? AND order_status = ?
-      `).bind(next, now, id, expected[0]).run();
+    const result = await env.DB.batch(statements);
+    if (!result?.[0]?.meta?.changes) {
+      return json({ error: "Order status changed or action is no longer valid. Refresh and try again." }, 409);
     }
   } catch (error) {
     return databaseError(error);
   }
-
-  if (!result?.meta?.changes) {
-    return json({ error: "Order status changed or action is no longer valid. Refresh and try again." }, 409);
-  }
-
   return json({ success: true, action });
 }
 
@@ -2446,26 +2652,7 @@ async function handleRequest(request, env) {
   /* HEALTH CHECK */
 
   if (path === "/api/status" && method === "GET") {
-    return json({
-      brand: "DO DESI OFFICIALS",
-      status: "online"
-    });
-  }
-
-  /* DATABASE CHECK */
-
-  if (path === "/api/db-check" && method === "GET") {
-    const result = await env.DB.prepare(`
-      SELECT COUNT(*) AS total
-      FROM sqlite_master
-      WHERE type = 'table'
-        AND name NOT LIKE 'sqlite_%'
-    `).first();
-
-    return json({
-      database: "connected",
-      tables: result.total
-    });
+    return json({ status: "ok" });
   }
 
   /* GOOGLE AUTHENTICATION */
@@ -2499,7 +2686,7 @@ async function handleRequest(request, env) {
         email: user.email,
         name: user.name,
         picture: user.picture,
-        role: isAdmin(user.email)
+        role: env.ADMIN_EMAILS && isAdmin(user.email, env)
           ? "admin"
           : "customer"
       }
@@ -2570,7 +2757,16 @@ async function handleRequest(request, env) {
   }
 
 
+  if (path === "/api/checkout-config" && method === "GET") {
+    return getCheckoutConfig(env);
+  }
+
   /* STORE CHECKOUT / ORDER ROUTES */
+
+  if (path === "/api/order/lookup" && method === "POST") {
+    if (!checkOrigin(request)) return json({ error: "Invalid request origin." }, 403);
+    return lookupStoreOrder(request, env);
+  }
 
   if (path === "/api/order" && method === "POST") {
     if (!checkOrigin(request)) {
@@ -2808,7 +3004,7 @@ async function handleRequest(request, env) {
       } catch {
         return json({ error: "Invalid order ID." }, 400);
       }
-      return decideStoreOrder(request, env, id);
+      return decideStoreOrder(request, env, id, auth.user.email);
     }
 
     /* MEMBERSHIP PAYMENT APPROVAL */
@@ -2861,26 +3057,33 @@ async function handleRequest(request, env) {
    WORKER ENTRY POINT
 ========================================= */
 
-export default {
-  async fetch(request, env) {
-    try {
-      return await handleRequest(request, env);
+function addSecurityHeaders(response) {
+  const headers = new Headers(response.headers);
+  headers.set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: https: blob:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://accounts.google.com https://oauth2.googleapis.com https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' https://accounts.google.com");
+  headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("X-Frame-Options", "DENY");
+  headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
 
+export default {
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(expireStaleStoreOrders(env).catch(error => {
+      console.error("Scheduled order expiry failed:", error);
+    }));
+  },
+  async fetch(request, env) {
+    let response;
+    try {
+      response = await handleRequest(request, env);
     } catch (error) {
       console.error("Worker error:", error);
-
       const path = new URL(request.url).pathname;
-
-      if (path.startsWith("/api/")) {
-        return json({
-          error: "Internal server error."
-        }, 500);
-      }
-
-      return new Response(
-        "Something went wrong. Please try again.",
-        { status: 500 }
-      );
+      response = path.startsWith("/api/")
+        ? json({ error: "Internal server error." }, 500)
+        : new Response("Something went wrong. Please try again.", { status: 500 });
     }
+    return addSecurityHeaders(response);
   }
 };
