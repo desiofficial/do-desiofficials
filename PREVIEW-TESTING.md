@@ -9,7 +9,7 @@
 
 The production schema export captured on 2026-11-30 contains 18 application tables and 12 named indexes. Cloudflare's internal `_cf_KV` table is intentionally excluded; Cloudflare manages it. `migrations/0001_base_schema.sql` recreates the captured application schema using `IF NOT EXISTS` throughout. On a database that already has these tables and indexes, 0001 is a schema no-op. It does not guess additional columns.
 
-## Tooling and local validation
+## Tooling and automated validation
 
 Use Node.js 20+, Python 3 with standard `sqlite3`, and install dependencies:
 
@@ -26,11 +26,12 @@ The SQLite tests simulate both required paths:
 
 These tests are local/CI simulations. They do not connect to or alter either Cloudflare database.
 
-## Exact Preview migration and seed order
+## Exact Preview setup and deployment order
 
-First confirm the Cloudflare account is authenticated and that `wrangler.preview-migrations.jsonc` still names `do-desiofficials-test` and has the same D1 ID as the Worker Preview binding.
-
-Run these commands from the repository root, in this exact order:
+1. In Cloudflare, configure the **Preview** variables `GOOGLE_CLIENT_ID`, `PAYEE_NAME`, and `UPI_PAYEE_NAME`; configure Preview secrets `GOOGLE_CLIENT_SECRET`, `SESSION_SECRET`, `UPI_ID`, and `ADMIN_EMAILS`. Preview values are separate from Production. Configure `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET` only when both are available.
+2. Ensure the Google OAuth client allows the exact callback URL for the Preview hostname.
+3. Confirm `wrangler.preview-migrations.jsonc` names `do-desiofficials-test` and has the same D1 ID as the Worker's Preview D1 binding.
+4. From the repository root, run:
 
 ```sh
 npm install
@@ -40,44 +41,47 @@ npm run seed:preview
 npx wrangler preview
 ```
 
-`npm run migrate:preview` applies migrations 0001–0005 to the isolated Preview D1. `npm run seed:preview` runs a guarded script that refuses the production config and checks the database name is exactly `do-desiofficials-test`. The SQL seed is test-only: it creates/updates three visibly labelled TEST products with IDs `do-001`, `do-002`, and `do-003`, and five sizes of test inventory for each. **Never run `seed-preview.sql` against production.**
+`npm run migrate:preview` applies migrations 0001–0005 only to the isolated Preview D1. `npm run seed:preview` runs a guarded script that refuses the production config and checks the database name is exactly `do-desiofficials-test`. The SQL seed creates/updates three visibly labelled TEST products with IDs `do-001`, `do-002`, and `do-003`, and five sizes of test inventory for each. **Never run `seed-preview.sql` against production.**
+
+`npx wrangler preview` creates/updates the Cloudflare Worker Preview and prints its URL. This is a Preview deployment, not a production deployment. Check that the Preview is bound to `do-desiofficials-test` before testing.
 
 ## Preview end-to-end verification
 
-On the deployed Preview URL, verify the complete user/admin flow using test-only data and payment references:
+On the deployed Preview URL, verify the user/admin flow using test-only data and payment references:
 
 1. **Login:** sign in with the Preview Google OAuth callback and confirm the customer account loads.
 2. **Checkout:** add a seeded TEST product, select a size with stock, and create an order. Confirm the order and reserved size stock are recorded.
 3. **UTR submission:** submit a clearly fake/test 12-digit reference only in Preview; confirm the order moves to payment review and the reference is recorded.
 4. **Admin verification:** sign in as a Preview admin and verify the test order using the test review path. Never represent this as a real bank credit.
-5. **Expiry:** create another unpaid Preview order and leave its UTR empty. For the full 24-hour rule, wait until the configured threshold and allow the hourly Cron to run; then confirm it expires and stock is released exactly once. An order with a submitted UTR must not auto-expire.
+5. **Unpaid-order expiry limitation:** Cloudflare Cron Triggers do **not** invoke a Preview Worker's `scheduled()` handler. Therefore the hourly expiry job cannot be verified by waiting for Cron on the Preview URL. The expiry function is covered by code/CI checks, but a live scheduled invocation still needs a separate safe test. Do not enable a test endpoint or run a production Cron test as part of Preview verification.
 
-Preview variables/secrets are separate from Production. Configure Preview values for `GOOGLE_CLIENT_ID`, `PAYEE_NAME`, `UPI_PAYEE_NAME`, and secrets `GOOGLE_CLIENT_SECRET`, `SESSION_SECRET`, `UPI_ID`, and `ADMIN_EMAILS`. Configure Turnstile only if the Preview site key and secret are both available. Ensure the Google OAuth client allows the exact Preview callback URL.
+The automated browser suite runs at a 390px viewport and asserts no browser page errors or console errors. It does not replace the live Preview login, D1, UPI app or admin checks.
 
-## Production migration — only after Preview passes
+## Production release order — only after Preview passes
 
-Do not run this during Preview setup. Once the Preview URL has passed the complete flow above and you explicitly approve the production migration, run the following from the reviewed release branch:
+Do not run these steps during Preview setup. After the Preview checks pass and you explicitly approve the production migration:
+
+1. Confirm Production has the required variables `GOOGLE_CLIENT_ID`, `PAYEE_NAME`, `UPI_PAYEE_NAME` and secrets `GOOGLE_CLIENT_SECRET`, `SESSION_SECRET`, `UPI_ID`, `ADMIN_EMAILS` configured.
+2. From the reviewed release branch, run the production migration:
 
 ```sh
 npx wrangler d1 migrations apply do-desiofficials-db --remote --config wrangler.jsonc
 ```
 
-Expected production sequence:
-- 0001 creates any missing base tables/indexes and is a no-op for the 18 existing application tables and their 12 named indexes.
-- 0002 creates `store_orders` and `store_order_items`.
-- 0003 creates `product_inventory`.
-- 0004 adds the unique store payment-reference index.
-- 0005 adds payment hardening columns, guard/rate-limit tables and the shared UTR registry, including membership reference backfill.
+3. Confirm migration completion. Migration 0001 should be a no-op for the 18 existing application tables and 12 named indexes; 0002–0005 add the storefront order, inventory and payment-hardening schema.
+4. You merge PR #13 yourself. Do not merge it before Preview and migration checks are accepted.
+5. Confirm the configured Cloudflare deployment pipeline has deployed the merged `main` revision successfully before any live-site test.
+6. Have the authorised adult/account owner perform and reconcile any real-money live UPI test against the actual credited transaction. A UPI handoff or submitted UTR is not proof of payment.
 
-The production migration command is documented for the later release step only. It has not been run as part of this work. No production deploy is included here.
+The production migration command is documented for the later release step only. It has not been run as part of this work. No production deploy or PR merge is included here.
 
 ## Payment review safety
 
-UPI intent/QR and customer-entered UTRs do not confirm payment. In the bank/UPI merchant app, an administrator must match the exact UTR, amount and credit time before verifying. Do not rely on screenshots or redirects. Paid-order cancellation requires the refund to have been handled and documented.
+UPI intent/QR and customer-entered UTRs do not confirm payment. An authorised administrator must match the exact UTR, amount and credit time against the actual credited transaction before verifying. Do not rely on screenshots or redirects. Paid-order cancellation requires the refund to have been handled and documented.
 
 ## Automated checks
 
-GitHub Actions runs the JavaScript/Playwright suite, SQLite migration scenarios, Wrangler JSONC and Preview/production isolation checks, migration presence checks, static asset exclusions, and `wrangler deploy --dry-run`. These validate code and schema logic but do not prove that a Cloudflare Preview has been deployed or that its live Cron/payment integrations work.
+GitHub Actions runs `npm run check`, including the JavaScript/Playwright suite, the 390px mobile viewport checks, SQLite migration scenarios, Wrangler JSONC and Preview/production isolation checks, migration presence checks, and static asset exclusions. It also runs `npx wrangler deploy --dry-run` to bundle the Worker without publishing it. These checks do not prove that a Cloudflare Preview has been deployed or that live Google OAuth, D1, UPI or scheduled integrations work.
 
 ## Public assets
 
