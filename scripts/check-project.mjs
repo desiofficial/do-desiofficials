@@ -82,8 +82,9 @@ checkInlineScripts("index.html");
 checkInlineScripts("admin.html");
 
 const storefront = readFileSync("index.html", "utf8");
-assert.ok(!/(?<!\\$)\\$\\([^)]*\\)\\s*\\.forEach\\s*\\(/.test(storefront), "Single-element $() queries must not call forEach; use $() for querySelectorAll");
-assert.ok(/\\$\\$\\("dialog"\\)\\.forEach/.test(storefront), "Dialog close handlers must bind to every dialog");
+assert.ok(!/(?<!\$)\$\([^)]*\)\s*\.forEach\s*\(/.test(storefront), "Single-element $() queries must not call forEach; use $$() for querySelectorAll");
+assert.ok(/\$\$\("dialog"\)\.forEach/.test(storefront), "Dialog close handlers must bind to every dialog");
+
 for (const [snippet, description] of [
   ["next>10", "Cart additions must respect the server's 10-item line limit"],
   ["l.qty<=10", "Restored cart lines above the checkout limit must be blocked"],
