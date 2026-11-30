@@ -340,3 +340,5 @@ for (const entry of ["node_modules/", ".github/", "scripts/", "migrations/", "pa
   assert.ok(ignore.split(/\r?\n/).includes(entry), "Static asset ignore rule missing: " + entry);
 }
 console.log("PASS asset exclusions: build files and database migrations are not published as site assets");
+
+// Regression suite updated for the public tracking test after the welcome gate.
