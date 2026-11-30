@@ -933,6 +933,10 @@ async function joinDO(request, env) {
    Plans: ₹99 / 1 month, ₹499 / 6 months, ₹999 / 12 months
 ========================================= */
 
+function getCheckoutConfig(env) {
+  return json({ turnstile_site_key: env.TURNSTILE_SITE_KEY || "" });
+}
+
 function getMembershipPlans(env) {
   return json({
     plans: MEMBERSHIP_PLANS,
@@ -942,6 +946,9 @@ function getMembershipPlans(env) {
 }
 
 async function submitMembershipPayment(request, env) {
+  if (!await rateLimitRequest(request, env, "membership-pay", 6, 600)) {
+    return json({ error: "Too many payment submissions. Please wait a few minutes and try again." }, 429);
+  }
   const auth = await requireCustomer(request, env);
 
   if (auth.error) return auth.error;
@@ -1216,6 +1223,53 @@ function storeOrderId() {
   ).join("");
 }
 
+async function rateLimitRequest(request, env, scope, max = 6, windowSeconds = 600) {
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const digest = await crypto.subtle.digest("SHA-256", encoder.encode(ip));
+  const keyHash = Array.from(new Uint8Array(digest)).map(x => x.toString(16).padStart(2, "0")).join("");
+  const key = scope + ":" + keyHash;
+  if (env.RATE_LIMITER && typeof env.RATE_LIMITER.limit === "function") {
+    const result = await env.RATE_LIMITER.limit({ key });
+    return !!result?.success;
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const start = now - (now % windowSeconds);
+  const result = await env.DB.prepare(`
+    INSERT INTO rate_limit_events (bucket_key, window_start, request_count)
+    VALUES (?, ?, 1)
+    ON CONFLICT(bucket_key) DO UPDATE SET
+      request_count = CASE WHEN rate_limit_events.window_start = excluded.window_start
+        THEN rate_limit_events.request_count + 1 ELSE 1 END,
+      window_start = excluded.window_start
+    RETURNING request_count
+  `).bind(key, start).first();
+  return Number(result?.request_count || 0) <= max;
+}
+
+async function verifyTurnstileIfEnabled(request, env, token) {
+  if (!env.TURNSTILE_SECRET) return null;
+  if (!token) return json({ error: "Please complete the security check and try again." }, 400);
+  const form = new URLSearchParams({
+    secret: env.TURNSTILE_SECRET,
+    response: String(token),
+    remoteip: request.headers.get("CF-Connecting-IP") || ""
+  });
+  try {
+    const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: form
+    });
+    const result = await response.json();
+    if (!response.ok || !result.success) {
+      return json({ error: "Security check could not be verified. Please refresh and try again." }, 403);
+    }
+    return null;
+  } catch {
+    return json({ error: "Security check is temporarily unavailable. Please try again." }, 503);
+  }
+}
+
 async function createStoreOrder(request, env) {
   let body;
   try {
@@ -1230,6 +1284,10 @@ async function createStoreOrder(request, env) {
   const pin = String(customer.pin || "").trim();
   const address = String(customer.address || "").trim();
   const items = Array.isArray(body.items) ? body.items : [];
+  const limited = await rateLimitRequest(request, env, "order-create", 6, 600);
+  if (!limited) return json({ error: "Too many order attempts. Please wait a few minutes and try again." }, 429);
+  const turnstileError = await verifyTurnstileIfEnabled(request, env, body.turnstileToken || body.turnstile_token);
+  if (turnstileError) return turnstileError;
 
   if (
     name.length < 2 || name.length > 100 ||
@@ -1239,6 +1297,16 @@ async function createStoreOrder(request, env) {
     items.length < 1 || items.length > 20
   ) {
     return json({ error: "Please provide valid delivery details and cart items." }, 400);
+  }
+
+  const openOrders = await env.DB.prepare(`
+    SELECT COUNT(*) AS total FROM store_orders
+    WHERE customer_phone = ?
+      AND order_status IN ('awaiting_payment', 'pending', 'payment_submitted')
+      AND payment_status IN ('pending', 'submitted')
+  `).bind(phone).first();
+  if (Number(openOrders?.total || 0) >= 3) {
+    return json({ error: "You already have 3 unpaid orders open. Complete payment or contact DO for help." }, 429);
   }
 
   const normalized = [];
@@ -1317,7 +1385,8 @@ async function createStoreOrder(request, env) {
         delivery_address, total_amount, order_status, payment_status, created_at
       ) VALUES (?, ?, ?, ?, ?, ?, 'awaiting_payment', 'pending', ?)
     `).bind(id, name, phone, pin, address, total, createdAt),
-    env.DB.prepare("DELETE FROM stock_reservation_guard")
+    env.DB.prepare("DELETE FROM stock_reservation_guard"),
+    env.DB.prepare("DELETE FROM order_open_limit_guard")
   ];
   for (const line of normalized) {
     statements.push(env.DB.prepare(`
@@ -1332,6 +1401,16 @@ async function createStoreOrder(request, env) {
     `));
   }
   statements.push(env.DB.prepare("DELETE FROM stock_reservation_guard"));
+  statements.push(env.DB.prepare(`
+    INSERT INTO order_open_limit_guard (ok)
+    VALUES (CASE WHEN (
+      SELECT COUNT(*) FROM store_orders
+      WHERE customer_phone = ?
+        AND order_status IN ('awaiting_payment', 'pending', 'payment_submitted')
+        AND payment_status IN ('pending', 'submitted')
+    ) <= 3 THEN 1 ELSE 0 END)
+  `).bind(phone));
+  statements.push(env.DB.prepare("DELETE FROM order_open_limit_guard"));
   statements.push(...normalized.map(line => env.DB.prepare(`
     INSERT INTO store_order_items (
       id, order_id, product_id, product_code, product_name,
@@ -1347,6 +1426,9 @@ async function createStoreOrder(request, env) {
   } catch (error) {
     if (String(error?.message || "").includes("stock_reservation_guard")) {
       return json({ error: "Not enough stock" }, 409);
+    }
+    if (String(error?.message || "").includes("order_open_limit_guard")) {
+      return json({ error: "You already have 3 unpaid orders open. Complete payment or contact DO for help." }, 429);
     }
     return databaseError(error);
   }
@@ -1371,6 +1453,9 @@ async function createStoreOrder(request, env) {
 }
 
 async function submitStoreOrderPayment(request, env) {
+  if (!await rateLimitRequest(request, env, "order-pay", 8, 600)) {
+    return json({ error: "Too many payment submissions. Please wait a few minutes and try again." }, 429);
+  }
   let body;
   try {
     body = await readJSON(request);
@@ -2663,6 +2748,10 @@ async function handleRequest(request, env) {
     return submitMembershipPayment(request, env);
   }
 
+
+  if (path === "/api/checkout-config" && method === "GET") {
+    return getCheckoutConfig(env);
+  }
 
   /* STORE CHECKOUT / ORDER ROUTES */
 
