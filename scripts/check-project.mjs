@@ -114,7 +114,7 @@ assert.ok(storefront.includes('else if(v===false||v==null)continue;else e.setAtt
 assert.ok(storefront.includes('$$("dialog").forEach'), "All dialogs must register close handlers");
 assert.ok(storefront.includes('dialog [data-close]'), "Dialog close delegation must be present");
 assert.ok(storefront.includes('fillPh(uniqueViewer,"assets/images/7.gif"'), "Unique DO preview must use the existing animated GIF directly");
-assert.ok(!/uniqueFrames|uniqueFrameIndex|uniqueFrameImage|unique360Status|unique-samples|360° COMING SOON/.test(storefront), "Legacy 36-frame viewer must be completely removed");
+assert.ok(!["uniqueFrames","uniqueFrameIndex","uniqueFrameImage","unique360Status","unique-samples","assets/images/unique1/","360° COMING SOON"].some(token=>storefront.includes(token)), "Legacy 36-frame viewer must be completely removed");
 for(const path of ["index.html","membership.js",...externalJsFiles]){const source=readFileSync(path,"utf8");assert.ok(!/(?<!\\$)\\$\\([^)]*\\)\\s*\\.forEach\\s*\\(/.test(source),path+" has no direct $().forEach");const re=/\\b(?:const|let|var)\\s+([A-Za-z_$][\\w$]*)\\s*=\\s*\\$\\([^)]*\\)[\\s\\S]{0,1200}?\\b\\1\\s*\\.forEach\\s*\\(/;assert.ok(!re.test(source),path+" has no assigned $().forEach")}
 console.log("PASS selector regression across storefront, membership and asset scripts");
 const mimeTypes = { ".css":"text/css", ".gif":"image/gif", ".html":"text/html", ".jpg":"image/jpeg", ".js":"text/javascript", ".png":"image/png", ".svg":"image/svg+xml" };
