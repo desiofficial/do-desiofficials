@@ -777,10 +777,13 @@ function cleanProduct(p){
      (productLabel.includes("t-shirt")||productLabel.includes("tshirt")||productLabel.includes("tee"))?"assets/images/3.png":"");
   const normalizedImages=images.map(normalizeProductImage).filter(Boolean);
   if(!normalizedImages.length&&fallbackImage)normalizedImages.push(fallbackImage);
+  let stockBySize=p.stock_by_size;
+  if(typeof stockBySize==="string"){try{stockBySize=JSON.parse(stockBySize)}catch{stockBySize={}}}
+  if(!stockBySize||typeof stockBySize!=="object"||Array.isArray(stockBySize))stockBySize={};
   return {id:p.id,code:String(p.code||p.slug||""),name:p.name,tag:String(p.tag||p.category||""),price,
     desc:String(p.desc||p.description||""),
     sizes:Array.isArray(sizes)&&sizes.length?sizes.map(String):["One Size"],
-    images:normalizedImages,
+    images:normalizedImages,stock_by_size:stockBySize,
     status};
 }
 function renderProducts(){
@@ -1079,8 +1082,8 @@ if(uniqueViewer){
   });
   uniqueFrameImage.addEventListener("error",()=>setUniqueStatus(false),{once:true});
   // Check the first frame before assigning it to an image, so the honest fallback has no broken-image request.
-  fetch(uniqueFrames[0],{method:"HEAD"}).then(response=>{
-    if(response.ok)uniqueFrameImage.src=uniqueFrames[0];
+  Promise.all(uniqueFrames.map(frame=>fetch(frame,{method:"HEAD"}))).then(responses=>{
+    if(responses.every(response=>response.ok))uniqueFrameImage.src=uniqueFrames[0];
     else setUniqueStatus(false);
   }).catch(()=>setUniqueStatus(false));
   const stopUniqueMotion=()=>{
