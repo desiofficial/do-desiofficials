@@ -114,6 +114,7 @@ try {
   });
   await page.goto("http://127.0.0.1:" + server.address().port + "/", { waitUntil:"networkidle" });
   await page.locator("#enter").click();
+  await page.locator("#gate").waitFor({ state:"hidden" });
   await page.locator("#productGrid .card").first().waitFor({ state:"visible" });
   assert.equal(await page.locator("#productGrid .card").count(), 1, "API product must render in the storefront");
   await page.locator("#productGrid .card").first().click();
