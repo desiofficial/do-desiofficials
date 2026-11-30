@@ -1115,8 +1115,7 @@ if(uniqueViewer){
   uniqueFrameImage.decoding="async";
   uniqueFrameImage.loading="eager";
   uniqueFrameImage.addEventListener("load",()=>{
-    const old=uniqueViewer.querySelector(".bd,img");
-    if(old)old.remove();
+    uniqueViewer.querySelectorAll(".bd,img").forEach(node=>node.remove());
     uniqueViewer.classList.remove("noimg");
     uniqueViewer.prepend(uniqueFrameImage);
     setUniqueStatus(true);
@@ -1177,7 +1176,7 @@ if(uniqueViewer){
   });
   sampleButtons.forEach((btn,index)=>btn.addEventListener("click",()=>{
     sampleButtons.forEach(item=>{const active=item===btn;item.classList.toggle("on",active);item.setAttribute("aria-pressed",String(active))});
-    if(index===0&&uniqueFrameReady){showUniqueFrame(uniqueFrameIndex);}
+    if(index===0&&uniqueFrameReady){uniqueViewer.querySelectorAll(".bd,img").forEach(node=>node.remove());uniqueViewer.prepend(uniqueFrameImage);showUniqueFrame(uniqueFrameIndex);}
     else{
       stopUniqueMotion();fillPh(uniqueViewer,btn.dataset.sample,btn.dataset.alt||"Unique DO sample");
       uniqueViewer.prepend(uniqueViewer.querySelector(".badge"));
