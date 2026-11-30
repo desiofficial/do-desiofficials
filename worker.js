@@ -1509,7 +1509,7 @@ async function submitStoreOrderPayment(request, env) {
   return json({ success: true, status: "payment_submitted" });
 }
 
-async function expireStaleStoreOrders(env, now = new Date()) {
+async async function expireStaleStoreOrders(env, now = new Date()) {
   const stale = await env.DB.prepare(`
     SELECT id, created_at, hold_minutes FROM store_orders
     WHERE order_status IN ('awaiting_payment', 'pending')
