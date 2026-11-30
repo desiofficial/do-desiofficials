@@ -1,7 +1,6 @@
-import { readFileSync, readdirSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, resolve, sep, join } from "node:path";
-import { tmpdir } from "node:os";
 import { chromium } from "playwright";
 import { Script } from "node:vm";
 import assert from "node:assert/strict";
@@ -98,28 +97,15 @@ assert.ok(storefront.includes('$$("a",m).forEach'), "Menu links must use querySe
 assert.ok(storefront.includes('else if(v===false||v==null)continue;else e.setAttribute(k,v===true?"":v)'), "el() must skip false/null attributes");
 assert.ok(storefront.includes('$$("dialog").forEach'), "All dialogs must register close handlers");
 assert.ok(storefront.includes('dialog [data-close]'), "Dialog close delegation must be present");
-assert.ok(storefront.includes('data-sample="assets/images/6.jpg"') && storefront.includes('data-sample="assets/images/7.gif"'), "Both Unique DO sample assets must be wired");
+assert.ok(storefront.includes('fillPh(uniqueViewer,"assets/images/7.gif"'), "Unique DO preview must use the existing animated GIF directly");
+assert.ok(!/uniqueFrames|uniqueFrameIndex|uniqueFrameImage|unique360Status|unique-samples|unique1\\/frame-|360° COMING SOON/.test(storefront), "Legacy 36-frame viewer must be completely removed");
 function scanJs(dir){let out=[];for(const entry of readdirSync(dir,{withFileTypes:true})){const p=join(dir,entry.name);if(entry.isDirectory())out=out.concat(scanJs(p));else if(entry.isFile()&&p.endsWith(".js"))out.push(p)}return out}
 for(const path of ["index.html","membership.js",...scanJs("assets/js")]){const source=readFileSync(path,"utf8");assert.ok(!/(?<!\$)\$\([^)]*\)\s*\.forEach\s*\(/.test(source),path+" has no direct $().forEach");const re=/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*\$\([^)]*\)[\s\S]{0,1200}?\b\1\s*\.forEach\s*\(/;assert.ok(!re.test(source),path+" has no assigned $().forEach")}
 console.log("PASS selector regression across storefront, membership and asset scripts");
 const mimeTypes = { ".css":"text/css", ".gif":"image/gif", ".html":"text/html", ".jpg":"image/jpeg", ".js":"text/javascript", ".png":"image/png", ".svg":"image/svg+xml" };
 const root = resolve(".");
-const frameDir=mkdtempSync(join(tmpdir(),"do-unique-frames-"));
-const testFrame=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l2sAAAAASUVORK5CYII=","base64");
-for(let n=1;n<=36;n++)writeFileSync(join(frameDir,"frame-"+String(n).padStart(2,"0")+".webp"),testFrame);
-let serveFrames=false;
 const server = createServer((request, response) => {
   const pathname = decodeURIComponent(new URL(request.url, "http://127.0.0.1").pathname);
-  const framePrefix="/assets/images/unique1/";
-  const frameName=pathname.startsWith(framePrefix)?pathname.slice(framePrefix.length):"";
-  if(/^frame-\d{2}\.webp$/.test(frameName)){
-    if(!serveFrames){response.writeHead(200,{"X-DO-Frame-Present":"false","Cache-Control":"no-store"}).end();return}
-    const frame=join(frameDir,frameName);
-    if(!existsSync(frame)){response.writeHead(200,{"X-DO-Frame-Present":"false","Cache-Control":"no-store"}).end();return}
-    if(request.method==="HEAD"){response.writeHead(200,{"X-DO-Frame-Present":"true","Cache-Control":"no-store"}).end();return}
-    response.writeHead(200,{"Content-Type":"image/png"});
-    response.end(readFileSync(frame));return;
-  }
   const target = resolve(root, "." + pathname);
   if (target !== root && !target.startsWith(root + sep)) { response.writeHead(403).end("Forbidden"); return; }
   const file = target === root || pathname.endsWith("/") ? resolve(target, "index.html") : target;
@@ -216,31 +202,17 @@ try {
   assert.equal(await page.locator("#cDlg").evaluate(dialog=>dialog.open),false,"Direct checkout close control must close the dialog");
   await page.locator("#productGrid .do-mix-add").first().click();
   assert.match(await page.locator("#doMixStatus").textContent(),/1 of 4 pieces selected/,"Collection ADD TO MIX must still work");
-  await page.locator("#unique .unique-samples [data-sample]").nth(1).click();
-  assert.equal(await page.locator("#uniqueCaption").textContent(), "SAMPLE 02 · NEON TRIM TECH SHELL", "Unique DO sample switch must update caption");
-  assert.ok((await page.locator("#uniquePh img").getAttribute("src")).endsWith("assets/images/7.gif"), "Sample 02 must use the animated image");
-  await page.locator("#unique .unique-samples [data-sample]").first().click();
-  assert.equal(await page.locator("#unique360Status strong").textContent(), "360° COMING SOON", "Missing frames must show the honest fallback");
-  assert.equal(await page.locator("#uniquePh img").count(), 1, "Fallback photo remains visible without turntable frames");
-  serveFrames=true;
-  await page.reload({waitUntil:"load"});
-  await page.waitForFunction(() => document.querySelector("#uniquePh img")?.src.includes("frame-"));
-  await page.waitForFunction(() => document.querySelector("#unique360Status")?.hidden === true);
-  const viewerBox=await page.locator("#uniquePh").boundingBox();
-  await page.mouse.move(viewerBox.x+viewerBox.width*.75,viewerBox.y+viewerBox.height*.5);
-  await page.mouse.down();
-  const beforeFrame=await page.evaluate(()=>uniqueFrameIndex);
-  await page.mouse.move(viewerBox.x+viewerBox.width*.25,viewerBox.y+viewerBox.height*.5,{steps:8});
-  await page.mouse.up();
-  await page.waitForFunction(previous=>uniqueFrameIndex!==previous,beforeFrame);
-  assert.notEqual(await page.evaluate(()=>uniqueFrameIndex),beforeFrame,"Dragging must change the 360 frame index over local HTTP");
+  const uniqueGif=page.locator("#uniquePh img");
+  assert.equal(await uniqueGif.count(),1,"Unique DO must display one preview image without sample controls");
+  assert.ok((await uniqueGif.getAttribute("src")).endsWith("/assets/images/7.gif"),"Unique DO preview must load the existing animated GIF on page load");
+  assert.equal(await page.locator("#unique .unique-samples").count(),0,"Obsolete sample switch controls must be removed");
+  assert.equal(await page.locator("#unique360Status").count(),0,"Obsolete 360 status must be removed");
   assert.deepEqual(pageErrors, [], "The storefront must not raise uncaught page errors");
   assert.deepEqual(consoleErrors, [], "The storefront must not write browser console errors");
   console.log("PASS headless storefront: products, size selection, cart, header/dock controls, account and dialog close controls, Unique DO fallback and samples, no page or console errors");
 } finally {
   if (browser) await browser.close();
   if (server.listening) await new Promise(resolveClose => server.close(resolveClose));
-  rmSync(frameDir,{recursive:true,force:true});
 }
 
 assert.ok(storefront.includes('toast("Select a size first.",true)'), "DO Uniform must prompt for a size");
@@ -251,8 +223,8 @@ assert.ok(storefront.includes("const sourceLines=directCheckoutItems||cart"), "D
 console.log("PASS storefront contracts: direct checkout, cart entry points and size prompt");
 
 const config = parseJsonc(readFileSync("wrangler.jsonc", "utf8"), "wrangler.jsonc");
-assert.ok(worker.includes("X-DO-Frame-Present") && worker.includes("env.ASSETS.fetch(request)"), "Worker must probe frame assets without browser-side 404s");
-assert.ok(config.assets?.run_worker_first?.includes("/assets/images/unique1/*"), "Unique DO frame HEAD probes must run through the Worker asset binding");
+assert.ok(!worker.includes("X-DO-Frame-Present") && !worker.includes("/assets/images/unique1/frame-"), "Worker must not retain obsolete 36-frame asset probing");
+assert.ok(!config.assets?.run_worker_first?.includes("/assets/images/unique1/*"), "Wrangler must not route obsolete frame paths through the Worker");
 const migrationConfig = parseJsonc(
   readFileSync("wrangler.preview-migrations.jsonc", "utf8"),
   "wrangler.preview-migrations.jsonc"
