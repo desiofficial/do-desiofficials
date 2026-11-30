@@ -96,7 +96,7 @@ async function loadOrders(){
   }
   if(o.payment_status==="paid"&&!["shipped","delivered","cancelled"].includes(o.order_status))add("Ship","ship");
   if(o.order_status==="shipped")add("Deliver","deliver","btn primary");
-  if(!["cancelled","delivered","shipped"].includes(o.order_status)){
+  if(!["cancelled","delivered","shipped","payment_rejected"].includes(o.order_status)){
    const cancel=document.createElement("button");cancel.className="btn danger";cancel.textContent="Cancel";
    cancel.onclick=()=>{let refund_note="";if(o.payment_status==="paid"){refund_note=prompt("Paid order: enter refund reference / refund handling note (required):")||"";if(refund_note.trim().length<5){toast("A refund note is required to cancel a paid order.",true);return}}decide("cancel",{refund_note},"Cancel order")};actions.append(cancel);
   }

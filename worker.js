@@ -926,12 +926,28 @@ function getCheckoutConfig(env) {
   return json({ turnstile_site_key: env.TURNSTILE_SECRET ? (env.TURNSTILE_SITE_KEY || "") : "" });
 }
 
+// Manual UPI adapter boundary. A future gateway can replace this adapter
+// and the shared reference-registration helper without changing order state logic.
+function getManualUPIPaymentDetails(env, amount = 0, note = "") {
+  return {
+    method: "manual_upi",
+    id: String(env.UPI_ID || ""),
+    name: String(env.UPI_PAYEE_NAME || env.PAYEE_NAME || "DO DESI OFFICIALS"),
+    amount: Number(amount || 0),
+    note: String(note || "")
+  };
+}
+
+function paymentReferenceInsertStatement(env, utr, source, recordId, submittedAt = new Date().toISOString()) {
+  return env.DB.prepare(`
+    INSERT INTO payment_references (utr, source, record_id, submitted_at)
+    VALUES (?, ?, ?, ?)
+  `).bind(utr, source, recordId, submittedAt);
+}
+
 function getMembershipPlans(env) {
-  return json({
-    plans: MEMBERSHIP_PLANS,
-    upi_id: env.UPI_ID || "",
-    payee: env.PAYEE_NAME || "DESI OFFICIALS"
-  });
+  const payment = getManualUPIPaymentDetails(env);
+  return json({ plans: MEMBERSHIP_PLANS, upi_id: payment.id, payee: payment.name, payment_method: payment.method });
 }
 
 async function submitMembershipPayment(request, env) {
@@ -956,10 +972,7 @@ async function submitMembershipPayment(request, env) {
   const paymentId = randomString(18);
   try {
     await env.DB.batch([
-      env.DB.prepare(`
-        INSERT INTO payment_references (utr, source, record_id, submitted_at)
-        VALUES (?, 'membership', ?, CURRENT_TIMESTAMP)
-      `).bind(utr, paymentId),
+      paymentReferenceInsertStatement(env, utr, "membership", paymentId),
       env.DB.prepare(`
         INSERT INTO membership_payments (
           id, customer_id, plan, amount, utr, status, created_at
@@ -1351,8 +1364,8 @@ async function createStoreOrder(request, env) {
     env.DB.prepare(`
       INSERT INTO store_orders (
         id, customer_name, customer_phone, delivery_pincode,
-        delivery_address, total_amount, order_status, payment_status, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, 'awaiting_payment', 'pending', ?)
+        delivery_address, total_amount, order_status, payment_status, created_at, stock_released_at
+      ) VALUES (?, ?, ?, ?, ?, ?, 'awaiting_payment', 'pending', ?, NULL)
     `).bind(id, name, phone, pin, address, total, createdAt),
     env.DB.prepare("DELETE FROM stock_reservation_guard"),
     env.DB.prepare("DELETE FROM order_open_limit_guard")
@@ -1414,10 +1427,7 @@ async function createStoreOrder(request, env) {
       price: line.unitPrice
     })),
     status: "awaiting_payment",
-    upi: {
-      id: String(env.UPI_ID || ""),
-      name: String(env.UPI_PAYEE_NAME || "DO DESI OFFICIALS")
-    }
+    upi: getManualUPIPaymentDetails(env, total, "DO ORDER " + id)
   }, 201);
 }
 
@@ -1444,10 +1454,7 @@ async function submitStoreOrderPayment(request, env) {
   const now = new Date().toISOString();
   try {
     const result = await env.DB.batch([
-      env.DB.prepare(`
-        INSERT INTO payment_references (utr, source, record_id, submitted_at)
-        VALUES (?, 'store', ?, ?)
-      `).bind(utr, id, now),
+      paymentReferenceInsertStatement(env, utr, "store", id, now),
       env.DB.prepare(`
         UPDATE store_orders
         SET payment_reference = ?, payment_status = 'submitted',
@@ -2535,25 +2542,30 @@ async function decideStoreOrder(request, env, id, adminEmail) {
     }
     const rejectReason = String(body.reject_reason || "").trim().slice(0, 500);
     if (rejectReason.length < 3) return json({ error: "Enter a reason before rejecting this payment." }, 400);
-    statements = [
-      env.DB.prepare(`
-        UPDATE store_orders
-        SET payment_status = 'rejected', order_status = 'payment_rejected',
+    if (order.stock_released_at === "legacy-not-reserved") {
+      statements = [env.DB.prepare(`
+        UPDATE store_orders SET payment_status = 'rejected', order_status = 'payment_rejected',
+          verified_by = ?, decided_at = ?, reject_reason = ?, updated_at = ?
+        WHERE id = ? AND payment_status = 'submitted' AND payment_reference IS NOT NULL
+          AND stock_released_at = 'legacy-not-reserved'
+      `).bind(adminEmail, now, rejectReason, now, id)];
+    } else {
+      statements = [
+        env.DB.prepare(`
+          UPDATE store_orders SET payment_status = 'rejected', order_status = 'payment_rejected',
             verified_by = ?, decided_at = ?, reject_reason = ?, stock_released_at = ?, updated_at = ?
-        WHERE id = ? AND order_status <> 'cancelled'
-          AND payment_status = 'submitted' AND payment_reference IS NOT NULL
-          AND stock_released_at IS NULL
-      `).bind(adminEmail, now, rejectReason, marker, now, id),
-      env.DB.prepare(`
-        UPDATE product_inventory
-        SET stock = stock + (
-          SELECT COALESCE(SUM(oi.quantity), 0) FROM store_order_items oi
-          WHERE oi.order_id = ? AND oi.product_id = product_inventory.product_id
-            AND oi.size = product_inventory.size
-        ), updated_at = ?
-        WHERE EXISTS (SELECT 1 FROM store_orders so WHERE so.id = ? AND so.stock_released_at = ?)
-      `).bind(id, now, id, marker)
-    ];
+          WHERE id = ? AND order_status <> 'cancelled' AND payment_status = 'submitted'
+            AND payment_reference IS NOT NULL AND stock_released_at IS NULL
+        `).bind(adminEmail, now, rejectReason, marker, now, id),
+        env.DB.prepare(`
+          UPDATE product_inventory SET stock = stock + (
+            SELECT COALESCE(SUM(oi.quantity), 0) FROM store_order_items oi
+            WHERE oi.order_id = ? AND oi.product_id = product_inventory.product_id AND oi.size = product_inventory.size
+          ), updated_at = ?
+          WHERE EXISTS (SELECT 1 FROM store_orders so WHERE so.id = ? AND so.stock_released_at = ?)
+        `).bind(id, now, id, marker)
+      ];
+    }
   } else if (action === "cancel") {
     if (["shipped", "delivered"].includes(order.order_status)) {
       return json({ error: "A shipped or delivered order cannot be cancelled here." }, 409);
@@ -2562,27 +2574,31 @@ async function decideStoreOrder(request, env, id, adminEmail) {
     if (order.payment_status === "paid" && refundNote.length < 5) {
       return json({ error: "A paid order can only be cancelled with an explicit refund note." }, 400);
     }
-    if (order.stock_released_at) {
-      return json({ error: "Stock for this order has already been released." }, 409);
-    }
-    statements = [
-      env.DB.prepare(`
-        UPDATE store_orders
-        SET order_status = 'cancelled', refund_note = ?, verified_by = ?,
-            decided_at = ?, stock_released_at = ?, updated_at = ?
+    const legacyOrder = order.stock_released_at === "legacy-not-reserved";
+    if (order.stock_released_at && !legacyOrder) return json({ error: "Stock for this order has already been released." }, 409);
+    if (legacyOrder) {
+      statements = [env.DB.prepare(`
+        UPDATE store_orders SET order_status = 'cancelled', refund_note = ?, verified_by = ?,
+          decided_at = ?, updated_at = ?
         WHERE id = ? AND order_status NOT IN ('shipped', 'delivered', 'cancelled')
-          AND stock_released_at IS NULL
-      `).bind(refundNote || null, adminEmail, now, marker, now, id),
-      env.DB.prepare(`
-        UPDATE product_inventory
-        SET stock = stock + (
-          SELECT COALESCE(SUM(oi.quantity), 0) FROM store_order_items oi
-          WHERE oi.order_id = ? AND oi.product_id = product_inventory.product_id
-            AND oi.size = product_inventory.size
-        ), updated_at = ?
-        WHERE EXISTS (SELECT 1 FROM store_orders so WHERE so.id = ? AND so.stock_released_at = ?)
-      `).bind(id, now, id, marker)
-    ];
+          AND stock_released_at = 'legacy-not-reserved'
+      `).bind(refundNote || null, adminEmail, now, now, id)];
+    } else {
+      statements = [
+        env.DB.prepare(`
+          UPDATE store_orders SET order_status = 'cancelled', refund_note = ?, verified_by = ?,
+            decided_at = ?, stock_released_at = ?, updated_at = ?
+          WHERE id = ? AND order_status NOT IN ('shipped', 'delivered', 'cancelled') AND stock_released_at IS NULL
+        `).bind(refundNote || null, adminEmail, now, marker, now, id),
+        env.DB.prepare(`
+          UPDATE product_inventory SET stock = stock + (
+            SELECT COALESCE(SUM(oi.quantity), 0) FROM store_order_items oi
+            WHERE oi.order_id = ? AND oi.product_id = product_inventory.product_id AND oi.size = product_inventory.size
+          ), updated_at = ?
+          WHERE EXISTS (SELECT 1 FROM store_orders so WHERE so.id = ? AND so.stock_released_at = ?)
+        `).bind(id, now, id, marker)
+      ];
+    }
   } else {
     if (order.payment_status !== "paid") {
       return json({ error: "Verify payment before fulfilment updates." }, 409);

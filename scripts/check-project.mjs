@@ -158,7 +158,7 @@ try {
   });
   await page.goto("http://127.0.0.1:" + server.address().port + "/", { waitUntil:"networkidle" });
   await page.evaluate(()=>{CONFIG.WHATSAPP="919000000000"});
-  await page.locator("#trackOrderForm input[name="order_id"]".replace('"order_id"','"order_id"')).fill("a".repeat(24));
+  await page.locator('#trackOrderForm input[name="order_id"]').fill("a".repeat(24));
   await page.locator('#trackOrderForm input[name="phone_last4"]').fill("1234");
   await page.locator("#trackOrderForm button[type=submit]").click();
   await page.locator("#trackOrderResult").waitFor({state:"visible"});
@@ -279,6 +279,7 @@ assert.ok(worker.includes("UPDATE product_inventory") && worker.includes("SET st
 assert.ok(worker.includes("stock_reservation_guard") && worker.includes("await env.DB.batch(statements)"),"Stock reservation and order writes must share an atomic D1 batch");
 assert.ok(!worker.includes('DELETE FROM product_inventory WHERE product_id = ?'),"Inventory edits must not delete rows holding order reservations");
 assert.ok(worker.includes("stock_released_at IS NULL") && worker.includes("stock_released_at = ?"),"Stock release must be guarded against double restoration");
+assert.ok(paymentMigration.includes("DEFAULT 'legacy-not-reserved'") && worker.includes("stock_released_at = 'legacy-not-reserved'"),"Pre-migration orders must not restore stock they never reserved");
 assert.ok(worker.includes("payment_reference IS NULL") && worker.includes("created_at < ?"),"Expiry must target only stale orders without a submitted UTR");
 assert.ok(worker.includes("async scheduled(") && worker.includes("expireStaleStoreOrders"),"Worker scheduled handler must run order expiry");
 assert.ok(worker.includes("order_status === \"cancelled\"") && worker.includes("Only active orders with a submitted UTR can be verified"),"Cancelled orders must not be verified");
@@ -286,6 +287,7 @@ assert.ok(worker.includes("paid order can only be cancelled with an explicit ref
 assert.ok(worker.includes("verified_by = ?") && worker.includes("decided_at = ?") && worker.includes("reject_reason"),"Admin decision audit fields must be written");
 assert.ok(worker.includes("normalizeUPIReference") && worker.includes("/^\\d{12}$/"),"Store and membership must share the 12-digit UTR validator");
 assert.ok(worker.includes("payment_references") && paymentMigration.includes("utr TEXT PRIMARY KEY"),"Store and membership UTRs must share a unique reference registry");
+assert.ok(worker.includes("getManualUPIPaymentDetails") && worker.includes("paymentReferenceInsertStatement") && readFileSync("index.html","utf8").includes("buildUPIPaymentIntent"),"UPI adapter functions must isolate payment handoff and reference registration");
 assert.ok(worker.includes("rateLimitRequest") && worker.includes("RATE_LIMITER") && worker.includes("rate_limit_events"),"IP rate limiting must support Cloudflare binding and D1 fallback");
 assert.ok(worker.includes("verifyTurnstileIfEnabled") && worker.includes("TURNSTILE_SECRET"),"Turnstile must be optional and secret-gated");
 assert.ok(worker.includes("phone_last4") && worker.includes("substr(customer_phone, -4)"),"Public order lookup must require matching phone last four");

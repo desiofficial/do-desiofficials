@@ -924,7 +924,7 @@ const STATUS={
 };
 const myOrders=()=>store.get("do-orders",[]);
 function putOrder(o){store.set("do-orders",[o,...myOrders().filter(x=>x.id!==o.id)].slice(0,30))}
-const upiLink=(vpa,name,amt,note)=>`upi://pay?pa=${encodeURIComponent(vpa)}&pn=${encodeURIComponent(name)}&am=${amt.toFixed(2)}&cu=INR&tn=${encodeURIComponent(note)}`;
+const buildUPIPaymentIntent=(vpa,name,amt,note)=>`upi://pay?pa=${encodeURIComponent(vpa)}&pn=${encodeURIComponent(name)}&am=${amt.toFixed(2)}&cu=INR&tn=${encodeURIComponent(note)}`;
 async function postJSON(url,body){
   let r;try{r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)})}catch{return{net:true}}
   let data=null;try{data=await r.json()}catch{}
@@ -990,7 +990,7 @@ function openPay(o){
     b.append(el("p",{class:"note"},"UPI checkout is temporarily unavailable. Your order has not been charged. Please contact DO."));
     payDlg.showModal();return;
   }
-  const link=upiLink(upiId,upiName,o.total,"DO ORDER "+o.id);
+  const link=buildUPIPaymentIntent(upiId,upiName,o.total,"DO ORDER "+o.id);
   b.append(el("p",{class:"eyebrow"},"Order #"+o.id),el("p",{class:"payamt"},inr(o.total)));
   if(o.offline){
     b.append(el("p",{class:"note"},"Manual order — not confirmed until DO replies. This older offline record is not a confirmed online order."));

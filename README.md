@@ -58,6 +58,37 @@ Preview variables and secrets are configured separately from Production. Keep OA
 
 The storefront creates orders using server-side product prices and checks per-size inventory. UPI handoff and customer-entered references do not confirm a payment. An authorised administrator must verify payment against the merchant's actual payment records before approving an order. Do not treat screenshots or redirects as payment confirmation.
 
+## Manual UPI payment runbook
+
+DO currently uses direct UPI intent + QR and manual UTR review. There is no payment gateway or automatic bank confirmation.
+
+### Verify a payment in about 60 seconds
+
+1. Open **Admin → Orders** and note the expected amount, submitted 12-digit UTR, customer phone and submission time.
+2. Open the merchant bank / UPI app and search the exact UTR in credited transactions.
+3. Match all three: **UTR, exact credited amount, and credit time**. Confirm the payee account is the DO account.
+4. Only when all details match, select **Verify**. The order moves to processing. A screenshot or customer message is not proof of credit.
+5. If any value does not match, select **Reject**, enter a reason, and contact the customer before taking further payment action.
+
+### Mismatched amounts and refunds
+
+Never verify a partial, excess, missing or mismatched credit. Reject the submitted reference with a clear reason and contact the customer to resolve it. For a paid order, use **Cancel** only after the refund has actually been handled; the admin must enter the refund reference / handling note. Keep the bank transaction record with the order.
+
+### 24-hour expiry
+
+Orders awaiting payment with no submitted UTR expire after 24 hours. The hourly Worker Cron marks them cancelled and restores their reserved stock once. An order with a submitted UTR is never auto-expired; it remains for admin review. Orders created before this hardening migration are marked as legacy (they did not reserve stock), so they are not auto-expired or stock-restored by this release.
+
+## When DO gets a merchant account
+
+Keep the storefront and order state machine. Replace only these payment adapter boundaries:
+
+- Worker getManualUPIPaymentDetails() — create a gateway checkout/session and return the client-safe payment details.
+- Browser buildUPIPaymentIntent() — redirect/open the provider checkout instead of constructing a UPI intent.
+- Worker paymentReferenceInsertStatement() plus the manual UTR submission path in submitStoreOrderPayment() / submitMembershipPayment() — store provider payment IDs/webhooks instead of customer-entered references.
+- Admin decideStoreOrder() / decideMembershipPayment() manual verification steps — consume verified gateway status/webhook data. Keep stock reservation, expiry, audit and fulfilment rules intact.
+
+Do not enable gateway payments until the merchant account, webhook signature verification, refund workflow and reconciliation are configured and tested.
+
 ## Automated validation
 
 GitHub Actions runs:
