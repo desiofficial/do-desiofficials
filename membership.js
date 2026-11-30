@@ -542,8 +542,11 @@
 
     const utr = h("input", {
       name: "utr",
-      placeholder: "UPI transaction / UTR number",
-      maxlength: "22",
+      placeholder: "12-digit UTR / UPI reference number",
+      maxlength: "12",
+      minlength: "12",
+      pattern: "[0-9]{12}",
+      inputmode: "numeric",
       required: "",
       autocomplete: "off"
     });
@@ -577,7 +580,7 @@
         }
       }
     },
-      h("label", {}, "UPI transaction reference", utr),
+      h("label", {}, "12-digit UTR / UPI reference (shown in your UPI app)", utr),
 
       h("button", {
         class: "dm-btn",
@@ -589,7 +592,7 @@
 
     modal(`${plan.label} · ₹${plan.price}`,
       h("p", { class: "dm-dim" },
-        "Pay using GPay, PhonePe, Paytm, BHIM or another UPI app."
+        "Pay using GPay, PhonePe, Paytm, BHIM or another UPI app. After paying, open transaction details and copy the 12-digit UTR / UPI Ref No."
       ),
 
       canvas,

@@ -950,67 +950,40 @@ async function submitMembershipPayment(request, env) {
     return json({ error: "Too many payment submissions. Please wait a few minutes and try again." }, 429);
   }
   const auth = await requireCustomer(request, env);
-
   if (auth.error) return auth.error;
-
   const body = await readJSON(request);
-
   const planKey = String(body.plan || "");
   const plan = MEMBERSHIP_PLANS[planKey];
-  const utr = String(body.utr || "").trim().toUpperCase();
-
-  if (!plan) {
-    return json({
-      error: "Please choose a valid membership plan."
-    }, 400);
-  }
-
-  if (!/^[A-Z0-9]{10,22}$/.test(utr)) {
-    return json({
-      error: "Enter the UPI transaction / UTR number (10–22 letters or digits)."
-    }, 400);
-  }
-
+  const utr = normalizeUPIReference(body.utr);
+  if (!plan) return json({ error: "Please choose a valid membership plan." }, 400);
+  if (!utr) return json({ error: "Enter the 12-digit UTR / UPI reference number shown in your payment app." }, 400);
   const open = await env.DB.prepare(`
-    SELECT COUNT(*) AS total
-    FROM membership_payments
-    WHERE customer_id = ?
-      AND status = 'pending'
+    SELECT COUNT(*) AS total FROM membership_payments
+    WHERE customer_id = ? AND status = 'pending'
   `).bind(auth.user.customerId).first();
-
   if (Number(open?.total || 0) >= 3) {
-    return json({
-      error: "You already have payments awaiting approval."
-    }, 429);
+    return json({ error: "You already have payments awaiting approval." }, 429);
   }
-
+  const paymentId = randomString(18);
   try {
-    await env.DB.prepare(`
-      INSERT INTO membership_payments (
-        id, customer_id, plan, amount, utr, status, created_at
-      )
-      VALUES (?, ?, ?, ?, ?, 'pending', CURRENT_TIMESTAMP)
-    `).bind(
-      randomString(18),
-      auth.user.customerId,
-      planKey,
-      plan.price,
-      utr
-    ).run();
-
+    await env.DB.batch([
+      env.DB.prepare(`
+        INSERT INTO payment_references (utr, source, record_id, submitted_at)
+        VALUES (?, 'membership', ?, CURRENT_TIMESTAMP)
+      `).bind(utr, paymentId),
+      env.DB.prepare(`
+        INSERT INTO membership_payments (
+          id, customer_id, plan, amount, utr, status, created_at
+        ) VALUES (?, ?, ?, ?, ?, 'pending', CURRENT_TIMESTAMP)
+      `).bind(paymentId, auth.user.customerId, planKey, plan.price, utr)
+    ]);
   } catch (error) {
     if (String(error.message || "").includes("UNIQUE")) {
-      return json({
-        error: "This transaction number was already submitted."
-      }, 409);
+      return json({ error: "This 12-digit UPI reference has already been submitted." }, 409);
     }
     return databaseError(error);
   }
-
-  return json({
-    success: true,
-    message: "Payment submitted. We'll confirm it shortly."
-  }, 201);
+  return json({ success: true, message: "Payment submitted. We'll confirm it shortly." }, 201);
 }
 
 async function adminMembershipPayments(env) {
@@ -1221,6 +1194,11 @@ function storeOrderId() {
     crypto.getRandomValues(new Uint8Array(12)),
     byte => byte.toString(16).padStart(2, "0")
   ).join("");
+}
+
+function normalizeUPIReference(value) {
+  const utr = String(value || "").replace(/\s/g, "");
+  return /^\d{12}$/.test(utr) ? utr : null;
 }
 
 async function rateLimitRequest(request, env, scope, max = 6, windowSeconds = 600) {
@@ -1457,65 +1435,53 @@ async function submitStoreOrderPayment(request, env) {
     return json({ error: "Too many payment submissions. Please wait a few minutes and try again." }, 429);
   }
   let body;
-  try {
-    body = await readJSON(request);
-  } catch (error) {
-    return json({ error: errorMessage(error) }, 400);
-  }
-
+  try { body = await readJSON(request); }
+  catch (error) { return json({ error: errorMessage(error) }, 400); }
   const id = String(body.id || "").trim();
-  const utr = String(body.utr || "").replace(/\s/g, "");
-
-  if (!/^[a-f0-9]{24}$/i.test(id) || !/^\d{12}$/.test(utr)) {
-    return json({ error: "A valid order ID and 12-digit payment reference are required." }, 400);
+  const utr = normalizeUPIReference(body.utr);
+  if (!/^[a-f0-9]{24}$/i.test(id) || !utr) {
+    return json({ error: "Enter the 12-digit UTR / UPI reference number from your payment app." }, 400);
   }
-
   const order = await env.DB.prepare(`
-    SELECT id, payment_status, payment_reference
-    FROM store_orders
-    WHERE id = ?
-    LIMIT 1
+    SELECT id, order_status, payment_status, payment_reference
+    FROM store_orders WHERE id = ? LIMIT 1
   `).bind(id).first();
-
   if (!order) return json({ error: "Order not found." }, 404);
-  if (order.payment_status === "paid") {
-    return json({ error: "This order has already been marked as paid." }, 409);
-  }
-  const duplicateReference = await env.DB.prepare(`
-    SELECT id FROM store_orders WHERE payment_reference = ? AND id <> ? LIMIT 1
-  `).bind(utr, id).first();
-  if (duplicateReference) {
-    return json({ error: "This UPI reference has already been submitted for another order." }, 409);
-  }
-  if (order.payment_reference === utr) {
-    return json({ success: true, status: "payment_submitted" });
-  }
-  if (order.payment_reference) {
-    return json({ error: "A payment reference has already been submitted for this order." }, 409);
-  }
-
+  if (order.order_status === "cancelled") return json({ error: "This order is cancelled and cannot accept a payment reference." }, 409);
+  if (order.payment_status === "paid") return json({ error: "This order has already been marked as paid." }, 409);
+  if (order.payment_reference) return json({ error: "A payment reference has already been submitted for this order." }, 409);
+  const now = new Date().toISOString();
   try {
-    const result = await env.DB.prepare(`
-      UPDATE store_orders
-      SET payment_reference = ?,
-          payment_status = 'submitted',
-          order_status = 'payment_submitted',
-          payment_submitted_at = ?
-      WHERE id = ?
-        AND payment_status = 'pending'
-        AND payment_reference IS NULL
-    `).bind(utr, new Date().toISOString(), id).run();
-
-    if (!result.meta?.changes) {
+    const result = await env.DB.batch([
+      env.DB.prepare(`
+        INSERT INTO payment_references (utr, source, record_id, submitted_at)
+        VALUES (?, 'store', ?, ?)
+      `).bind(utr, id, now),
+      env.DB.prepare(`
+        UPDATE store_orders
+        SET payment_reference = ?, payment_status = 'submitted',
+            order_status = 'payment_submitted', payment_submitted_at = ?
+        WHERE id = ? AND order_status <> 'cancelled'
+          AND payment_status = 'pending' AND payment_reference IS NULL
+      `).bind(utr, now, id),
+      env.DB.prepare(`
+        INSERT INTO payment_reference_guard (ok)
+        VALUES (CASE WHEN changes() = 1 THEN 1 ELSE 0 END)
+      `),
+      env.DB.prepare("DELETE FROM payment_reference_guard")
+    ]);
+    if (!result?.[1]?.meta?.changes) {
       return json({ error: "Payment reference could not be saved. Refresh the order and try again." }, 409);
     }
   } catch (error) {
     if (String(error?.message || "").includes("UNIQUE")) {
-      return json({ error: "This UPI reference has already been submitted for another order." }, 409);
+      return json({ error: "This 12-digit UPI reference has already been submitted." }, 409);
+    }
+    if (String(error?.message || "").includes("payment_reference_guard")) {
+      return json({ error: "This order can no longer accept a payment reference." }, 409);
     }
     return databaseError(error);
   }
-
   return json({ success: true, status: "payment_submitted" });
 }
 

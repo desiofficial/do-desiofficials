@@ -17,3 +17,25 @@ CREATE TABLE IF NOT EXISTS rate_limit_events (
 CREATE TABLE IF NOT EXISTS order_open_limit_guard (
   ok INTEGER NOT NULL CHECK (ok = 1)
 );
+
+CREATE TABLE IF NOT EXISTS payment_references (
+  utr TEXT PRIMARY KEY,
+  source TEXT NOT NULL CHECK (source IN ('store', 'membership')),
+  record_id TEXT NOT NULL,
+  submitted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS payment_reference_guard (
+  ok INTEGER NOT NULL CHECK (ok = 1)
+);
+CREATE INDEX IF NOT EXISTS idx_payment_references_record
+  ON payment_references(source, record_id);
+-- Preserve existing references; OR IGNORE safely keeps the first record if
+-- historical store and membership data already contain the same reference.
+INSERT OR IGNORE INTO payment_references (utr, source, record_id, submitted_at)
+SELECT payment_reference, 'store', id, COALESCE(payment_submitted_at, created_at)
+FROM store_orders
+WHERE payment_reference IS NOT NULL AND payment_reference <> '';
+INSERT OR IGNORE INTO payment_references (utr, source, record_id, submitted_at)
+SELECT UPPER(TRIM(utr)), 'membership', id, COALESCE(created_at, CURRENT_TIMESTAMP)
+FROM membership_payments
+WHERE utr IS NOT NULL AND TRIM(utr) <> '';
