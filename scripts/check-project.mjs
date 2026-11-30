@@ -8,11 +8,11 @@ import { chromium } from "playwright";
 for (const file of ["index.html", "admin.html", "worker.js"]) {
   const source = readFileSync(file, "utf8");
   if (file === "worker.js") {
-    new Script(source.replace(/\\bexport\\s+default\\s+/, "const __worker = "), { filename: file });
+    new Script(source.replace(/\bexport\s+default\s+/, "const __worker = "), { filename: file });
   } else {
     let count = 0;
-    for (const [, attrs, code] of source.matchAll(/<script\\b([^>]*)>([\\s\\S]*?)<\\/script>/gi)) {
-      if (/application\\/(?:ld\\+)?json/i.test(attrs)) continue;
+    for (const [, attrs, code] of source.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+      if (/application\/(?:ld\+)?json/i.test(attrs)) continue;
       new Script(code, { filename: file + " inline script " + (++count) });
     }
   }
@@ -94,7 +94,7 @@ try {
   await page.mouse.move(rect.x + rect.width * .25, rect.y + rect.height * .5, { steps: 8 });
   await page.mouse.up();
   await page.waitForFunction(oldSrc => document.querySelector("#uniquePh img")?.src !== oldSrc, before);
-  assert.match(await viewer.locator("img").getAttribute("src"), /frame-\\d+\\.webp$/, "Dragging changes the active 360 frame");
+  assert.match(await viewer.locator("img").getAttribute("src"), /frame-\d+\.webp$/, "Dragging changes the active 360 frame");
   assert.deepEqual(errors, [], "No page or console errors during storefront tests");
   console.log("PASS browser: product render, size selection, cart add, dialog X, DO Uniform quick-buy, and 360° drag on local HTTP server");
 } finally {
