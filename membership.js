@@ -666,7 +666,7 @@
     }
 
     box.replaceChildren(
-      ...Object.entries(S.cfg.plans).map(([key, plan]) => {
+      ...Object.entries(S.cfg.plans).filter(([key]) => key !== "infinite").map(([key, plan]) => {
         const months = key === "m12" ? 12 : key === "m6" ? 6 : 1;
         const saving = S.cfg.plans.m1.price * months - plan.price;
 
