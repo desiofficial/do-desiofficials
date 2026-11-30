@@ -18,7 +18,7 @@
       const active=i===index;
       item.classList.toggle("is-active",active);
       item.setAttribute("aria-pressed",String(active));
-      const labelNode=[...item.childNodes].find(node=>node.nodeType===3);
+      const labelNode=[...item.childNodes].find(node=>node.nodeType===3&&node.textContent.trim());
       if(labelNode)labelNode.nodeValue=" "+destinations[i].title+" ";
     });
     description.textContent=destination.copy;
