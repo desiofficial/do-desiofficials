@@ -31,10 +31,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '20'
-          cache: npm
 
-      - name: Install locked dependencies
-        run: npm ci
+      - name: Install dependencies (repository has no lockfile)
+        run: npm install --no-package-lock --no-audit --no-fund
 
       - name: Validate migration file and Cloudflare credentials
         shell: bash
