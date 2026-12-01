@@ -1,0 +1,2 @@
+/store/img/*  /img/:splat  301
+/store/fonts/*  /fonts/:splat  301

@@ -35,12 +35,20 @@
   const firstName = () => (user?.name || "").split(" ")[0] || "member";
   const initials = n => String(n || "DO").split(/\s+/).map(x => x[0]).join("").slice(0, 2).toUpperCase();
 
-  $("#menuBtn").addEventListener("click", () => { const n = $("#nav"); const o = n.classList.toggle("open"); $("#menuBtn").setAttribute("aria-expanded", o); });
-  $("#nav").addEventListener("click", e => { if (e.target.closest("a,button")) $("#nav").classList.remove("open"); });
+  /* Full menu (all screen sizes). 09 = the classic DO store. */
+  const MENU = [["#/shop", "Shop all", "Every live piece"], ["#/shop?c=unique-do", "Unique DO", "One-of-one pieces, bid with your DO ID"], ["#/lookbook", "Lookbook", "The campaigns"], ["#/account/membership", "Membership", "Plans from ₹99"], ["#/account/orders", "Orders & tracking", "Pay by UPI, track status"], ["#/account/saved", "Saved", "Pieces you hearted"], ["#/themes", "Style & themes", "Colour themes and layouts"], ["#/account", "My DO ID", "Account, bids and settings"], ["/classic/", "Classic DO store", "The original DO site"]];
+  function renderMenu() {
+    const here = location.hash || "#/";
+    $("#menuBody").innerHTML = `<nav class="mlist" aria-label="Menu">${MENU.map(([h, t, d], i) => `<a href="${h}" ${h === here ? 'aria-current="page"' : ""} ${h.startsWith("/") ? "" : "data-close-panel"}><em>${String(i + 1).padStart(2, "0")}</em><span><b>${esc(t)}${h.startsWith("/") ? " ↗" : ""}</b><small>${esc(d)}</small></span></a>`).join("")}</nav>`;
+    $("#menuFoot").innerHTML = user
+      ? `<div class="m-user">${avatar(user, 36)}<div><b>${esc(user.name)}</b><span>${esc(user.email || "")}</span></div></div><button class="btn block" type="button" data-signout>Sign out</button>`
+      : `<button class="btn solid block" type="button" data-signin>Sign in / Create DO ID</button>`;
+  }
+  $("#menuBtn").addEventListener("click", () => { renderMenu(); openPanel("#menuDrawer"); $("#menuBtn").setAttribute("aria-expanded", "true"); });
 
   /* ---------- Panels (bag, style) ---------- */
   function openPanel(id) { closePanels(); $(id).classList.add("open"); $("#scrim").classList.add("open"); $(id).setAttribute("aria-hidden", "false"); }
-  function closePanels() { $$(".drawer").forEach(d => { d.classList.remove("open"); d.setAttribute("aria-hidden", "true"); }); $("#scrim").classList.remove("open"); closeAcctMenu(); }
+  function closePanels() { $$(".drawer").forEach(d => { d.classList.remove("open"); d.setAttribute("aria-hidden", "true"); }); $("#scrim").classList.remove("open"); $("#menuBtn")?.setAttribute("aria-expanded", "false"); closeAcctMenu(); }
   const openBag = () => { renderBag(); openPanel("#drawer"); };
   const openStyle = () => { renderStyle(); openPanel("#styleDrawer"); };
   $("#bagBtn").addEventListener("click", openBag);
@@ -104,7 +112,7 @@
       <a href="#/account/bids" role="menuitem">My bids</a>
       <a href="#/account/membership" role="menuitem">Membership</a>
       <button type="button" role="menuitem" data-open-style>Style &amp; theme</button>
-      ${user.role === "admin" ? `<a href="admin.html" role="menuitem">Admin studio</a>` : ""}
+      ${user.role === "admin" ? `<a href="studio.html" role="menuitem">Admin studio</a>` : ""}
       <button type="button" role="menuitem" class="am-out" data-signout>Sign out</button>` : "";
   }
   function closeAcctMenu() { $("#acctMenu").hidden = true; $("#acctBtn").setAttribute("aria-expanded", "false"); }
@@ -357,7 +365,7 @@
         <p class="pdp-desc">${esc(p.description)}</p>
         <div class="pdp-social">${heart(p, true)}<button class="chip" data-share="${p.id}" data-via="wa"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16" aria-hidden="true"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3Zm0 1.6a7.4 7.4 0 1 1-3.8 13.8l-.3-.2-2.7.7.7-2.6-.2-.3A7.4 7.4 0 0 1 12 4.6Zm-3 3.6c-.2 0-.5 0-.7.3-.2.3-.9.9-.9 2.1s.9 2.4 1 2.6c.1.2 1.8 2.8 4.4 3.8 2.2.9 2.6.7 3.1.7.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.2-.2-.5-.3l-1.7-.8c-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6 6 0 0 1-3-2.6c-.2-.4.2-.3.6-1.1.1-.1 0-.3 0-.4l-.8-1.9c-.2-.5-.4-.4-.6-.4H9Z"/></svg>Share on WhatsApp</button><button class="chip" data-share="${p.id}">Copy link</button></div>
         ${auction ? `<div class="fit-finder"><b>Members-only auction</b><p class="note" style="margin-top:6px">${user ? `You're signed in as ${esc(user.name)}. Bids run through your DO member account so they stay tied to your verified ID.` : "Sign in with your DO ID to place a bid."}</p></div>
-          ${user ? `<a class="btn solid block" href="/#unique">Bid with my DO ID →</a>` : `<button class="btn solid block" data-signin>Sign in to bid</button>`}` : `
+          ${user ? `<a class="btn solid block" href="/classic/#unique">Bid with my DO ID →</a>` : `<button class="btn solid block" data-signin>Sign in to bid</button>`}` : `
         <div><div style="display:flex;justify-content:space-between;margin-bottom:10px"><span class="eyebrow">Select size</span><span class="note" id="stockNote"></span></div>
           <div class="size-grid" role="radiogroup" aria-label="Size">${sizes.map(s => { const n = Number(p.stock[s] || 0); return `<button class="size ${n > 0 && n <= 3 ? "low" : ""}" role="radio" aria-checked="false" aria-pressed="false" data-size="${esc(s)}" ${n > 0 ? "" : "disabled"}>${esc(s)}<small>${n > 0 ? (n <= 3 ? n + " left" : "In stock") : "Sold out"}</small></button>`; }).join("")}</div></div>
         <details class="fit-finder"><summary>Not sure? Find my size</summary>
@@ -612,7 +620,7 @@
     }
     if (tab === "bids") {
       const bids = await S.myBids();
-      body.innerHTML = bids.length ? `<div class="olist">${bids.map(b => { const win = Number(b.amount) >= Number(b.highest_bid); return `<div class="orow"><div><b>${esc(b.product_name)}</b><span>${fmtDate(b.created_at)}${b.auction_end ? " · ends " + fmtDate(b.auction_end) : ""}</span></div><div class="orow-mid"><span class="pill ${win ? "ok" : "bad"}">${win ? "Highest bid" : "Outbid"}</span></div><b class="price">${S.inr(b.amount)}</b><a class="btn small ghost" href="/#unique">${win ? "View" : "Bid again"}</a></div>`; }).join("")}</div>`
+      body.innerHTML = bids.length ? `<div class="olist">${bids.map(b => { const win = Number(b.amount) >= Number(b.highest_bid); return `<div class="orow"><div><b>${esc(b.product_name)}</b><span>${fmtDate(b.created_at)}${b.auction_end ? " · ends " + fmtDate(b.auction_end) : ""}</span></div><div class="orow-mid"><span class="pill ${win ? "ok" : "bad"}">${win ? "Highest bid" : "Outbid"}</span></div><b class="price">${S.inr(b.amount)}</b><a class="btn small ghost" href="/classic/#unique">${win ? "View" : "Bid again"}</a></div>`; }).join("")}</div>`
         : `<div class="empty"><b>No bids yet</b>Unique DOs are one-of-one pieces auctioned to members.<br><a class="btn solid" href="#/shop?c=unique-do" style="margin-top:16px">See Unique DOs</a></div>`;
       return;
     }
@@ -623,7 +631,7 @@
         <h3 class="h3">${cur ? `You're a ${esc(cur.level)} member` : "Become a DO member"}</h3>
         <p class="note" style="font-size:14px;margin:6px 0 18px">${cur ? (cur.expires_at ? "Active until " + fmtDate(cur.expires_at) + "." : "Your membership is active.") : "Members get early access to drops and can bid on Unique DOs."}${m?.pending_payments ? ` ${m.pending_payments} payment awaiting review.` : ""}</p>
         <div class="plans">${planCards(plans)}</div>
-        <a class="btn solid" href="/#membership" style="margin-top:18px">${cur ? "Renew or upgrade" : "Join with UPI"} →</a>
+        <a class="btn solid" href="/classic/#membership" style="margin-top:18px">${cur ? "Renew or upgrade" : "Join with UPI"} →</a>
         <p class="note" style="margin-top:8px">Payment uses the existing DO membership checkout, verified by the DO team.</p>
       </div></div>`;
       return;
@@ -651,19 +659,8 @@
 
   function themes() {
     const cur = S.theme(), lay = S.layout();
-    const ideas = [
-      ["Built", "One price everywhere", "Cards, product page, bag, checkout and admin all use the same price rule. Unique DOs always show the starting or current bid."],
-      ["Built", "Sign in, sign out, DO ID", "Google sign-in from the header or menu, an account menu, and a digital DO ID card with your member number."],
-      ["Built", "Account hub", "Orders with UPI payment status, bids (highest or outbid), membership plans and saved address in one place."],
-      ["Built", `${THEMES.length} colour themes`, "From Frequency to Diwali Gold and Night Market. Switch the whole store mood for a festival or drop."],
-      ["Built", `${LAYOUTS.length} store layouts`, "Drop, Editorial, Hype grid and Swipe change how shoppers browse, not just the colours."],
-      ["Built", "Recently viewed", "Signed-in shoppers pick up where they left off on the home page and in their account."],
-      ["Next", "Auto festival themes", "Switch to Diwali Gold or Holi automatically on festival dates, and back afterwards."],
-      ["Next", "Image upload to R2", "Drag a photo into the admin studio and it uploads to Cloudflare R2."],
-      ["Next", "WhatsApp order updates", "Message the customer when their payment is verified and when the order ships."]
-    ];
     return `<section class="section" style="padding-top:48px"><div class="wrap">
-      <div class="section-head"><div><p class="eyebrow">Design system</p><h2 class="display">Colour themes</h2></div><p>${THEMES.length} moods built from your campaign art, Indian festivals and street culture. Tap one to try it on the whole store.</p></div>
+      <div class="section-head"><div><p class="eyebrow">Make it yours</p><h2 class="display">Colour themes</h2></div><p>${THEMES.length} moods built from your campaign art, Indian festivals and street culture. Tap one to try it on the whole store.</p></div>
       <div class="theme-grid">${THEMES.map(t => { const light = lum(t.sw[0]) > .5; const accentTxt = lum(t.sw[2]) > .5 ? "#111" : "#fff"; return `<article class="theme-card">
         <div class="tc-top" style="background:${t.sw[0]};color:${t.sw[1]}">
           <div style="display:flex;justify-content:space-between;align-items:center"><span class="tc-pill" style="background:${t.sw[2]};color:${accentTxt}">${t.tag}</span><span style="font-family:var(--font-display);font-size:28px;font-weight:700">D<span style="color:${t.sw[2]}">O</span></span></div>
@@ -677,10 +674,6 @@
     <section class="section"><div class="wrap">
       <div class="section-head"><div><p class="eyebrow">Storefront experiences</p><h2 class="display">Store layouts</h2></div><p>Layouts change how people browse. Mix any layout with any colour theme.</p></div>
       <div class="ly-grid big">${LAYOUTS.map(l => `<button class="ly-btn" data-layout-set="${l.id}" aria-pressed="${l.id === lay}">${wireframe(l.wf)}<b>${l.name}</b><span>${l.desc}</span><em>${l.id === lay ? "Active" : "Try it"}</em></button>`).join("")}</div>
-    </div></section>
-    <section class="section"><div class="wrap">
-      <div class="section-head"><div><p class="eyebrow">Creative ideas</p><h2 class="display">What's in this build</h2></div><p>What's working on this branch, and what I'd suggest next.</p></div>
-      <div class="ideas">${ideas.map(([s, t, d]) => `<div class="idea"><span class="status ${s === "Next" ? "next" : ""}">${s === "Built" ? "Built" : "Suggested next"}</span><b>${t}</b><p>${d}</p></div>`).join("")}</div>
     </div></section>`;
   }
   function lum(hex) { const n = parseInt(hex.slice(1), 16); return ((n >> 16) * .299 + (n >> 8 & 255) * .587 + (n & 255) * .114) / 255; }
@@ -696,7 +689,7 @@
     else if (parts[0] === "checkout") { html = checkout(); bind = bindCheckout; title = "Checkout · DO"; }
     else if (parts[0] === "order") { const oid = decodeURIComponent(parts[1] || ""); html = order(oid); bind = () => bindOrder(oid); title = "Pay by UPI · DO"; }
     else if (parts[0] === "lookbook") { html = lookbook(); title = "Lookbook · DO"; }
-    else if (parts[0] === "themes") { html = themes(); title = "Themes & ideas · DO"; }
+    else if (parts[0] === "themes") { html = themes(); title = "Style & themes · DO"; }
     else if (parts[0] === "account") { const tab = parts[1] || ""; html = accountShell(tab); bind = () => { if (user) accountBody(tab); else pendingAfterSignIn = location.hash; }; title = "My account · DO"; }
     else html = `<div class="wrap"><div class="empty" style="margin:80px 0"><b>Page not found</b><a class="accent" href="#/">Go home</a></div></div>`;
     const focused = document.activeElement?.id; const caret = document.activeElement?.selectionStart;
