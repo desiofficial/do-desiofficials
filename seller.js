@@ -15,12 +15,19 @@
     orders: '<path d="M3 7h11v10H3zM14 10h4l3 3v4h-7"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/>',
     pay: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/>',
     shop: '<path d="M4 9l1.5-5h13L20 9M4 9v11h16V9M4 9h16M9 20v-6h6v6"/>',
+    plan: '<path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z"/>',
+    collab: '<path d="M4 20c0-6 4-10 8-10s8 4 8 10M8 7a4 4 0 1 0 8 0 4 4 0 1 0-8 0"/><path d="M2 12l4 2M22 12l-4 2"/>',
     help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/>'
   };
   const icon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
-  const NAV = [["dashboard", "Dashboard", "dash"], ["listings", "Listings", "list"], ["new", "Add listing", "add"], ["orders", "Orders", "orders"], ["payments", "Payments", "pay"], ["profile", "Shop profile", "shop"], ["help", "Help & policies", "help"]];
+  const NAV = [["dashboard", "Dashboard", "dash"], ["plan", "DO Seller plan", "plan"], ["collab", "Collab theme", "collab"], ["listings", "Listings", "list"], ["new", "Add listing", "add"], ["orders", "Orders", "orders"], ["payments", "Payments", "pay"], ["profile", "Shop profile", "shop"], ["help", "Help & policies", "help"]];
 
-  let state = { me: null, seller: null, stats: null, customer: null, products: null, orders: null };
+  let state = { me: null, seller: null, stats: null, customer: null, products: null, orders: null, plan: null, collab: null, offer: null, terms: null };
+  const SELLER_PLAN_KEY = "seller_m1";
+  const planActive = () => !!state.plan?.active;
+  const TEMPLATES = { frequency: ["Frequency", "#07090a", "#f2f6ea", "Neon on black, DO's signature"], studio: ["Studio White", "#f4f2ee", "#111111", "Gallery white, quiet luxury"], heritage: ["Desi Heritage", "#2a0f12", "#fbecd6", "Maroon and gold, Rajasthani pattern"], chrome: ["Midnight Chrome", "#0d1020", "#e8ecff", "Deep navy with a metallic sheen"] };
+  const SWATCHES = ["#c6ff1a", "#ff3d7f", "#ffb020", "#3dd6ff", "#9b7bff", "#ff5a36", "#e9d8a6", "#ffffff"];
+  const termsBox = (name, extra) => `<label class="check full terms"><input type="checkbox" name="${name}" required> <span>I have read and accept the <a class="sh-link" href="/terms.html" target="_blank" rel="noopener">DO Terms &amp; Conditions</a>${extra || ""}. All rights in the DO name, logo, designs, collab templates and site data belong to Desi Officials and its owner <b>Rakesh Kumar</b>; misuse can lead to legal action.</span></label>`;
 
   function toast(msg, bad) { const t = $("#toast"); t.textContent = msg; t.className = "sh-toast show" + (bad ? " bad" : ""); clearTimeout(toast.t); toast.t = setTimeout(() => t.className = "sh-toast", 3200); }
   async function api(path, opts = {}) {
@@ -36,7 +43,7 @@
   /* ---------- Data ---------- */
   async function loadMe() {
     try { const who = await fetch("/api/me", { credentials: "same-origin", cache: "no-store" }).then(r => r.json()).catch(() => null); if (!who?.authenticated) return false; } catch { }
-    try { const d = await api("/api/seller/me"); state.customer = d.customer; state.seller = d.seller; state.stats = d.stats; return true; }
+    try { const d = await api("/api/seller/me"); state.customer = d.customer; state.seller = d.seller; state.stats = d.stats; state.plan = d.plan; state.collab = d.collab; state.offer = d.offer; state.terms = d.terms; return true; }
     catch (e) { if (e.status === 401) return false; throw e; }
   }
   async function loadProducts() { state.products = (await api("/api/seller/products")).products || []; }
@@ -56,7 +63,7 @@
     $("#side").hidden = false; $("#navBtn").hidden = false; $("#shell").classList.add("has-side");
     $("#side").innerHTML = `<div class="sh-shop"><span class="sh-avatar">${esc((s.shop_name || "D").slice(0, 1).toUpperCase())}</span><div><b>${esc(s.shop_name)}</b><small>${pill(s.status, s.status === "approved" ? "Active shop" : s.status)}</small></div></div>
       <ul>${NAV.map(([id, label, ic]) => `<li><a href="#/${id}" ${id === active ? 'aria-current="page"' : ""}>${icon(ic)}<span>${label}</span>${badge[id] ? `<em>${badge[id]}</em>` : ""}</a></li>`).join("")}</ul>
-      <div class="sh-side-foot"><span>Commission</span><b>${Number(s.commission_pct)}% per sale</b><small>No listing fee. DO collects payment by UPI and settles to ${esc(s.upi_id)}.</small></div>`;
+      <a class="sh-side-foot" href="#/plan"><span>DO Seller plan</span><b>${planActive() ? "Active · until " + fmtDate(state.plan.expires_at) : state.plan?.pending_payments ? "Payment in review" : "Not active · ₹999 / month"}</b><small>${Number(s.commission_pct)}% commission per sale. DO collects payment by UPI and settles to ${esc(s.upi_id)}.</small></a>`;
   }
   function closeNav() { document.body.classList.remove("nav-open"); $("#scrim").hidden = true; $("#navBtn").setAttribute("aria-expanded", "false"); }
   $("#navBtn").addEventListener("click", () => { const open = !document.body.classList.contains("nav-open"); document.body.classList.toggle("nav-open", open); $("#scrim").hidden = !open; $("#navBtn").setAttribute("aria-expanded", String(open)); });
@@ -70,20 +77,21 @@
         <h1>Your label.<br><span>DO's crowd.</span></h1>
         <p class="lede">Open a shop on DO — Desi Officials with the same DO ID you shop with. List your streetwear, reach DO members across India and get paid by UPI.</p>
         <div class="row"><a class="sh-btn" href="/auth/google?mode=seller">Start selling · sign in with Google</a><a class="sh-btn ghost" href="#how">How it works</a></div>
-        <ul class="sh-perks"><li><b>₹0</b><span>Listing fee</span></li><li><b>10%</b><span>Commission per sale</span></li><li><b>UPI</b><span>Payouts to your UPI ID</span></li></ul>
+        <ul class="sh-perks"><li><b>₹999</b><span>DO Seller plan / month</span></li><li><b>10%</b><span>Commission per sale</span></li><li><b>UPI</b><span>Payouts to your UPI ID</span></li></ul>
       </div>
       <div class="sh-hero-art" aria-hidden="true"><div class="sh-mock"><div class="sh-mock-top"><i></i><i></i><i></i></div><div class="sh-mock-kpis"><span><small>Net earnings</small><b>₹48,320</b></span><span><small>To ship</small><b>6</b></span><span><small>Live</small><b>18</b></span></div><div class="sh-mock-bars">${[40, 62, 48, 80, 66, 92, 74].map(h => `<i style="height:${h}%"></i>`).join("")}</div><p>Sample dashboard</p></div></div>
     </section>
     <section class="sh-sec" id="how"><h2>How selling on DO works</h2>
       <ol class="sh-steps">
         <li><b>Sign in with your DO ID</b><span>Use Google sign-in. Every DO account gets a member number like DO2026-1.</span></li>
-        <li><b>Apply for a shop</b><span>Shop name, pickup city and pincode, phone and your UPI ID for payouts. GSTIN is optional.</span></li>
+        <li><b>Apply and activate</b><span>Shop name, pickup city, phone and payout UPI ID. Accept the DO Terms and buy the ₹999 DO Seller plan.</span></li>
         <li><b>List your products</b><span>Add photos, price, MRP and stock by size. The DO team checks each listing before it goes live.</span></li>
         <li><b>Ship and get paid</b><span>Buyers pay DO by UPI. Once DO verifies the payment you see the address, ship it and DO settles your earnings.</span></li>
       </ol></section>
     <section class="sh-sec"><h2>Questions</h2><div class="sh-faq">
       <details><summary>Who can sell on DO?</summary><p>Anyone with a DO ID and original products: independent labels, print shops, thrift curators and makers. Copies of other brands are not allowed.</p></details>
-      <details><summary>What does it cost?</summary><p>Listing is free. DO keeps a commission on each paid order (10% by default, shown in your hub) and settles the rest to your UPI ID.</p></details>
+      <details><summary>What does it cost?</summary><p>The DO Seller plan is ₹999 for 30 days, paid by UPI. It lets you list products, opens your public shop page and unlocks your own DO × your-label collab theme. DO also keeps a commission on each paid order (10% by default, shown in your hub) and settles the rest to your UPI ID.</p></details>
+      <details><summary>What is a collab theme?</summary><p>A shop page design with the DO logo next to your label's name: pick a template, your accent colour, a headline and a tagline. The DO logo is licensed to you only inside your DO shop page while your plan is active (see the <a class="sh-link" href="/terms.html#collab">Terms</a>).</p></details>
       <details><summary>Who handles payments?</summary><p>Buyers pay DO through UPI and the DO team verifies each payment. You never have to chase a buyer for money.</p></details>
       <details><summary>Can I sell Unique DO auction pieces?</summary><p>Unique DO one-of-ones are DO's own drops. Sellers list regular buy-now products.</p></details>
     </div></section>`;
@@ -106,7 +114,8 @@
         ${field("pincode", "Pickup pincode", s.pincode, 'required inputmode="numeric" maxlength="6" placeholder="302001" autocomplete="postal-code"')}
         ${field("gstin", "GSTIN (optional)", s.gstin, 'maxlength="15" placeholder="08ABCDE1234F1Z5" autocapitalize="characters"', "Leave empty if you sell below the GST limit.")}
         <label class="fld full"><span>About your label</span><textarea name="about" maxlength="600" rows="3" placeholder="What do you make? Where is it made?">${esc(s.about || "")}</textarea></label>
-        <label class="check full"><input type="checkbox" name="agree" required> <span>I sell only original products, will ship paid orders within 2 days, and accept the DO seller policies.</span></label>
+        <label class="check full"><input type="checkbox" name="agree" required> <span>I sell only original products and will ship paid orders within 2 days.</span></label>
+        ${termsBox("accept_terms", " for sellers, including the ₹999 / month DO Seller plan and commission")}
         <div class="full row"><button class="sh-btn" type="submit">${rejected ? "Send again for review" : "Submit application"}</button><a class="sh-btn ghost" href="#/help">Read the policies</a></div>
       </form></section>`;
   }
@@ -114,8 +123,10 @@
     const f = $("#applyForm"); if (!f) return;
     f.addEventListener("submit", async e => {
       e.preventDefault(); showErrors(f);
-      if (!f.elements.agree.checked) { toast("Please accept the seller policies.", true); return; }
+      if (!f.elements.agree.checked) { toast("Please confirm you sell original products.", true); return; }
+      if (f.elements.accept_terms && !f.elements.accept_terms.checked) { toast("Please accept the DO Terms & Conditions.", true); return; }
       const body = Object.fromEntries(new FormData(f)); delete body.agree;
+      if (f.elements.accept_terms) body.accept_terms = true;
       const btn = $("button[type=submit]", f); btn.disabled = true;
       try { const d = await api("/api/seller/apply", { method: "POST", body: JSON.stringify(body) }); toast(d.message); await loadMe(); route(); }
       catch (err) { showErrors(f, err.fields); toast(err.message, true); } finally { btn.disabled = false; }
@@ -129,7 +140,7 @@
       <h1 class="h1">${esc(s.shop_name)} is being reviewed</h1>
       <p class="muted">The DO team checks every new shop by hand, usually within 1–2 working days. We'll call ${esc(s.phone)} if we need anything.</p>
       <ol class="sh-timeline"><li class="done"><b>Application sent</b><span>${fmtDate(s.created_at)}</span></li><li class="now"><b>DO review</b><span>In progress</span></li><li><b>Shop goes live</b><span>Add listings right after approval</span></li></ol>
-      <div class="row center"><a class="sh-btn ghost" href="#/apply">Edit application</a><a class="sh-btn ghost" href="/">Back to the store</a></div></section>`;
+      <div class="row center"><a class="sh-btn" href="#/plan">${planActive() ? "DO Seller plan is active" : "Buy the DO Seller plan · ₹999"}</a><a class="sh-btn ghost" href="#/apply">Edit application</a><a class="sh-btn ghost" href="/">Back to the store</a></div></section>`;
   }
   function pausedView() {
     const s = state.seller;
@@ -149,7 +160,9 @@
       st.low_stock ? [`${st.low_stock} listing${st.low_stock > 1 ? "s" : ""} low on stock`, "#/listings", "Restock"] : null,
       !st.listings ? ["Add your first product to start selling", "#/new", "Add listing"] : null
     ].filter(Boolean);
-    return `<div class="sh-head"><div><p class="eyebrow">Dashboard</p><h1 class="h1">Namaste, ${esc((state.customer?.name || "").split(" ")[0] || "seller")}</h1></div><a class="sh-btn" href="#/new">${icon("add")} Add listing</a></div>
+    const banner = planActive() ? (new Date(state.plan.expires_at) - Date.now() < 5 * 86400000 ? `<div class="note warn"><b>Your DO Seller plan ends on ${fmtDate(state.plan.expires_at)}.</b> Renew now so your listings stay visible. <a class="sh-link" href="#/plan">Renew · ₹999</a></div>` : "")
+      : `<div class="plan-banner"><div><b>${state.plan?.pending_payments ? "Your DO Seller plan payment is being checked" : "Activate your DO Seller plan to start selling"}</b><span>${state.plan?.pending_payments ? "The DO team verifies the UPI payment, usually within a few hours. Your listings go live once it's active." : "₹999 for 30 days · list products, open your shop page and build your DO × " + esc(s.shop_name) + " collab theme."}</span></div>${state.plan?.pending_payments ? "" : `<a class="sh-btn" href="#/plan">Activate · ₹999</a>`}</div>`;
+    return `${banner}<div class="sh-head"><div><p class="eyebrow">Dashboard</p><h1 class="h1">Namaste, ${esc((state.customer?.name || "").split(" ")[0] || "seller")}</h1></div><a class="sh-btn" href="#/new">${icon("add")} Add listing</a></div>
       <div class="kpis">
         <div class="kpi hi"><span>Net earnings</span><b>${inr(st.net_earnings)}</b><small>After ${st.commission_pct}% DO commission</small></div>
         <div class="kpi"><span>Gross sales</span><b>${inr(st.gross_sales)}</b><small>Paid orders</small></div>
@@ -269,13 +282,94 @@
     return `<div class="sh-head"><div><p class="eyebrow">Payments</p><h1 class="h1">Earnings &amp; payouts</h1></div></div>
       <div class="kpis">
         <div class="kpi"><span>Gross sales</span><b>${inr(st.gross_sales)}</b><small>${paid.length} paid order${paid.length === 1 ? "" : "s"}</small></div>
-        <div class="kpi"><span>DO commission · ${pct}%</span><b>− ${inr(st.commission)}</b><small>No listing or monthly fee</small></div>
+        <div class="kpi"><span>DO commission · ${pct}%</span><b>− ${inr(st.commission)}</b><small>Plus ₹999 / month DO Seller plan</small></div>
         <div class="kpi hi"><span>Net earnings</span><b>${inr(st.net_earnings)}</b><small>Settled to ${esc(state.seller.upi_id)}</small></div>
         <div class="kpi"><span>Ready to settle</span><b>${inr(st.ready_to_settle)}</b><small>From delivered orders</small></div>
       </div>
       <section class="sh-card"><h2>How payouts work</h2><p class="muted">Buyers pay DO by UPI and the DO team verifies every payment. After an order is delivered, DO sends your share (order value minus ${pct}% commission) to your payout UPI ID and shares the UTR with you. You can change the UPI ID in <a class="sh-link" href="#/profile">Shop profile</a>.</p></section>
       <section class="sh-card"><h2>Statement</h2>${paid.length ? `<div class="stmt"><div class="sr head"><span>Order</span><span>Status</span><span>Sale</span><span>Commission</span><span>Your share</span></div>${paid.map(o => { const c = Math.round(o.seller_total * pct / 100); return `<div class="sr"><span>#${esc(o.id)}<small>${fmtDate(o.created_at)}</small></span><span>${pill(o.order_status)}</span><span>${inr(o.seller_total)}</span><span>− ${inr(c)}</span><b>${inr(o.seller_total - c)}</b></div>`; }).join("")}</div>` : `<p class="muted">No paid orders yet.</p>`}</section>`;
   }
+
+  /* ---------- DO Seller plan (₹999 / 30 days) ---------- */
+  function planPage() {
+    const o = state.offer || {}, plan = (o.plans || {})[SELLER_PLAN_KEY] || { label: "DO Seller · 1 month", price: 999, days: 30 };
+    const p = state.plan || {}, member = state.customer?.member_id || "DO";
+    const link = `upi://pay?pa=${encodeURIComponent(o.upi_id || "")}&pn=${encodeURIComponent(o.payee || "DESI OFFICIALS")}&am=${Number(plan.price).toFixed(2)}&cu=INR&tn=${encodeURIComponent(member + " DO SELLER PLAN")}`;
+    const phone = matchMedia("(pointer: coarse)").matches;
+    const status = p.active ? `<span class="pill ok">Active until ${fmtDate(p.expires_at)}</span>` : p.pending_payments ? `<span class="pill wait">Payment in review</span>` : p.expires_at ? `<span class="pill bad">Ended ${fmtDate(p.expires_at)}</span>` : `<span class="pill">Not active</span>`;
+    return `<div class="sh-head"><div><p class="eyebrow">DO Seller plan</p><h1 class="h1">${inr(plan.price)} <span class="muted" style="font-size:.5em">/ ${plan.days} days</span></h1></div>${status}</div>
+      <div class="cols">
+        <section class="sh-card"><h2>What you get</h2><ul class="perks">
+          <li><b>List and sell</b><span>Add products with stock by size; DO reviews and publishes them to every DO shopper.</span></li>
+          <li><b>Your shop page</b><span>A public page at desiofficials.com/#/shop/${esc(state.seller?.shop_slug || "your-shop")} with all your pieces.</span></li>
+          <li><b>DO × ${esc(state.seller?.shop_name || "your label")} collab theme</b><span>Your own template with the DO logo, colours, headline and tagline.</span></li>
+          <li><b>Safe UPI payments</b><span>DO collects and verifies every payment; you see the address only after it's paid.</span></li>
+          <li><b>Seller Hub tools</b><span>Orders, tracking, earnings statement and payouts to your UPI ID.</span></li>
+        </ul><p class="muted sm">${Number(state.seller?.commission_pct ?? 10)}% DO commission per paid order. Renewing adds 30 days to your current end date. If the plan ends, your listings are hidden until you renew.</p></section>
+        <section class="sh-card"><h2>${p.active ? "Renew for 30 more days" : "Pay by UPI"}</h2>
+          ${p.pending_payments ? `<div class="note">You have a payment waiting for DO review. You can still renew again after it's approved.</div>` : ""}
+          ${o.upi_id ? `<div class="payqr">${phone ? `<a class="sh-btn" href="${esc(link)}">Pay ${inr(plan.price)} in UPI app ↗</a>` : `<p class="muted sm center">Scan with GPay, PhonePe, Paytm or BHIM to pay ${inr(plan.price)}</p>`}<div class="qrbox">${window.DOQR ? window.DOQR.svg(link, 196) : ""}</div><p class="upi"><span>UPI ID</span><code>${esc(o.upi_id)}</code></p>
+            <details class="altqr"><summary>QR not scanning? Use DO's Google Pay QR</summary><img src="/img/do-upi-qr.webp" alt="DO Google Pay QR for ${esc(o.upi_id)}" width="320" height="400" loading="lazy"><small>Enter exactly ${inr(plan.price)} yourself.</small></details></div>
+          <form id="planForm" class="planform" novalidate>
+            <label class="fld"><span>12-digit UTR / UPI reference</span><input name="utr" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="e.g. 412345678901"><small class="hint">Find it in the transaction details of your UPI app.</small><small class="err" data-err="utr"></small></label>
+            ${termsBox("accept_terms", " for sellers and the DO Seller plan")}
+            <button class="sh-btn" type="submit" disabled>Submit payment · ${inr(plan.price)}</button>
+          </form>` : `<div class="note bad">UPI payments are paused for a moment. Please try again later.</div>`}
+        </section>
+      </div>`;
+  }
+  function bindPlan() {
+    const f = $("#planForm"); if (!f) return;
+    const btn = $("button[type=submit]", f), utr = f.elements.utr, terms = f.elements.accept_terms;
+    const ready = () => { btn.disabled = !/^\d{12}$/.test(utr.value) || !terms.checked; };
+    utr.addEventListener("input", () => { utr.value = utr.value.replace(/\D/g, "").slice(0, 12); ready(); });
+    terms.addEventListener("change", ready);
+    f.addEventListener("submit", async e => {
+      e.preventDefault(); showErrors(f); btn.disabled = true;
+      try { const d = await api("/api/membership/pay", { method: "POST", body: JSON.stringify({ plan: SELLER_PLAN_KEY, utr: utr.value, accept_terms: true }) }); toast(d.message || "Payment submitted"); await loadMe(); route(); }
+      catch (err) { showErrors(f, err.fields || { utr: err.message }); toast(err.message, true); ready(); }
+    });
+  }
+
+  /* ---------- Collab theme: DO × your label ---------- */
+  function collabPreview(c) {
+    const t = TEMPLATES[c.template] || TEMPLATES.frequency, s = state.seller || {};
+    return `<div class="collab collab-${esc(c.template)}" id="collabPv" style="--c-bg:${t[1]};--c-ink:${t[2]};--c-acc:${esc(c.accent)}">
+      <div class="collab-lock"><span class="collab-do" aria-hidden="true"></span><span class="collab-x">×</span><b>${esc(s.shop_name)}</b></div>
+      <h2 class="collab-h">${esc(c.headline || s.shop_name)}</h2>${c.tagline ? `<p class="collab-t">${esc(c.tagline)}</p>` : ""}
+      <p class="collab-meta">${esc(s.city || "")} · DO seller</p><small class="collab-legal">DO logo used under licence from Desi Officials. © Desi Officials, owner Rakesh Kumar.</small></div>`;
+  }
+  function collabPage() {
+    const s = state.seller;
+    if (!planActive()) return `<div class="sh-head"><div><p class="eyebrow">Collab theme</p><h1 class="h1">DO × ${esc(s.shop_name)}</h1></div></div>
+      <section class="sh-card center locked">${collabPreview({ template: "frequency", accent: "#c6ff1a", headline: s.shop_name, tagline: "Your collab theme with DO" })}
+      <h2 style="margin-top:20px">Unlock with the DO Seller plan</h2><p class="muted">Build your own collab theme with the DO logo for your shop page. Included in the ₹999 / month DO Seller plan.</p><a class="sh-btn" href="#/plan">See the DO Seller plan</a></section>`;
+    const c = state.collab || { template: "frequency", accent: "#c6ff1a", headline: "", tagline: "" };
+    return `<div class="sh-head"><div><p class="eyebrow">Collab theme</p><h1 class="h1">DO × ${esc(s.shop_name)}</h1></div><a class="sh-btn ghost" href="/#/shop/${encodeURIComponent(s.shop_slug)}" target="_blank" rel="noopener">View my shop page ↗</a></div>
+      <div class="collab-wrap">
+        <form id="collabForm" class="sh-card" novalidate>
+          <fieldset class="fld"><legend>Template</legend><div class="tpls">${Object.entries(TEMPLATES).map(([k, t]) => `<label class="tpl"><input type="radio" name="template" value="${k}" ${k === c.template ? "checked" : ""}><span class="tpl-sw" style="background:${t[1]};color:${t[2]}">DO ×</span><b>${t[0]}</b><small>${t[3]}</small></label>`).join("")}</div></fieldset>
+          <fieldset class="fld"><legend>Accent colour</legend><div class="swatches">${SWATCHES.map(h => `<label class="sw" style="--sw:${h}"><input type="radio" name="accent" value="${h}" ${h === c.accent ? "checked" : ""} aria-label="${h}"><i></i></label>`).join("")}<label class="sw custom" title="Pick any colour"><input type="color" name="accent_custom" value="${esc(c.accent)}" aria-label="Custom accent colour"></label></div></fieldset>
+          ${field("headline", "Headline", c.headline || "", 'maxlength="60" placeholder="' + esc(s.shop_name) + ' drop 01"', "Big title on your shop page.")}
+          ${field("tagline", "Tagline", c.tagline || "", 'maxlength="140" placeholder="Hand-printed in Jaipur. Worn everywhere."')}
+          <p class="muted sm">The DO logo, "DO ×" lockup and templates belong to Desi Officials (owner Rakesh Kumar). You may show them only on your DO shop page while your plan is active. <a class="sh-link" href="/terms.html#collab" target="_blank" rel="noopener">Collab terms</a></p>
+          <div class="row"><button class="sh-btn" type="submit">Save collab theme</button></div>
+        </form>
+        <aside class="collab-side"><p class="eyebrow">Live preview</p><div id="collabBox">${collabPreview(c)}</div></aside>
+      </div>`;
+  }
+  function bindCollab() {
+    const f = $("#collabForm"); if (!f) return;
+    const read = () => { const custom = f.elements.accent_custom.value; const picked = $("input[name=accent]:checked", f)?.value; return { template: $("input[name=template]:checked", f)?.value || "frequency", accent: f._custom ? custom : (picked || custom), headline: f.elements.headline.value.trim(), tagline: f.elements.tagline.value.trim() }; };
+    const sync = () => { $("#collabBox").innerHTML = collabPreview(read()); };
+    f.addEventListener("input", e => { if (e.target.name === "accent_custom") { f._custom = true; $$("input[name=accent]", f).forEach(r => r.checked = false); } if (e.target.name === "accent") f._custom = false; sync(); });
+    f.addEventListener("submit", async e => {
+      e.preventDefault(); const btn = $("button[type=submit]", f); btn.disabled = true;
+      try { const d = await api("/api/seller/collab", { method: "POST", body: JSON.stringify(read()) }); state.collab = d.collab; toast(d.message); }
+      catch (err) { toast(err.message, true); } finally { btn.disabled = false; }
+    });
+  }
+  const planLock = what => `<section class="sh-card narrow center"><span class="sh-seal">${icon("plan")}</span><h1 class="h1">Activate the DO Seller plan</h1><p class="muted">${what} needs an active DO Seller plan (₹999 for 30 days).${state.plan?.pending_payments ? " Your payment is being checked by the DO team." : ""}</p><div class="row center"><a class="sh-btn" href="#/plan">${state.plan?.pending_payments ? "See plan status" : "Activate · ₹999"}</a><a class="sh-btn ghost" href="#/dashboard">Back to dashboard</a></div></section>`;
 
   /* ---------- Profile + help ---------- */
   function profile() {
@@ -299,7 +393,8 @@
     return `<div class="sh-head"><div><p class="eyebrow">Help &amp; policies</p><h1 class="h1">Selling on DO</h1></div></div>
       <div class="sh-faq">
         <details open><summary>Listing rules</summary><p>Original products only, with real photos and correct stock. No copies of other brands, no misleading MRP. The DO team reviews new and edited listings before they go live.</p></details>
-        <details><summary>Commission and payouts</summary><p>No listing fee. DO keeps the commission shown in your hub on each paid order and settles the rest to your payout UPI ID after delivery, with the UTR as proof.</p></details>
+        <details><summary>DO Seller plan</summary><p>₹999 for 30 days, paid by UPI to DO and verified by the DO team. While it's active you can list products, your shop page is open and your collab theme is live. Renewing adds 30 days. If it ends, your listings are hidden until you renew. Full details are in the <a class="sh-link" href="/terms.html#sellers" target="_blank" rel="noopener">DO Terms &amp; Conditions</a>.</p></details>
+        <details><summary>Commission and payouts</summary><p>On top of the plan, DO keeps the commission shown in your hub on each paid order and settles the rest to your payout UPI ID after delivery, with the UTR as proof.</p></details>
         <details><summary>Shipping</summary><p>Ship within 2 days of DO verifying the payment, and add the courier and tracking number in Orders. The buyer's address appears only after the payment is verified.</p></details>
         <details><summary>Returns and cancellations</summary><p>If a buyer reports a wrong or damaged item, the DO team contacts you to arrange a replacement or refund. Repeated problems can pause a shop.</p></details>
         <details><summary>Unique DO</summary><p>Unique DO auctions are DO's own one-of-one drops and are not open to sellers.</p></details>
@@ -316,9 +411,13 @@
     let html, bind = () => { }, title = "DO Seller Hub";
     if (!state.customer) { html = landing(); title = "Sell on DO · DO Seller Hub"; }
     else if (!s || (s.status === "rejected" && page !== "help") || page === "apply" && s.status !== "approved") { html = applyForm(s || {}); bind = bindApply; title = "Open your shop · DO Seller Hub"; }
+    else if (s.status === "pending" && page === "plan") { html = planPage(); bind = bindPlan; title = "DO Seller plan · DO Seller Hub"; }
     else if (s.status === "pending" && page !== "help") html = pendingView();
     else if (s.status === "paused" && !["listings", "orders", "help", "payments"].includes(page)) html = pausedView();
     else if (page === "listings") { html = listings(params); bind = bindListings; title = "Listings · DO Seller Hub"; }
+    else if (page === "plan") { html = planPage(); bind = bindPlan; title = "DO Seller plan · DO Seller Hub"; }
+    else if (page === "collab") { html = collabPage(); bind = bindCollab; title = "Collab theme · DO Seller Hub"; }
+    else if (page === "new" && !planActive()) { html = planLock("Adding listings"); title = "Add listing · DO Seller Hub"; }
     else if (page === "new") { html = editor(null); bind = () => bindEditor(null); title = "Add listing · DO Seller Hub"; }
     else if (page === "edit") { const p = (state.products || []).find(x => x.id === decodeURIComponent(parts[1] || "")); html = p ? editor({ ...p, mrp: p.mrp || "" }) : `<div class="empty"><b>Listing not found</b><a class="sh-btn" href="#/listings">Back to listings</a></div>`; bind = () => p && bindEditor(p); }
     else if (page === "orders") { html = orders(params); bind = bindOrders; title = "Orders · DO Seller Hub"; }

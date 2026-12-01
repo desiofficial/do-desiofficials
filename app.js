@@ -413,7 +413,7 @@
         <p class="eyebrow">${esc(p.category)}${auction ? " · One of one" : ""}</p>
         <h1 class="display">${esc(p.name)}</h1>
         <div class="pdp-price">${pi.label ? `<span class="note" style="display:block;font-size:12px;letter-spacing:.14em;text-transform:uppercase">${pi.label}</span>` : ""}${S.inr(pi.amount)}${auction && p.auctionEnd ? ` <span class="note">· ${timeLeft(p.auctionEnd)}</span>` : ""}</div>
-        ${p.sellerName ? `<p class="sold-by big">Sold by <b>${esc(p.sellerName)}</b> · shipped by the seller, paid safely through DO</p>` : ""}
+        ${p.sellerName ? `<p class="sold-by big">Sold by ${p.sellerSlug ? `<a href="#/shop/${encodeURIComponent(p.sellerSlug)}"><b>${esc(p.sellerName)}</b></a>` : `<b>${esc(p.sellerName)}</b>`} · shipped by the seller, paid safely through DO</p>` : ""}
         <p class="pdp-desc">${esc(p.description)}</p>
         <div class="pdp-social">${heart(p, true)}<button class="chip" data-share="${p.id}" data-via="wa"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16" aria-hidden="true"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3Zm0 1.6a7.4 7.4 0 1 1-3.8 13.8l-.3-.2-2.7.7.7-2.6-.2-.3A7.4 7.4 0 0 1 12 4.6Zm-3 3.6c-.2 0-.5 0-.7.3-.2.3-.9.9-.9 2.1s.9 2.4 1 2.6c.1.2 1.8 2.8 4.4 3.8 2.2.9 2.6.7 3.1.7.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.2-.2-.5-.3l-1.7-.8c-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6 6 0 0 1-3-2.6c-.2-.4.2-.3.6-1.1.1-.1 0-.3 0-.4l-.8-1.9c-.2-.5-.4-.4-.6-.4H9Z"/></svg>Share on WhatsApp</button><button class="chip" data-share="${p.id}">Copy link</button></div>
         ${auction ? bidPanel(p) : `
@@ -524,6 +524,9 @@
   /* ---------- Order + UPI payment ---------- */
   let holdTimer = null;
   const upiLink = (o) => `upi://pay?pa=${encodeURIComponent(o.upi.id)}&pn=${encodeURIComponent(o.upi.name || "DO DESI OFFICIALS")}&am=${Number(o.total).toFixed(2)}&cu=INR&tn=${encodeURIComponent("DO ORDER " + o.id)}`;
+  /* DO's own Google Pay QR (owner's UPI). Shown as a backup if the amount QR won't scan. */
+  const staticQR = amount => `<details class="alt-qr"><summary>QR not scanning? Use DO's Google Pay QR</summary><img src="/img/do-upi-qr.webp" width="320" height="400" loading="lazy" alt="DO Google Pay QR for UPI ID mrlast1997@okhdfcbank"><p class="note center">Enter exactly ${S.inr(amount)} yourself, then submit the 12-digit UTR here.</p></details>`;
+  const termsCheck = (id, extra = "") => `<label class="terms-check" for="${id}"><input type="checkbox" id="${id}" required> <span>I accept the <a href="/terms.html" target="_blank" rel="noopener">DO Terms &amp; Conditions</a>${extra}: the DO name, logo, designs and site data belong to Desi Officials and its owner Rakesh Kumar, and misuse can lead to legal action.</span></label>`;
   const isPhone = () => matchMedia("(pointer: coarse)").matches || /Android|iPhone|iPad/i.test(navigator.userAgent);
   function order(id) {
     return `<div class="wrap"><div class="pay" id="payView" data-id="${esc(id)}"><div class="skeleton" style="height:320px;border-radius:var(--radius)"></div></div></div>`;
@@ -556,7 +559,7 @@
           ${phone ? `<a class="btn solid block" href="${esc(link)}">Pay ${S.inr(o.total)} in UPI app ↗</a><p class="note center">Or scan from another phone</p>` : `<p class="note center">Scan with any UPI app: GPay, PhonePe, Paytm, BHIM</p>`}
           <div class="qr">${window.DOQR ? window.DOQR.svg(link, 220) : ""}</div>
           <div class="upirow"><span>UPI ID</span><code>${esc(o.upi.id)}</code><button class="btn small" type="button" id="copyUpi">Copy</button></div>
-          ${S.mode === "demo" ? `<p class="note center">Preview: this QR uses a test UPI ID. Don't pay it.</p>` : ""}
+          ${S.mode === "demo" ? `<p class="note center">Preview: this QR uses a test UPI ID. Don't pay it.</p>` : staticQR(o.total)}
         </div>
         <div>
           <ol class="pay-steps">
@@ -690,6 +693,7 @@
         <h3 class="h3">${lifetime ? "You're a lifetime DO member" : paid ? `You're a ${esc(levelName(cur.level))} member` : "Join The DO"}</h3>
         <p class="note" style="font-size:14px;margin:6px 0 18px">${lifetime ? "Join The DO never expires. Thanks for being part of DO." : paid && cur.expires_at ? "Active until " + fmtDate(cur.expires_at) + ". Extend any time; time is added to your current plan." : "Start with Join The DO for ₹49 once, or pick a timed plan. Members get early drops and can bid on Unique DOs."}${m?.pending_payments ? ` <b>${m.pending_payments} payment awaiting review.</b>` : ""}</p>
         ${lifetime ? "" : `<div class="plans">${planCards(co.plans, pick)}</div><div id="mPay"></div>`}
+        <a class="seller-plan-card" href="/seller.html#/plan"><span><small>Sell on DO</small><b>DO Seller plan · ₹999 / month</b><em>Open your shop, list products and build a DO × your-label collab theme.</em></span><i>→</i></a>
       </div></div>`;
         $$("[data-plan]", body).forEach(b => b.addEventListener("click", () => { pick = b.dataset.plan; draw(); $("#mPay")?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }));
         const box = $("#mPay"); if (!box || !pick) return;
@@ -698,12 +702,15 @@
         const memberId = m?.customer?.member_id || user.memberId || "DO";
         const link = `upi://pay?pa=${encodeURIComponent(co.upi_id)}&pn=${encodeURIComponent(co.payee || "DESI OFFICIALS")}&am=${Number(plan.price).toFixed(2)}&cu=INR&tn=${encodeURIComponent(memberId + " " + plan.label)}`;
         box.innerHTML = `<div class="m-pay">
-          <div class="pay-qr-card">${isPhone() ? `<a class="btn solid block" href="${esc(link)}">Pay ${S.inr(plan.price)} in UPI app ↗</a>` : `<p class="note center">Scan to pay ${S.inr(plan.price)} for ${esc(plan.label)}</p>`}<div class="qr">${window.DOQR ? window.DOQR.svg(link, 200) : ""}</div><div class="upirow"><span>UPI ID</span><code>${esc(co.upi_id)}</code></div>${co.demo ? `<p class="note center">Preview: test UPI ID. Don't pay it.</p>` : ""}</div>
+          <div class="pay-qr-card">${isPhone() ? `<a class="btn solid block" href="${esc(link)}">Pay ${S.inr(plan.price)} in UPI app ↗</a>` : `<p class="note center">Scan to pay ${S.inr(plan.price)} for ${esc(plan.label)}</p>`}<div class="qr">${window.DOQR ? window.DOQR.svg(link, 200) : ""}</div><div class="upirow"><span>UPI ID</span><code>${esc(co.upi_id)}</code></div>${co.demo ? `<p class="note center">Preview: test UPI ID. Don't pay it.</p>` : staticQR(plan.price)}</div>
           <form class="form" id="mPayForm" novalidate><p class="note">After paying, enter the 12-digit UTR / UPI reference from your payment app. The DO team approves it and your membership turns on.</p>
             <div class="field"><label for="mUtr">12-digit UTR</label><input id="mUtr" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="e.g. 412345678901"><span class="err hint" id="mHint">Shown in your UPI transaction details.</span></div>
+            ${termsCheck("mTerms", " for my DO membership")}
             <button class="btn solid block" id="mBtn" disabled>Submit payment · ${esc(plan.label)}</button></form></div>`;
-        const inp = $("#mUtr"), btn = $("#mBtn"), hint = $("#mHint");
-        inp.addEventListener("input", () => { inp.value = inp.value.replace(/\D/g, "").slice(0, 12); btn.disabled = inp.value.length !== 12; hint.textContent = inp.value.length === 12 ? "Format looks right." : "Shown in your UPI transaction details."; });
+        const inp = $("#mUtr"), btn = $("#mBtn"), hint = $("#mHint"), terms = $("#mTerms");
+        const ready = () => { btn.disabled = inp.value.length !== 12 || !terms.checked; };
+        terms.addEventListener("change", ready);
+        inp.addEventListener("input", () => { inp.value = inp.value.replace(/\D/g, "").slice(0, 12); ready(); hint.textContent = inp.value.length === 12 ? (terms.checked ? "Format looks right." : "Format looks right. Now accept the terms.") : "Shown in your UPI transaction details."; });
         $("#mPayForm").addEventListener("submit", async e => { e.preventDefault(); btn.disabled = true; btn.textContent = "Submitting…";
           try { const d = await S.payMembership(pick, inp.value); toast(d.message || "Payment submitted"); accountBody("membership"); }
           catch (err) { btn.disabled = false; btn.textContent = "Submit payment · " + plan.label; hint.textContent = err.message; inp.closest(".field").classList.add("invalid"); } });
@@ -753,12 +760,39 @@
   }
   function lum(hex) { const n = parseInt(hex.slice(1), 16); return ((n >> 16) * .299 + (n >> 8 & 255) * .587 + (n & 255) * .114) / 255; }
 
+  /* ---------- Seller shop page with DO × collab theme ---------- */
+  const COLLAB = { frequency: { bg: "#07090a", ink: "#f2f6ea" }, studio: { bg: "#f4f2ee", ink: "#111111" }, heritage: { bg: "#2a0f12", ink: "#fbecd6" }, chrome: { bg: "#0d1020", ink: "#e8ecff" } };
+  function sellerShop(slug) {
+    return `<div class="wrap"><div id="shopView" data-slug="${esc(slug)}"><div class="skeleton" style="height:280px;border-radius:var(--radius);margin-top:24px"></div></div></div>`;
+  }
+  async function bindSellerShop(slug) {
+    const v = $("#shopView"); if (!v) return;
+    const info = await S.shopInfo(slug);
+    if (!v.isConnected) return;
+    const items = catalog.filter(p => p.sellerSlug === slug);
+    if (!info) { v.innerHTML = `<div class="empty" style="margin:60px 0"><b>This shop isn't open right now</b>It may be renewing its DO Seller plan. <br><a class="btn solid" href="#/shop" style="margin-top:16px">Shop all of DO</a></div>`; return; }
+    const c = info.collab || {}; const t = COLLAB[c.template] || COLLAB.frequency;
+    const accent = /^#[0-9a-f]{6}$/i.test(c.accent || "") ? c.accent : "#c6ff1a";
+    v.innerHTML = `<section class="collab collab-${esc(c.template || "frequency")}" style="--c-bg:${t.bg};--c-ink:${t.ink};--c-acc:${accent}">
+        <div class="collab-lock"><span class="collab-do" role="img" aria-label="DO"></span><span class="collab-x">×</span><b>${esc(info.name)}</b></div>
+        <h1 class="collab-h">${esc(c.headline || info.name)}</h1>
+        ${c.tagline ? `<p class="collab-t">${esc(c.tagline)}</p>` : ""}
+        <p class="collab-meta">${esc(info.city)}${info.category ? " · " + esc(info.category) : ""} · DO seller since ${fmtDate(info.since)}</p>
+        <small class="collab-legal">DO logo used under licence from Desi Officials. © Desi Officials, owner Rakesh Kumar.</small>
+      </section>
+      ${info.about ? `<p class="note" style="max-width:720px;margin:24px 0 0;font-size:16px">${esc(info.about)}</p>` : ""}
+      <div class="sec-head" style="margin-top:28px"><h2 class="h2">${items.length} piece${items.length === 1 ? "" : "s"} from ${esc(info.name)}</h2></div>
+      ${items.length ? grid(items) : `<div class="empty"><b>New pieces coming soon</b>Check back for this shop's next drop.</div>`}`;
+    observeReveal();
+  }
+
   /* ---------- Router ---------- */
   function setActiveNav(path) { $$("#nav a").forEach(a => { const on = a.getAttribute("href")?.split("?")[0] === "#" + path; on ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"); }); }
   function render(keepScroll) {
     const h = location.hash.slice(1) || "/"; const [path, qs] = h.split("?"); const params = new URLSearchParams(qs || ""); const parts = path.split("/").filter(Boolean);
     let html, bind = () => { }, title = "DO — Desi Officials";
     if (!parts.length) html = home();
+    else if (parts[0] === "shop" && parts[1]) { const slug = decodeURIComponent(parts[1]); html = sellerShop(slug); bind = () => bindSellerShop(slug); title = "Shop on DO · DO"; }
     else if (parts[0] === "shop") { html = shop(params); bind = () => bindShop(params); title = "Shop · DO"; }
     else if (parts[0] === "p") { const id = decodeURIComponent(parts[1] || ""); html = pdp(id); bind = () => bindPdp(id); title = (byId(id)?.name || "Product") + " · DO"; }
     else if (parts[0] === "checkout") { html = checkout(); bind = bindCheckout; title = "Checkout · DO"; }

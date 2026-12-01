@@ -43,6 +43,7 @@
       createdAt: p.created_at || "",
       bidCount: Number(p.bid_count) || 0,
       sellerName: p.seller_name || "",
+      sellerSlug: p.seller_slug || "",
       mrp: Number(p.mrp) > Number(p.price) ? Number(p.mrp) : null
     };
   }
@@ -277,6 +278,12 @@
       try { const r = await fetch("/api/membership/plans"); const d = await r.json(); return d.plans || fallback; } catch { return fallback; }
     },
     /* Plans + UPI details for paying a membership inside the store. */
+    /* Public shop page for a DO seller (collab theme + info). */
+    async shopInfo(slug) {
+      await detect();
+      if (mode !== "live") return null;
+      try { const r = await fetch("/api/shops/" + encodeURIComponent(slug)); return r.ok ? (await r.json()).shop : null; } catch { return null; }
+    },
     async membershipCheckout() {
       await detect();
       const plans = await this.plans();
@@ -286,7 +293,7 @@
     async payMembership(plan, utr) {
       await detect();
       if (mode === "demo") return { success: true, message: "Preview: payment recorded on this device." };
-      const r = await fetch("/api/membership/pay", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ plan, utr }) });
+      const r = await fetch("/api/membership/pay", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ plan, utr, accept_terms: true }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || "Could not submit the membership payment.");
       return d;

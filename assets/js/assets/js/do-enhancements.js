@@ -287,9 +287,10 @@
     }
 
     try {
+      if(!confirm("By joining DO you accept the DO Terms & Conditions (desiofficials.com/terms.html). All rights in the DO name, logo, designs and site data belong to Desi Officials and its owner Rakesh Kumar. Continue?"))throw new Error("Please accept the DO Terms & Conditions to join.");
       const result=await api("/api/membership/join",{
         method:"POST",
-        body:JSON.stringify({})
+        body:JSON.stringify({accept_terms:true})
       });
       if (!result.success) throw new Error(result.error||"Membership activation failed.");
       await loadMembership();

@@ -16,6 +16,22 @@ const MEMBERSHIP_PLANS = {
 };
 const DAY_MS = 86400000;
 
+/* DO's UPI ID for every payment on the site (store orders, memberships, seller plans).
+   Taken from the owner's Google Pay QR. A Cloudflare UPI_ID secret is only used if this is emptied. */
+const DO_UPI_ID = "mrlast1997@okhdfcbank";
+function doUpiId(env) { return DO_UPI_ID || String(env.UPI_ID || "").trim(); }
+
+/* Sell on DO: sellers need an active DO Seller plan to list and to keep listings visible. */
+const SELLER_PLANS = {
+  seller_m1: { label: "DO Seller · 1 month", price: 999, days: 30, seller: true }
+};
+
+/* Terms & Conditions. Bump the version whenever /terms.html changes materially;
+   members and sellers accept the current version before paying or opening a shop. */
+const TERMS_VERSION = "2026-12-01";
+function termsAccepted(body) { return body && (body.accept_terms === true || body.accept_terms === "true" || body.accept_terms === "on"); }
+const TERMS_REQUIRED_ERROR = "Please read and accept the DO Terms & Conditions to continue.";
+
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
@@ -765,6 +781,12 @@ async function joinDO(request, env) {
 
   if (auth.error) return auth.error;
 
+  const joinBody = await readJSON(request).catch(() => ({}));
+  if (!termsAccepted(joinBody)) {
+    return json({ success: false, error: TERMS_REQUIRED_ERROR }, 400);
+  }
+  await termsAcceptanceStatement(env, request, auth.user.customerId, "join").run();
+
   const customerId = auth.user.customerId;
 
   const account = await env.DB.prepare(`
@@ -904,7 +926,7 @@ function getOrderHoldMinutes(env) {
 function getCheckoutConfig(env) {
   return json({
     turnstile_site_key: env.TURNSTILE_SECRET ? (env.TURNSTILE_SITE_KEY || "") : "",
-    upi_ready: !!String(env.UPI_ID || "").trim(),
+    upi_ready: !!doUpiId(env),
     payee: String(env.UPI_PAYEE_NAME || env.PAYEE_NAME || "DO DESI OFFICIALS"),
     order_hold_minutes: getOrderHoldMinutes(env)
   });
@@ -915,7 +937,7 @@ function getCheckoutConfig(env) {
 function getManualUPIPaymentDetails(env, amount = 0, note = "") {
   return {
     method: "manual_upi",
-    id: String(env.UPI_ID || ""),
+    id: doUpiId(env),
     name: String(env.UPI_PAYEE_NAME || env.PAYEE_NAME || "DO DESI OFFICIALS"),
     amount: Number(amount || 0),
     note: String(note || "")
@@ -931,7 +953,7 @@ function paymentReferenceInsertStatement(env, utr, source, recordId, submittedAt
 
 function getMembershipPlans(env) {
   const payment = getManualUPIPaymentDetails(env);
-  return json({ plans: MEMBERSHIP_PLANS, upi_id: payment.id, payee: payment.name, payment_method: payment.method });
+  return json({ plans: MEMBERSHIP_PLANS, seller_plans: SELLER_PLANS, upi_id: payment.id, payee: payment.name, payment_method: payment.method, terms_version: TERMS_VERSION });
 }
 
 async function submitMembershipPayment(request, env) {
@@ -942,10 +964,16 @@ async function submitMembershipPayment(request, env) {
   if (auth.error) return auth.error;
   const body = await readJSON(request);
   const planKey = String(body.plan || "");
-  const plan = MEMBERSHIP_PLANS[planKey];
+  const plan = MEMBERSHIP_PLANS[planKey] || SELLER_PLANS[planKey];
   const utr = normalizeUPIReference(body.utr);
   if (!plan) return json({ error: "Please choose a valid membership plan." }, 400);
   if (!utr) return json({ error: "Enter the 12-digit UTR / UPI reference number shown in your payment app." }, 400);
+  if (!termsAccepted(body)) return json({ error: TERMS_REQUIRED_ERROR, fields: { accept_terms: TERMS_REQUIRED_ERROR } }, 400);
+  if (plan.seller) {
+    const sellerRow = await getSellerForCustomer(env, auth.user.customerId);
+    if (!sellerRow) return json({ error: "Apply for your DO shop first, then buy the DO Seller plan." }, 409);
+    if (sellerRow.status === "rejected") return json({ error: "Update your shop application before buying the DO Seller plan." }, 409);
+  }
   const open = await env.DB.prepare(`
     SELECT COUNT(*) AS total FROM membership_payments
     WHERE customer_id = ? AND status = 'pending'
@@ -961,7 +989,8 @@ async function submitMembershipPayment(request, env) {
         INSERT INTO membership_payments (
           id, customer_id, plan, amount, utr, status, created_at
         ) VALUES (?, ?, ?, ?, ?, 'pending', CURRENT_TIMESTAMP)
-      `).bind(paymentId, auth.user.customerId, planKey, plan.price, utr)
+      `).bind(paymentId, auth.user.customerId, planKey, plan.price, utr),
+      termsAcceptanceStatement(env, request, auth.user.customerId, plan.seller ? "seller_plan" : "membership")
     ]);
   } catch (error) {
     if (String(error.message || "").includes("UNIQUE")) {
@@ -1029,6 +1058,10 @@ async function decideMembershipPayment(request, env, id) {
 
   if (action !== "approve") {
     return json({ error: "Invalid action." }, 400);
+  }
+
+  if (SELLER_PLANS[payment.plan]) {
+    return approveSellerPlanPayment(env, payment);
   }
 
   const plan = MEMBERSHIP_PLANS[payment.plan];
@@ -1251,7 +1284,7 @@ async function createStoreOrder(request, env) {
   const phone = String(customer.phone || "").replace(/\D/g, "");
   const pin = String(customer.pin || "").trim();
   const address = String(customer.address || "").trim();
-  if (!env.UPI_ID) return json({ error: "UPI checkout is temporarily unavailable. Please contact DO." }, 503);
+  if (!doUpiId(env)) return json({ error: "UPI checkout is temporarily unavailable. Please contact DO." }, 503);
   const items = Array.isArray(body.items) ? body.items : [];
   const limited = await rateLimitRequest(request, env, "order-create", 6, 600);
   if (!limited) return json({ error: "Too many order attempts. Please wait a few minutes and try again." }, 429);
@@ -1302,9 +1335,16 @@ async function createStoreOrder(request, env) {
     seen.add(key);
 
     const product = await env.DB.prepare(`
-      SELECT id, name, slug, price, status
-      FROM products
-      WHERE id = ?
+      SELECT p.id, p.name, p.slug, p.price,
+        CASE WHEN EXISTS (
+          SELECT 1 FROM seller_products sp JOIN sellers s ON s.id = sp.seller_id
+          WHERE sp.product_id = p.id AND (
+            s.status != 'approved' OR sp.review_status != 'approved'
+            OR NOT EXISTS (SELECT 1 FROM seller_plans pl WHERE pl.seller_id = s.id AND pl.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+          )
+        ) THEN 'hidden' ELSE p.status END AS status
+      FROM products p
+      WHERE p.id = ?
       LIMIT 1
     `).bind(productId).first();
 
@@ -1662,6 +1702,12 @@ async function listProducts(env) {
         WHERE sp.product_id = p.id
       ) AS seller_name,
       (
+        SELECT s.shop_slug
+        FROM seller_products sp
+        JOIN sellers s ON s.id = sp.seller_id
+        WHERE sp.product_id = p.id
+      ) AS seller_slug,
+      (
         SELECT sp.mrp
         FROM seller_products sp
         WHERE sp.product_id = p.id
@@ -1673,7 +1719,10 @@ async function listProducts(env) {
         FROM seller_products sp
         JOIN sellers s ON s.id = sp.seller_id
         WHERE sp.product_id = p.id
-          AND (s.status != 'approved' OR sp.review_status != 'approved')
+          AND (
+            s.status != 'approved' OR sp.review_status != 'approved'
+            OR NOT EXISTS (SELECT 1 FROM seller_plans pl WHERE pl.seller_id = s.id AND pl.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+          )
       )
     ORDER BY p.created_at DESC
   `).all();
@@ -2712,6 +2761,30 @@ const DO_SCHEMA_SQL = [
     updated_at TEXT NOT NULL,
     PRIMARY KEY (order_id, seller_id)
   )`,
+  `CREATE TABLE IF NOT EXISTS seller_plans (
+    seller_id TEXT PRIMARY KEY,
+    plan TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    last_payment_id TEXT,
+    updated_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS seller_collab (
+    seller_id TEXT PRIMARY KEY,
+    template TEXT NOT NULL,
+    accent TEXT NOT NULL,
+    headline TEXT,
+    tagline TEXT,
+    updated_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS terms_acceptances (
+    id TEXT PRIMARY KEY,
+    customer_id TEXT NOT NULL,
+    terms_version TEXT NOT NULL,
+    context TEXT NOT NULL,
+    ip_country TEXT,
+    accepted_at TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_terms_customer ON terms_acceptances(customer_id, terms_version)`,
   /* One-time backfill: give every existing customer DO2026-1, DO2026-2 ... in join order.
      The old ID is kept in member_id_history. Guarded so it only ever runs once. */
   `INSERT OR IGNORE INTO member_id_history (customer_id, old_member_id, new_member_id)
@@ -2957,6 +3030,94 @@ function sellerStats(seller, products, orders) {
 
 /* ---------- Seller routes (signed-in DO ID holders) ---------- */
 
+/* ---------- Terms acceptance, seller plan, collab themes ---------- */
+
+function termsAcceptanceStatement(env, request, customerId, context) {
+  return env.DB.prepare(`
+    INSERT INTO terms_acceptances (id, customer_id, terms_version, context, ip_country, accepted_at)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `).bind(randomString(18), customerId, TERMS_VERSION, context, String(request.cf?.country || request.headers.get("CF-IPCountry") || "").slice(0, 2) || null, new Date().toISOString());
+}
+
+async function latestTermsAcceptance(env, customerId) {
+  return env.DB.prepare(`
+    SELECT terms_version, context, accepted_at FROM terms_acceptances
+    WHERE customer_id = ? ORDER BY accepted_at DESC LIMIT 1
+  `).bind(customerId).first();
+}
+
+async function getSellerPlan(env, sellerId) {
+  const row = await env.DB.prepare("SELECT * FROM seller_plans WHERE seller_id = ?").bind(sellerId).first();
+  if (!row) return { active: false, expires_at: null, plan: null };
+  return { active: new Date(row.expires_at).getTime() > Date.now(), expires_at: row.expires_at, plan: row.plan };
+}
+
+async function approveSellerPlanPayment(env, payment) {
+  const plan = SELLER_PLANS[payment.plan];
+  const seller = await getSellerForCustomer(env, payment.customer_id);
+  if (!seller) return json({ error: "This customer has no DO shop yet. Ask them to apply first, or reject the payment." }, 409);
+  const current = await getSellerPlan(env, seller.id);
+  const base = Math.max(Date.now(), current.expires_at ? new Date(current.expires_at).getTime() : 0);
+  const expiresAt = new Date(base + plan.days * DAY_MS).toISOString();
+  const now = new Date().toISOString();
+  try {
+    await env.DB.batch([
+      env.DB.prepare(`
+        INSERT INTO seller_plans (seller_id, plan, expires_at, last_payment_id, updated_at) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(seller_id) DO UPDATE SET plan = excluded.plan, expires_at = excluded.expires_at,
+          last_payment_id = excluded.last_payment_id, updated_at = excluded.updated_at
+      `).bind(seller.id, payment.plan, expiresAt, payment.id, now),
+      env.DB.prepare(`
+        UPDATE membership_payments SET status = 'approved', decided_at = CURRENT_TIMESTAMP
+        WHERE id = ? AND status = 'pending'
+      `).bind(payment.id)
+    ]);
+  } catch (error) {
+    return databaseError(error);
+  }
+  return json({ success: true, expires_at: expiresAt, seller_plan: true });
+}
+
+const COLLAB_TEMPLATES = {
+  frequency: { label: "Frequency", bg: "#07090a", ink: "#f2f6ea" },
+  studio: { label: "Studio White", bg: "#f4f2ee", ink: "#111111" },
+  heritage: { label: "Desi Heritage", bg: "#2a0f12", ink: "#fbecd6" },
+  chrome: { label: "Midnight Chrome", bg: "#0d1020", ink: "#e8ecff" }
+};
+
+function validateCollab(body) {
+  const template = COLLAB_TEMPLATES[body.template] ? body.template : null;
+  const accent = /^#[0-9a-f]{6}$/i.test(String(body.accent || "")) ? String(body.accent).toLowerCase() : null;
+  const headline = cleanText(body.headline, 60);
+  const tagline = cleanText(body.tagline, 140);
+  const errors = {};
+  if (!template) errors.template = "Choose a collab template.";
+  if (!accent) errors.accent = "Choose an accent colour.";
+  return { data: { template, accent, headline, tagline }, errors };
+}
+
+async function getCollab(env, sellerId) {
+  const row = await env.DB.prepare("SELECT template, accent, headline, tagline, updated_at FROM seller_collab WHERE seller_id = ?").bind(sellerId).first();
+  return row || null;
+}
+
+/* Public shop page data: only approved shops with an active DO Seller plan. */
+async function publicShop(env, slug) {
+  if (!/^[a-z0-9-]{3,80}$/.test(slug)) return json({ error: "Shop not found." }, 404);
+  const seller = await env.DB.prepare("SELECT * FROM sellers WHERE shop_slug = ? AND status = 'approved'").bind(slug).first();
+  if (!seller) return json({ error: "Shop not found." }, 404);
+  const plan = await getSellerPlan(env, seller.id);
+  if (!plan.active) return json({ error: "This shop is not open right now." }, 404);
+  const collab = await getCollab(env, seller.id);
+  return json({
+    shop: {
+      name: seller.shop_name, slug: seller.shop_slug, city: seller.city, category: seller.category || "",
+      about: seller.about || "", since: seller.decided_at || seller.created_at,
+      collab: collab || { template: "frequency", accent: "#c6ff1a", headline: "", tagline: "" }
+    }
+  });
+}
+
 async function handleSellerRoute(request, env, path, method) {
   if (method !== "GET" && !checkOrigin(request)) {
     return json({ error: "Invalid request origin." }, 403);
@@ -2978,10 +3139,19 @@ async function handleSellerRoute(request, env, path, method) {
         const [products, orders] = await Promise.all([sellerProductRows(env, seller.id), sellerOrderRows(env, seller)]);
         stats = sellerStats(seller, products, orders);
       }
+      const plan = seller ? await getSellerPlan(env, seller.id) : null;
+      const payment = getManualUPIPaymentDetails(env);
+      const pendingPlan = seller ? await env.DB.prepare(`
+        SELECT COUNT(*) AS total FROM membership_payments WHERE customer_id = ? AND status = 'pending' AND plan LIKE 'seller_%'
+      `).bind(customerId).first() : null;
       return json({
         customer: customer ? { name: customer.full_name, email: customer.email, member_id: memberId, created_at: customer.created_at } : null,
         seller: sellerPublic(seller),
-        stats
+        stats,
+        plan: plan ? { ...plan, pending_payments: Number(pendingPlan?.total || 0) } : null,
+        collab: seller ? await getCollab(env, seller.id) : null,
+        offer: { plans: SELLER_PLANS, upi_id: payment.id, payee: payment.name },
+        terms: { version: TERMS_VERSION, accepted: await latestTermsAcceptance(env, customerId) }
       });
     }
 
@@ -2989,9 +3159,13 @@ async function handleSellerRoute(request, env, path, method) {
       const body = await readJSON(request);
       const { data, errors } = validateSellerApplication(body);
       const existing = await getSellerForCustomer(env, customerId);
+      const isProfileEdit = existing && (existing.status === "approved" || existing.status === "paused");
+      if (!isProfileEdit && !termsAccepted(body)) errors.accept_terms = TERMS_REQUIRED_ERROR;
       if (existing?.status === "approved") delete errors.shop_name;
       if (Object.keys(errors).length) return json({ error: "Please fix the highlighted fields.", fields: errors }, 400);
       const now = new Date().toISOString();
+
+      if (!isProfileEdit) await termsAcceptanceStatement(env, request, customerId, "seller_apply").run();
 
       if (existing) {
         if (existing.status === "approved" || existing.status === "paused") {
@@ -3032,7 +3206,24 @@ async function handleSellerRoute(request, env, path, method) {
       return json({ error: seller.status === "paused" ? "Your shop is paused. Contact the DO team." : "Your shop is waiting for DO approval." }, 403);
     }
 
+    const sellerPlan = await getSellerPlan(env, seller.id);
+    const PLAN_REQUIRED = { error: "Activate the DO Seller plan (₹999 / month) to add and publish listings.", plan_required: true };
+
+    if (path === "/api/seller/collab" && method === "POST") {
+      if (!sellerPlan.active) return json({ ...PLAN_REQUIRED, error: "Activate the DO Seller plan (₹999 / month) to unlock your DO collab theme." }, 402);
+      const body = await readJSON(request);
+      const { data, errors } = validateCollab(body);
+      if (Object.keys(errors).length) return json({ error: "Please fix the highlighted fields.", fields: errors }, 400);
+      await env.DB.prepare(`
+        INSERT INTO seller_collab (seller_id, template, accent, headline, tagline, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(seller_id) DO UPDATE SET template = excluded.template, accent = excluded.accent,
+          headline = excluded.headline, tagline = excluded.tagline, updated_at = excluded.updated_at
+      `).bind(seller.id, data.template, data.accent, data.headline || null, data.tagline || null, new Date().toISOString()).run();
+      return json({ success: true, message: "Collab theme saved. It's live on your shop page.", collab: data });
+    }
+
     if (path === "/api/seller/products" && method === "POST") {
+      if (!sellerPlan.active) return json(PLAN_REQUIRED, 402);
       const body = await readJSON(request);
       const { data, errors } = validateSellerProduct(body);
       if (Object.keys(errors).length) return json({ error: "Please fix the highlighted fields.", fields: errors }, 400);
@@ -3066,6 +3257,7 @@ async function handleSellerRoute(request, env, path, method) {
       if (productMatch[2] && method === "POST") {
         const body = await readJSON(request);
         if (owned.review_status !== "approved") return json({ error: "Only approved listings can go live." }, 409);
+        if (body.live && !sellerPlan.active) return json(PLAN_REQUIRED, 402);
         const status = body.live ? "live" : "draft";
         await env.DB.prepare("UPDATE products SET status = ? WHERE id = ?").bind(status, productId).run();
         return json({ success: true, status });
@@ -3156,11 +3348,12 @@ async function handleAdminSellerRoute(request, env, path, method, adminUser) {
       const result = await env.DB.prepare(`
         SELECT s.*, c.email, c.full_name, c.member_id,
           (SELECT COUNT(*) FROM seller_products sp WHERE sp.seller_id = s.id) AS listings,
-          (SELECT COUNT(*) FROM seller_products sp WHERE sp.seller_id = s.id AND sp.review_status = 'review') AS in_review
+          (SELECT COUNT(*) FROM seller_products sp WHERE sp.seller_id = s.id AND sp.review_status = 'review') AS in_review,
+          (SELECT pl.expires_at FROM seller_plans pl WHERE pl.seller_id = s.id) AS plan_expires_at
         FROM sellers s LEFT JOIN customers c ON c.id = s.customer_id
         ORDER BY CASE s.status WHEN 'pending' THEN 0 ELSE 1 END, s.created_at DESC
       `).all();
-      return json({ sellers: (result.results || []).map(r => ({ ...sellerPublic(r), email: r.email, full_name: r.full_name, member_id: r.member_id, listings: r.listings, in_review: r.in_review })) });
+      return json({ sellers: (result.results || []).map(r => ({ ...sellerPublic(r), email: r.email, full_name: r.full_name, member_id: r.member_id, listings: r.listings, in_review: r.in_review, plan_expires_at: r.plan_expires_at })) });
     }
 
     if (path === "/api/admin/seller-products" && method === "GET") {
@@ -3239,6 +3432,15 @@ async function handleRequest(request, env) {
 
   if (path.startsWith("/api/") || path.startsWith("/auth/")) {
     await ensureDOSchema(env);
+  }
+
+  const shopMatch = path.match(/^\/api\/shops\/([^/]+)$/);
+  if (shopMatch && method === "GET") {
+    try { return await publicShop(env, decodeURIComponent(shopMatch[1])); } catch (error) { return databaseError(error); }
+  }
+
+  if (path === "/api/terms" && method === "GET") {
+    return json({ version: TERMS_VERSION, url: "/terms.html", owner: "Rakesh Kumar", business: "Desi Officials (DO)" });
   }
 
   if (path.startsWith("/api/seller/") || path === "/api/seller") {
