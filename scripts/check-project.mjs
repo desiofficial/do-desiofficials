@@ -356,7 +356,7 @@ console.log("PASS Wrangler configs: isolated Preview D1 and migration target mat
 
 const migrations = readdirSync("migrations").filter(name => /^\d+_.+\.sql$/.test(name)).sort();
 assert.ok(migrations.length >= 3, "Expected migrations 0002–0004 were not found");
-for (const required of ["0001_base_schema.sql", "0002_store_orders.sql", "0003_product_inventory.sql", "0004_unique_store_payment_reference.sql", "0005_payments_hardening.sql", "0006_store_payment_metadata.sql"]) {
+for (const required of ["0001_base_schema.sql", "0002_store_orders.sql", "0003_product_inventory.sql", "0004_unique_store_payment_reference.sql", "0005_payments_hardening.sql", "0006_store_payment_metadata.sql", "0007_do_ids_and_sellers.sql"]) {
   assert.ok(migrations.includes(required), "Missing migration: " + required);
   readFileSync("migrations/" + required, "utf8");
 }
@@ -380,3 +380,18 @@ for (const entry of ["node_modules/", ".github/", "scripts/", "migrations/", "pa
 console.log("PASS asset exclusions: build files and database migrations are not published as site assets");
 
 // Regression suite updated for the public tracking test after the welcome gate.
+
+/* Admin-only studio, Sell on DO seller hub, DO2026 IDs and Unique DO 7.gif bid stage. */
+for (const p of ["/studio", "/studio.html", "/studio/", "/store/admin", "/store/admin.html"]) {
+  assert.ok(config.assets?.run_worker_first?.includes(p), "Studio path must run through the Worker gate: " + p);
+}
+assert.ok(worker.includes("STUDIO_PATHS.has(path)") && worker.includes("return studioGate(request, env)") && worker.includes('"/admin/?next=studio"'), "Studio must be gated server-side for admins only");
+assert.ok(!front.includes("Admin studio") && front.includes('href="/seller.html"'), "Footer must not advertise the admin studio and must link Sell on DO");
+assert.ok(frontApp.includes('"/seller.html", "Sell on DO"'), "Menu must offer Sell on DO");
+assert.ok(readFileSync("studio.js","utf8").includes('location.replace("/admin/?next=studio")'), "Studio must also check admin role in the browser");
+assert.ok(worker.includes('MEMBER_ID_PREFIX = "DO2026-"') && worker.includes("do_sequences") && worker.includes("member_id_history"), "DO IDs must be sequential DO2026-N with history kept");
+for (const f of ["seller.html", "seller.js", "seller.css", "img/unique-do.webp", "img/unique-do-poster.webp", "migrations/0007_do_ids_and_sellers.sql"]) assert.ok(existsSync(f), "Missing " + f);
+assert.ok(frontApp.includes("img/unique-do.webp") && frontApp.includes("/assets/images/7.gif") && readFileSync("store.js","utf8").includes('"/api/bids"'), "Unique DO bid stage must use 7.gif and place bids in-store");
+assert.ok(worker.includes('"/api/admin/sellers"') && adminSource.includes("loadSellers") && readFileSync("admin/index.html","utf8").includes("loadSellers"), "Admin panels must review sellers and listings");
+assert.ok(readFileSync("seller.html","utf8").includes('src="/seller.js"') || readFileSync("seller.html","utf8").includes('src="seller.js"'), "Seller hub must load seller.js");
+console.log("PASS seller hub: admin-only studio gate, Sell on DO menu, DO2026 IDs, seller/listing review, 7.gif bid stage");

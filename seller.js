@@ -1,0 +1,344 @@
+/* DO Seller Hub — "Sell on DO". Any DO ID holder can apply; the DO team approves shops and listings. */
+(function () {
+  "use strict";
+  const $ = (q, el = document) => el.querySelector(q);
+  const $$ = (q, el = document) => [...el.querySelectorAll(q)];
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const inr = n => "₹" + Number(n || 0).toLocaleString("en-IN");
+  const fmtDate = v => v ? new Date(String(v).replace(" ", "T") + (/[zZ]|[+-]\d\d:?\d\d$/.test(v) ? "" : "Z")).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—";
+  const SIZES = ["XS", "S", "M", "L", "XL", "XXL", "One Size"];
+  const CATEGORIES = ["T-shirts", "Shirts", "Hoodies & sweatshirts", "Jackets", "Joggers & track pants", "Jeans & cargos", "Co-ord sets", "Accessories", "Footwear", "Other"];
+  const ICON = {
+    dash: '<path d="M4 13h7V4H4zM13 20h7v-9h-7zM13 4v5h7V4zM4 20h7v-5H4z"/>',
+    list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+    add: '<path d="M12 5v14M5 12h14"/>',
+    orders: '<path d="M3 7h11v10H3zM14 10h4l3 3v4h-7"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/>',
+    pay: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/>',
+    shop: '<path d="M4 9l1.5-5h13L20 9M4 9v11h16V9M4 9h16M9 20v-6h6v6"/>',
+    help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/>'
+  };
+  const icon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
+  const NAV = [["dashboard", "Dashboard", "dash"], ["listings", "Listings", "list"], ["new", "Add listing", "add"], ["orders", "Orders", "orders"], ["payments", "Payments", "pay"], ["profile", "Shop profile", "shop"], ["help", "Help & policies", "help"]];
+
+  let state = { me: null, seller: null, stats: null, customer: null, products: null, orders: null };
+
+  function toast(msg, bad) { const t = $("#toast"); t.textContent = msg; t.className = "sh-toast show" + (bad ? " bad" : ""); clearTimeout(toast.t); toast.t = setTimeout(() => t.className = "sh-toast", 3200); }
+  async function api(path, opts = {}) {
+    const r = await fetch(path, { credentials: "same-origin", cache: "no-store", ...opts, headers: { "content-type": "application/json", ...(opts.headers || {}) } });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error(d.error || "Request failed (" + r.status + ")"); e.status = r.status; e.fields = d.fields; throw e; }
+    return d;
+  }
+  const pill = (v, label) => { const k = String(v || "").toLowerCase(); const c = ["approved", "live", "paid", "delivered", "shipped"].includes(k) ? "ok" : ["review", "pending", "submitted", "awaiting_payment", "packed", "processing"].includes(k) ? "wait" : ["rejected", "cancelled", "paused", "payment_rejected", "withdrawn"].includes(k) ? "bad" : ""; return `<span class="pill ${c}">${esc(label || k.replaceAll("_", " ") || "—")}</span>`; };
+  const field = (name, label, value = "", attrs = "", hint = "") => `<label class="fld"><span>${label}</span><input name="${name}" value="${esc(value)}" ${attrs}><small class="hint">${hint}</small><small class="err" data-err="${name}"></small></label>`;
+  function showErrors(form, fields = {}) { $$("[data-err]", form).forEach(el => { el.textContent = fields[el.dataset.err] || ""; el.closest(".fld")?.classList.toggle("bad", !!fields[el.dataset.err]); }); const first = Object.keys(fields)[0]; if (first) form.elements[first]?.focus?.(); }
+
+  /* ---------- Data ---------- */
+  async function loadMe() {
+    try { const who = await fetch("/api/me", { credentials: "same-origin", cache: "no-store" }).then(r => r.json()).catch(() => null); if (!who?.authenticated) return false; } catch { }
+    try { const d = await api("/api/seller/me"); state.customer = d.customer; state.seller = d.seller; state.stats = d.stats; return true; }
+    catch (e) { if (e.status === 401) return false; throw e; }
+  }
+  async function loadProducts() { state.products = (await api("/api/seller/products")).products || []; }
+  async function loadOrders() { state.orders = (await api("/api/seller/orders")).orders || []; }
+
+  /* ---------- Shell ---------- */
+  function topBar() {
+    const c = state.customer;
+    $("#topRight").innerHTML = c
+      ? `<a class="sh-link hide-sm" href="/">DO store</a><span class="sh-id" title="Your DO ID">${esc(c.member_id || "DO ID")}</span><span class="sh-user hide-sm">${esc(c.name || c.email)}</span><button class="sh-btn ghost sm" type="button" id="signOut">Sign out</button>`
+      : `<a class="sh-link" href="/">Back to DO store</a>`;
+    $("#signOut")?.addEventListener("click", async () => { try { await api("/auth/logout", { method: "POST", body: "{}" }); } catch { } location.href = "/seller.html"; });
+  }
+  function sideNav(active) {
+    const s = state.seller, st = state.stats || {};
+    const badge = { listings: st.in_review, orders: st.to_ship };
+    $("#side").hidden = false; $("#navBtn").hidden = false; $("#shell").classList.add("has-side");
+    $("#side").innerHTML = `<div class="sh-shop"><span class="sh-avatar">${esc((s.shop_name || "D").slice(0, 1).toUpperCase())}</span><div><b>${esc(s.shop_name)}</b><small>${pill(s.status, s.status === "approved" ? "Active shop" : s.status)}</small></div></div>
+      <ul>${NAV.map(([id, label, ic]) => `<li><a href="#/${id}" ${id === active ? 'aria-current="page"' : ""}>${icon(ic)}<span>${label}</span>${badge[id] ? `<em>${badge[id]}</em>` : ""}</a></li>`).join("")}</ul>
+      <div class="sh-side-foot"><span>Commission</span><b>${Number(s.commission_pct)}% per sale</b><small>No listing fee. DO collects payment by UPI and settles to ${esc(s.upi_id)}.</small></div>`;
+  }
+  function closeNav() { document.body.classList.remove("nav-open"); $("#scrim").hidden = true; $("#navBtn").setAttribute("aria-expanded", "false"); }
+  $("#navBtn").addEventListener("click", () => { const open = !document.body.classList.contains("nav-open"); document.body.classList.toggle("nav-open", open); $("#scrim").hidden = !open; $("#navBtn").setAttribute("aria-expanded", String(open)); });
+  $("#scrim").addEventListener("click", closeNav);
+  $("#side").addEventListener("click", e => { if (e.target.closest("a")) closeNav(); });
+
+  /* ---------- Public landing ---------- */
+  function landing() {
+    return `<section class="sh-hero"><div>
+        <p class="eyebrow">Sell on DO</p>
+        <h1>Your label.<br><span>DO's crowd.</span></h1>
+        <p class="lede">Open a shop on DO — Desi Officials with the same DO ID you shop with. List your streetwear, reach DO members across India and get paid by UPI.</p>
+        <div class="row"><a class="sh-btn" href="/auth/google?mode=seller">Start selling · sign in with Google</a><a class="sh-btn ghost" href="#how">How it works</a></div>
+        <ul class="sh-perks"><li><b>₹0</b><span>Listing fee</span></li><li><b>10%</b><span>Commission per sale</span></li><li><b>UPI</b><span>Payouts to your UPI ID</span></li></ul>
+      </div>
+      <div class="sh-hero-art" aria-hidden="true"><div class="sh-mock"><div class="sh-mock-top"><i></i><i></i><i></i></div><div class="sh-mock-kpis"><span><small>Net earnings</small><b>₹48,320</b></span><span><small>To ship</small><b>6</b></span><span><small>Live</small><b>18</b></span></div><div class="sh-mock-bars">${[40, 62, 48, 80, 66, 92, 74].map(h => `<i style="height:${h}%"></i>`).join("")}</div><p>Sample dashboard</p></div></div>
+    </section>
+    <section class="sh-sec" id="how"><h2>How selling on DO works</h2>
+      <ol class="sh-steps">
+        <li><b>Sign in with your DO ID</b><span>Use Google sign-in. Every DO account gets a member number like DO2026-1.</span></li>
+        <li><b>Apply for a shop</b><span>Shop name, pickup city and pincode, phone and your UPI ID for payouts. GSTIN is optional.</span></li>
+        <li><b>List your products</b><span>Add photos, price, MRP and stock by size. The DO team checks each listing before it goes live.</span></li>
+        <li><b>Ship and get paid</b><span>Buyers pay DO by UPI. Once DO verifies the payment you see the address, ship it and DO settles your earnings.</span></li>
+      </ol></section>
+    <section class="sh-sec"><h2>Questions</h2><div class="sh-faq">
+      <details><summary>Who can sell on DO?</summary><p>Anyone with a DO ID and original products: independent labels, print shops, thrift curators and makers. Copies of other brands are not allowed.</p></details>
+      <details><summary>What does it cost?</summary><p>Listing is free. DO keeps a commission on each paid order (10% by default, shown in your hub) and settles the rest to your UPI ID.</p></details>
+      <details><summary>Who handles payments?</summary><p>Buyers pay DO through UPI and the DO team verifies each payment. You never have to chase a buyer for money.</p></details>
+      <details><summary>Can I sell Unique DO auction pieces?</summary><p>Unique DO one-of-ones are DO's own drops. Sellers list regular buy-now products.</p></details>
+    </div></section>`;
+  }
+
+  /* ---------- Application ---------- */
+  function applyForm(s = {}) {
+    const rejected = s.status === "rejected";
+    return `<section class="sh-card narrow">
+      <p class="eyebrow">Step 2 of 3 · Shop application</p>
+      <h1 class="h1">${rejected ? "Update your application" : "Open your DO shop"}</h1>
+      <p class="muted">Signed in as <b>${esc(state.customer?.name || "")}</b> · DO ID <b class="mono">${esc(state.customer?.member_id || "")}</b></p>
+      ${rejected && s.admin_note ? `<div class="note bad"><b>DO team note:</b> ${esc(s.admin_note)}</div>` : ""}
+      <form id="applyForm" class="grid2" novalidate>
+        ${field("shop_name", "Shop name", s.shop_name, 'required maxlength="60" placeholder="e.g. Pink City Prints"', "Shown to buyers on every product.")}
+        <label class="fld"><span>Main category</span><select name="category">${CATEGORIES.map(c => `<option ${c === s.category ? "selected" : ""}>${c}</option>`).join("")}</select><small class="err" data-err="category"></small></label>
+        ${field("phone", "Mobile number", s.phone, 'required inputmode="numeric" maxlength="13" placeholder="98XXXXXXXX" autocomplete="tel"', "DO calls this number about orders.")}
+        ${field("upi_id", "UPI ID for payouts", s.upi_id, 'required placeholder="name@okaxis" autocapitalize="off"', "Your earnings are settled here.")}
+        ${field("city", "Pickup city", s.city, 'required maxlength="60" placeholder="Jaipur" autocomplete="address-level2"')}
+        ${field("pincode", "Pickup pincode", s.pincode, 'required inputmode="numeric" maxlength="6" placeholder="302001" autocomplete="postal-code"')}
+        ${field("gstin", "GSTIN (optional)", s.gstin, 'maxlength="15" placeholder="08ABCDE1234F1Z5" autocapitalize="characters"', "Leave empty if you sell below the GST limit.")}
+        <label class="fld full"><span>About your label</span><textarea name="about" maxlength="600" rows="3" placeholder="What do you make? Where is it made?">${esc(s.about || "")}</textarea></label>
+        <label class="check full"><input type="checkbox" name="agree" required> <span>I sell only original products, will ship paid orders within 2 days, and accept the DO seller policies.</span></label>
+        <div class="full row"><button class="sh-btn" type="submit">${rejected ? "Send again for review" : "Submit application"}</button><a class="sh-btn ghost" href="#/help">Read the policies</a></div>
+      </form></section>`;
+  }
+  function bindApply() {
+    const f = $("#applyForm"); if (!f) return;
+    f.addEventListener("submit", async e => {
+      e.preventDefault(); showErrors(f);
+      if (!f.elements.agree.checked) { toast("Please accept the seller policies.", true); return; }
+      const body = Object.fromEntries(new FormData(f)); delete body.agree;
+      const btn = $("button[type=submit]", f); btn.disabled = true;
+      try { const d = await api("/api/seller/apply", { method: "POST", body: JSON.stringify(body) }); toast(d.message); await loadMe(); route(); }
+      catch (err) { showErrors(f, err.fields); toast(err.message, true); } finally { btn.disabled = false; }
+    });
+  }
+  function pendingView() {
+    const s = state.seller;
+    return `<section class="sh-card narrow center">
+      <span class="sh-seal">${icon("shop")}</span>
+      <p class="eyebrow">Step 3 of 3 · Under review</p>
+      <h1 class="h1">${esc(s.shop_name)} is being reviewed</h1>
+      <p class="muted">The DO team checks every new shop by hand, usually within 1–2 working days. We'll call ${esc(s.phone)} if we need anything.</p>
+      <ol class="sh-timeline"><li class="done"><b>Application sent</b><span>${fmtDate(s.created_at)}</span></li><li class="now"><b>DO review</b><span>In progress</span></li><li><b>Shop goes live</b><span>Add listings right after approval</span></li></ol>
+      <div class="row center"><a class="sh-btn ghost" href="#/apply">Edit application</a><a class="sh-btn ghost" href="/">Back to the store</a></div></section>`;
+  }
+  function pausedView() {
+    const s = state.seller;
+    return `<section class="sh-card narrow center"><span class="sh-seal bad">${icon("shop")}</span><h1 class="h1">${esc(s.shop_name)} is paused</h1>
+      <p class="muted">Your listings are hidden from the store for now.${s.admin_note ? " DO team note: " + esc(s.admin_note) : ""} Contact the DO team to reopen.</p>
+      <div class="row center"><a class="sh-btn ghost" href="#/listings">See my listings</a><a class="sh-btn ghost" href="#/orders">See orders</a></div></section>`;
+  }
+
+  /* ---------- Dashboard ---------- */
+  function dashboard() {
+    const st = state.stats || {}, s = state.seller;
+    const recent = (state.orders || []).slice(0, 5);
+    const todo = [
+      st.to_ship ? [`${st.to_ship} paid order${st.to_ship > 1 ? "s" : ""} to ship`, "#/orders", "Ship now"] : null,
+      st.in_review ? [`${st.in_review} listing${st.in_review > 1 ? "s" : ""} waiting for DO review`, "#/listings?f=review", "View"] : null,
+      st.rejected ? [`${st.rejected} listing${st.rejected > 1 ? "s" : ""} need changes`, "#/listings?f=rejected", "Fix"] : null,
+      st.low_stock ? [`${st.low_stock} listing${st.low_stock > 1 ? "s" : ""} low on stock`, "#/listings", "Restock"] : null,
+      !st.listings ? ["Add your first product to start selling", "#/new", "Add listing"] : null
+    ].filter(Boolean);
+    return `<div class="sh-head"><div><p class="eyebrow">Dashboard</p><h1 class="h1">Namaste, ${esc((state.customer?.name || "").split(" ")[0] || "seller")}</h1></div><a class="sh-btn" href="#/new">${icon("add")} Add listing</a></div>
+      <div class="kpis">
+        <div class="kpi hi"><span>Net earnings</span><b>${inr(st.net_earnings)}</b><small>After ${st.commission_pct}% DO commission</small></div>
+        <div class="kpi"><span>Gross sales</span><b>${inr(st.gross_sales)}</b><small>Paid orders</small></div>
+        <div class="kpi ${st.to_ship ? "warn" : ""}"><span>Orders to ship</span><b>${st.to_ship || 0}</b><small>${st.awaiting_payment || 0} awaiting payment</small></div>
+        <div class="kpi"><span>Live listings</span><b>${st.live || 0}</b><small>${st.in_review || 0} in review · ${st.listings || 0} total</small></div>
+      </div>
+      <div class="cols">
+        <section class="sh-card"><h2>To do</h2>${todo.length ? `<ul class="todo">${todo.map(([t, h, a]) => `<li><span>${t}</span><a class="sh-btn ghost sm" href="${h}">${a}</a></li>`).join("")}</ul>` : `<p class="muted">All caught up. Nice.</p>`}</section>
+        <section class="sh-card"><h2>Recent orders</h2>${recent.length ? `<ul class="mini">${recent.map(o => `<li><div><b>#${esc(o.id)}</b><small>${fmtDate(o.created_at)} · ${o.items.length} item${o.items.length > 1 ? "s" : ""}</small></div>${pill(o.payment_status === "paid" ? (o.fulfil_status || o.order_status) : o.payment_status)}<b>${inr(o.seller_total)}</b></li>`).join("")}</ul><a class="sh-link" href="#/orders">All orders →</a>` : `<p class="muted">No orders yet. Share your listings on WhatsApp and Instagram to get the first one.</p>`}</section>
+      </div>
+      <section class="sh-card"><h2>Your shop</h2><div class="shopline"><div><small>Shop</small><b>${esc(s.shop_name)}</b></div><div><small>DO ID</small><b class="mono">${esc(state.customer?.member_id)}</b></div><div><small>Pickup</small><b>${esc(s.city)} · ${esc(s.pincode)}</b></div><div><small>Payout UPI</small><b class="mono">${esc(s.upi_id)}</b></div></div></section>`;
+  }
+
+  /* ---------- Listings ---------- */
+  const statusOf = p => p.review_status === "approved" ? (p.status === "live" ? "live" : "hidden") : p.review_status;
+  const stockSum = p => Object.values(p.stock_by_size || {}).reduce((n, v) => n + Number(v || 0), 0);
+  function listings(params) {
+    const f = params.get("f") || "all"; const all = state.products || [];
+    const tabs = [["all", "All"], ["live", "Live"], ["review", "In review"], ["rejected", "Needs changes"], ["hidden", "Hidden"]];
+    const list = all.filter(p => f === "all" || statusOf(p) === f);
+    return `<div class="sh-head"><div><p class="eyebrow">Listings</p><h1 class="h1">Your products</h1></div><a class="sh-btn" href="#/new">${icon("add")} Add listing</a></div>
+      <div class="tabs" role="tablist">${tabs.map(([id, l]) => `<a role="tab" href="#/listings?f=${id}" aria-selected="${f === id}">${l}<em>${id === "all" ? all.length : all.filter(p => statusOf(p) === id).length}</em></a>`).join("")}</div>
+      ${list.length ? `<div class="table">${list.map(p => { const st = statusOf(p); const total = stockSum(p); return `<article class="trow" data-id="${esc(p.id)}">
+        <img src="${esc(p.image_url)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
+        <div class="tmain"><b>${esc(p.name)}</b><small>${esc(p.category)} · ${p.units_sold || 0} sold</small>${p.review_note && st === "rejected" ? `<small class="bad-txt">DO note: ${esc(p.review_note)}</small>` : ""}</div>
+        <div class="tprice"><b>${inr(p.price)}</b>${p.mrp ? `<s>${inr(p.mrp)}</s>` : ""}</div>
+        <div class="tstock ${total <= 2 ? "low" : ""}"><b>${total}</b><small>in stock</small></div>
+        <div>${pill(st, { live: "Live", hidden: "Hidden", review: "In review", rejected: "Needs changes", withdrawn: "Withdrawn" }[st])}</div>
+        <div class="tact"><a class="sh-btn ghost sm" href="#/edit/${encodeURIComponent(p.id)}">Edit</a><button class="sh-btn ghost sm" data-stock="${esc(p.id)}">Stock</button>${p.review_status === "approved" ? `<button class="sh-btn ghost sm" data-vis="${esc(p.id)}" data-live="${p.status !== "live"}">${p.status === "live" ? "Hide" : "Go live"}</button>` : ""}<button class="sh-btn ghost sm danger" data-del="${esc(p.id)}" aria-label="Delete ${esc(p.name)}">Delete</button></div>
+        <form class="stock-edit" data-stock-form="${esc(p.id)}" hidden>${SIZES.map(sz => `<label><span>${sz}</span><input type="number" min="0" max="9999" name="${sz}" value="${Number((p.stock_by_size || {})[sz] || 0)}"></label>`).join("")}<button class="sh-btn sm" type="submit">Save stock</button></form>
+      </article>`; }).join("")}</div>` : `<div class="empty"><b>${all.length ? "Nothing in this tab" : "No listings yet"}</b><p>${all.length ? "Try another tab." : "Add your first product. The DO team reviews it, then it goes live in the store."}</p><a class="sh-btn" href="#/new">Add listing</a></div>`}`;
+  }
+  function bindListings() {
+    $("#main").addEventListener("click", listingClick);
+    $$("[data-stock-form]").forEach(f => f.addEventListener("submit", async e => {
+      e.preventDefault(); const stock = {}; SIZES.forEach(sz => stock[sz] = Number(f.elements[sz].value || 0));
+      try { const d = await api("/api/seller/products/" + encodeURIComponent(f.dataset.stockForm), { method: "PUT", body: JSON.stringify({ stock_only: true, stock_by_size: stock }) }); toast(d.message); await refresh(); }
+      catch (err) { toast(err.message, true); }
+    }));
+  }
+  async function listingClick(e) {
+    const st = e.target.closest("[data-stock]"), vis = e.target.closest("[data-vis]"), del = e.target.closest("[data-del]");
+    if (st) { const f = $(`[data-stock-form="${CSS.escape(st.dataset.stock)}"]`); f.hidden = !f.hidden; if (!f.hidden) f.querySelector("input").focus(); }
+    if (vis) { try { await api(`/api/seller/products/${encodeURIComponent(vis.dataset.vis)}/visibility`, { method: "POST", body: JSON.stringify({ live: vis.dataset.live === "true" }) }); toast(vis.dataset.live === "true" ? "Listing is live" : "Listing hidden"); await refresh(); } catch (err) { toast(err.message, true); } }
+    if (del) { if (!confirm("Delete this listing? Listings with orders are hidden instead.")) return; try { const d = await api("/api/seller/products/" + encodeURIComponent(del.dataset.del), { method: "DELETE" }); toast(d.message); await refresh(); } catch (err) { toast(err.message, true); } }
+  }
+
+  /* ---------- Add / edit listing ---------- */
+  function editor(p) {
+    const v = p || { name: "", category: CATEGORIES[0], price: "", mrp: "", image_url: "", description: "", stock_by_size: {} };
+    return `<div class="sh-head"><div><p class="eyebrow">${p ? "Edit listing" : "Add listing"}</p><h1 class="h1">${p ? esc(p.name) : "New product"}</h1></div><a class="sh-btn ghost" href="#/listings">Cancel</a></div>
+      ${p && p.review_status === "approved" ? `<div class="note">Saving changes to name, price, photo or description sends the listing back to DO review and hides it until approved. To change only stock, use <b>Stock</b> on the listings page.</div>` : ""}
+      <div class="editor">
+        <form id="prodForm" class="sh-card grid2" novalidate>
+          ${field("name", "Product name", v.name, 'required maxlength="120" placeholder="Oversized acid-wash tee"')}
+          <label class="fld"><span>Category</span><select name="category">${CATEGORIES.map(c => `<option ${c === v.category ? "selected" : ""}>${c}</option>`).join("")}</select><small class="err" data-err="category"></small></label>
+          ${field("price", "Selling price (₹)", v.price, 'required type="number" min="49" max="200000" step="1" inputmode="numeric"', "What the buyer pays.")}
+          ${field("mrp", "MRP (₹, optional)", v.mrp || "", 'type="number" min="49" step="1" inputmode="numeric"', "Shows a strike-through and % off.")}
+          <label class="fld full"><span>Photo link</span><input name="image_url" value="${esc(v.image_url)}" required placeholder="https://…/front.jpg" inputmode="url"><small class="hint">Paste an HTTPS image link (square or 4:5 works best).</small><small class="err" data-err="image_url"></small></label>
+          <label class="fld full"><span>Description</span><textarea name="description" rows="4" maxlength="4000" placeholder="Fabric, GSM, fit, wash care…">${esc(v.description)}</textarea></label>
+          <fieldset class="fld full"><legend>Stock by size</legend><div class="sizes">${SIZES.map(sz => `<label><span>${sz}</span><input type="number" min="0" max="9999" step="1" name="stock_${sz.replace(" ", "_")}" value="${Number((v.stock_by_size || {})[sz] || 0)}"></label>`).join("")}</div><small class="err" data-err="stock"></small></fieldset>
+          <div class="full row"><button class="sh-btn" type="submit">${p ? "Save and send for review" : "Send for DO review"}</button><span class="muted sm">${(state.seller?.commission_pct ?? 10)}% DO commission · you earn <b id="earn">—</b> per piece</span></div>
+        </form>
+        <aside class="preview"><p class="eyebrow">Buyer preview</p><div class="pcard"><div class="pimg"><img id="pvImg" alt="" src="${esc(v.image_url)}" onerror="this.style.visibility='hidden'" onload="this.style.visibility='visible'"></div><div class="pbody"><small id="pvCat">${esc(v.category)}</small><b id="pvName">${esc(v.name || "Product name")}</b><span class="by">by ${esc(state.seller?.shop_name || "")}</span><span id="pvPrice" class="pprice"></span></div></div></aside>
+      </div>`;
+  }
+  function bindEditor(p) {
+    const f = $("#prodForm"); if (!f) return;
+    const sync = () => {
+      const price = Number(f.elements.price.value || 0), mrp = Number(f.elements.mrp.value || 0), pct = state.seller?.commission_pct ?? 10;
+      $("#pvName").textContent = f.elements.name.value || "Product name"; $("#pvCat").textContent = f.elements.category.value;
+      $("#pvPrice").innerHTML = price ? inr(price) + (mrp > price ? ` <s>${inr(mrp)}</s> <em>${Math.round((1 - price / mrp) * 100)}% off</em>` : "") : "₹ —";
+      $("#earn").textContent = price ? inr(Math.round(price * (100 - pct) / 100)) : "—";
+      const img = $("#pvImg"); if (img.getAttribute("src") !== f.elements.image_url.value) img.src = f.elements.image_url.value;
+    };
+    f.addEventListener("input", sync); sync();
+    f.addEventListener("submit", async e => {
+      e.preventDefault(); showErrors(f);
+      const fd = Object.fromEntries(new FormData(f)); const stock = {};
+      SIZES.forEach(sz => { const k = "stock_" + sz.replace(" ", "_"); stock[sz] = Number(fd[k] || 0); delete fd[k]; });
+      const body = { ...fd, price: Number(fd.price), mrp: fd.mrp ? Number(fd.mrp) : null, stock_by_size: stock };
+      const btn = $("button[type=submit]", f); btn.disabled = true;
+      try {
+        const d = await api(p ? "/api/seller/products/" + encodeURIComponent(p.id) : "/api/seller/products", { method: p ? "PUT" : "POST", body: JSON.stringify(body) });
+        toast(d.message); await refresh(false); location.hash = "#/listings?f=review";
+      } catch (err) { showErrors(f, err.fields); toast(err.message, true); } finally { btn.disabled = false; }
+    });
+  }
+
+  /* ---------- Orders ---------- */
+  const orderStage = o => o.order_status === "cancelled" || o.order_status === "payment_rejected" ? "closed" : o.payment_status !== "paid" ? "payment" : (o.order_status === "delivered" ? "done" : (o.fulfil_status === "shipped" || o.order_status === "shipped") ? "shipped" : "ship");
+  function orders(params) {
+    const f = params.get("f") || "ship"; const all = state.orders || [];
+    const tabs = [["ship", "To ship"], ["payment", "Awaiting payment"], ["shipped", "Shipped"], ["done", "Delivered"], ["all", "All"]];
+    const list = all.filter(o => f === "all" || orderStage(o) === f);
+    return `<div class="sh-head"><div><p class="eyebrow">Orders</p><h1 class="h1">Orders</h1></div></div>
+      <div class="tabs" role="tablist">${tabs.map(([id, l]) => `<a role="tab" href="#/orders?f=${id}" aria-selected="${f === id}">${l}<em>${id === "all" ? all.length : all.filter(o => orderStage(o) === id).length}</em></a>`).join("")}</div>
+      ${list.length ? `<div class="olist">${list.map(o => { const stg = orderStage(o); return `<article class="sh-card order">
+        <header><div><b>Order #${esc(o.id)}</b><small>${fmtDate(o.created_at)} · ${esc(o.customer_name)} · ${esc(o.delivery_pincode)}</small></div><div class="row">${pill(o.payment_status)}${pill(o.fulfil_status || o.order_status)}</div></header>
+        <ul class="items">${o.items.map(i => `<li><span>${esc(i.product_name)} · ${esc(i.size)} × ${i.quantity}</span><b>${inr(i.line_total)}</b></li>`).join("")}</ul>
+        ${stg === "ship" || stg === "shipped" ? `<div class="ship"><div><small>Ship to</small><p>${esc(o.customer_name)} · <a href="tel:${esc(o.customer_phone)}">${esc(o.customer_phone)}</a><br>${esc(o.delivery_address)}, ${esc(o.delivery_pincode)}</p></div>
+          <form class="ship-form" data-ship="${esc(o.id)}"><input name="courier" placeholder="Courier (e.g. Delhivery)" value="${esc(o.courier)}" maxlength="60"><input name="tracking" placeholder="Tracking number" value="${esc(o.tracking)}" maxlength="60"><button class="sh-btn ghost sm" type="button" data-packed="${esc(o.id)}">Mark packed</button><button class="sh-btn sm" type="submit">${o.fulfil_status === "shipped" ? "Update tracking" : "Mark shipped"}</button></form></div>`
+          : stg === "payment" ? `<p class="muted sm">The buyer's address appears here once DO verifies the UPI payment. Don't ship before that.</p>` : ""}
+        <footer><span>Your share after ${state.stats?.commission_pct ?? 10}% commission</span><b>${inr(Math.round(o.seller_total * (100 - (state.stats?.commission_pct ?? 10)) / 100))}</b></footer>
+      </article>`; }).join("")}</div>` : `<div class="empty"><b>No orders here</b><p>${all.length ? "Try another tab." : "When a buyer orders one of your products, it shows up here."}</p></div>`}`;
+  }
+  function bindOrders() {
+    const send = async (id, body) => { try { const d = await api(`/api/seller/orders/${encodeURIComponent(id)}/fulfil`, { method: "POST", body: JSON.stringify(body) }); toast(d.message); await refresh(); } catch (err) { toast(err.message, true); } };
+    $$("[data-ship]").forEach(f => f.addEventListener("submit", e => { e.preventDefault(); send(f.dataset.ship, { status: "shipped", courier: f.elements.courier.value, tracking: f.elements.tracking.value }); }));
+    $$("[data-packed]").forEach(b => b.addEventListener("click", () => { const f = b.closest("form"); send(b.dataset.packed, { status: "packed", courier: f.elements.courier.value, tracking: f.elements.tracking.value }); }));
+  }
+
+  /* ---------- Payments ---------- */
+  function payments() {
+    const st = state.stats || {}, pct = st.commission_pct ?? 10;
+    const paid = (state.orders || []).filter(o => o.payment_status === "paid" && o.order_status !== "cancelled");
+    return `<div class="sh-head"><div><p class="eyebrow">Payments</p><h1 class="h1">Earnings &amp; payouts</h1></div></div>
+      <div class="kpis">
+        <div class="kpi"><span>Gross sales</span><b>${inr(st.gross_sales)}</b><small>${paid.length} paid order${paid.length === 1 ? "" : "s"}</small></div>
+        <div class="kpi"><span>DO commission · ${pct}%</span><b>− ${inr(st.commission)}</b><small>No listing or monthly fee</small></div>
+        <div class="kpi hi"><span>Net earnings</span><b>${inr(st.net_earnings)}</b><small>Settled to ${esc(state.seller.upi_id)}</small></div>
+        <div class="kpi"><span>Ready to settle</span><b>${inr(st.ready_to_settle)}</b><small>From delivered orders</small></div>
+      </div>
+      <section class="sh-card"><h2>How payouts work</h2><p class="muted">Buyers pay DO by UPI and the DO team verifies every payment. After an order is delivered, DO sends your share (order value minus ${pct}% commission) to your payout UPI ID and shares the UTR with you. You can change the UPI ID in <a class="sh-link" href="#/profile">Shop profile</a>.</p></section>
+      <section class="sh-card"><h2>Statement</h2>${paid.length ? `<div class="stmt"><div class="sr head"><span>Order</span><span>Status</span><span>Sale</span><span>Commission</span><span>Your share</span></div>${paid.map(o => { const c = Math.round(o.seller_total * pct / 100); return `<div class="sr"><span>#${esc(o.id)}<small>${fmtDate(o.created_at)}</small></span><span>${pill(o.order_status)}</span><span>${inr(o.seller_total)}</span><span>− ${inr(c)}</span><b>${inr(o.seller_total - c)}</b></div>`; }).join("")}</div>` : `<p class="muted">No paid orders yet.</p>`}</section>`;
+  }
+
+  /* ---------- Profile + help ---------- */
+  function profile() {
+    const s = state.seller;
+    return `<div class="sh-head"><div><p class="eyebrow">Shop profile</p><h1 class="h1">${esc(s.shop_name)}</h1></div></div>
+      <form id="applyForm" class="sh-card grid2" novalidate>
+        <label class="fld"><span>Shop name</span><input value="${esc(s.shop_name)}" disabled><small class="hint">Contact the DO team to rename an approved shop.</small></label><input type="hidden" name="shop_name" value="${esc(s.shop_name)}">
+        <label class="fld"><span>Main category</span><select name="category">${CATEGORIES.map(c => `<option ${c === s.category ? "selected" : ""}>${c}</option>`).join("")}</select></label>
+        ${field("phone", "Mobile number", s.phone, 'required inputmode="numeric" maxlength="13"')}
+        ${field("upi_id", "UPI ID for payouts", s.upi_id, 'required autocapitalize="off"')}
+        ${field("city", "Pickup city", s.city, 'required maxlength="60"')}
+        ${field("pincode", "Pickup pincode", s.pincode, 'required inputmode="numeric" maxlength="6"')}
+        ${field("gstin", "GSTIN (optional)", s.gstin, 'maxlength="15"')}
+        <label class="fld"><span>DO ID</span><input value="${esc(state.customer?.member_id)}" disabled></label>
+        <label class="fld full"><span>About your label</span><textarea name="about" rows="3" maxlength="600">${esc(s.about)}</textarea></label>
+        <input type="checkbox" name="agree" checked hidden>
+        <div class="full row"><button class="sh-btn" type="submit">Save profile</button><span class="muted sm">Seller since ${fmtDate(s.decided_at || s.created_at)}</span></div>
+      </form>`;
+  }
+  function help() {
+    return `<div class="sh-head"><div><p class="eyebrow">Help &amp; policies</p><h1 class="h1">Selling on DO</h1></div></div>
+      <div class="sh-faq">
+        <details open><summary>Listing rules</summary><p>Original products only, with real photos and correct stock. No copies of other brands, no misleading MRP. The DO team reviews new and edited listings before they go live.</p></details>
+        <details><summary>Commission and payouts</summary><p>No listing fee. DO keeps the commission shown in your hub on each paid order and settles the rest to your payout UPI ID after delivery, with the UTR as proof.</p></details>
+        <details><summary>Shipping</summary><p>Ship within 2 days of DO verifying the payment, and add the courier and tracking number in Orders. The buyer's address appears only after the payment is verified.</p></details>
+        <details><summary>Returns and cancellations</summary><p>If a buyer reports a wrong or damaged item, the DO team contacts you to arrange a replacement or refund. Repeated problems can pause a shop.</p></details>
+        <details><summary>Unique DO</summary><p>Unique DO auctions are DO's own one-of-one drops and are not open to sellers.</p></details>
+      </div>`;
+  }
+
+  /* ---------- Router ---------- */
+  async function refresh(rerender = true) { await Promise.all([loadMe(), loadProducts(), loadOrders()]); if (rerender) route(); }
+  function route() {
+    const main = $("#main"); main.removeEventListener("click", listingClick);
+    const [path, qs] = (location.hash.replace(/^#\/?/, "") || "").split("?"); const params = new URLSearchParams(qs || "");
+    const parts = path.split("/").filter(Boolean); const page = parts[0] || "dashboard";
+    const s = state.seller;
+    let html, bind = () => { }, title = "DO Seller Hub";
+    if (!state.customer) { html = landing(); title = "Sell on DO · DO Seller Hub"; }
+    else if (!s || (s.status === "rejected" && page !== "help") || page === "apply" && s.status !== "approved") { html = applyForm(s || {}); bind = bindApply; title = "Open your shop · DO Seller Hub"; }
+    else if (s.status === "pending" && page !== "help") html = pendingView();
+    else if (s.status === "paused" && !["listings", "orders", "help", "payments"].includes(page)) html = pausedView();
+    else if (page === "listings") { html = listings(params); bind = bindListings; title = "Listings · DO Seller Hub"; }
+    else if (page === "new") { html = editor(null); bind = () => bindEditor(null); title = "Add listing · DO Seller Hub"; }
+    else if (page === "edit") { const p = (state.products || []).find(x => x.id === decodeURIComponent(parts[1] || "")); html = p ? editor({ ...p, mrp: p.mrp || "" }) : `<div class="empty"><b>Listing not found</b><a class="sh-btn" href="#/listings">Back to listings</a></div>`; bind = () => p && bindEditor(p); }
+    else if (page === "orders") { html = orders(params); bind = bindOrders; title = "Orders · DO Seller Hub"; }
+    else if (page === "payments") { html = payments(); title = "Payments · DO Seller Hub"; }
+    else if (page === "profile") { html = profile(); bind = bindApply; title = "Shop profile · DO Seller Hub"; }
+    else if (page === "help") html = help();
+    else html = dashboard();
+    if (s && ["approved", "paused"].includes(s.status)) sideNav(page === "edit" ? "listings" : page); else { $("#side").hidden = true; $("#navBtn").hidden = true; $("#shell").classList.remove("has-side"); }
+    main.innerHTML = html; document.title = title; bind(); main.focus({ preventScroll: true }); window.scrollTo(0, 0);
+  }
+  window.addEventListener("hashchange", route);
+
+  (async function boot() {
+    try {
+      const signedIn = await loadMe();
+      if (signedIn && state.seller) await Promise.all([loadProducts(), loadOrders()]);
+    } catch (err) {
+      $("#main").innerHTML = `<div class="empty"><b>Seller Hub is unavailable right now</b><p>${esc(err.message)}</p><a class="sh-btn" href="/seller.html">Try again</a></div>`;
+      return;
+    }
+    topBar(); route();
+  })();
+})();

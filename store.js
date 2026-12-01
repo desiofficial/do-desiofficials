@@ -40,7 +40,10 @@
       image: p.image_url || guessImage(p.name), description: p.description || "",
       stock: stock && typeof stock === "object" ? stock : {},
       status: p.status === "closed" ? "soldout" : (p.status || "draft"),
-      createdAt: p.created_at || ""
+      createdAt: p.created_at || "",
+      bidCount: Number(p.bid_count) || 0,
+      sellerName: p.seller_name || "",
+      mrp: Number(p.mrp) > Number(p.price) ? Number(p.mrp) : null
     };
   }
   /* Convert UI product into the body the existing Worker createProduct/updateProduct expects.
@@ -208,7 +211,26 @@
       }
       return { amount: Number(p.price) || 0, label: "" };
     },
-    priceHTML(p) { const i = this.priceInfo(p); return (i.label ? `<small>${i.label}</small>` : "") + this.inr(i.amount); },
+    priceHTML(p) {
+      const i = this.priceInfo(p);
+      const off = !i.label && p.mrp ? ` <s class="mrp">${this.inr(p.mrp)}</s> <em class="off">${Math.round((1 - i.amount / p.mrp) * 100)}% off</em>` : "";
+      return (i.label ? `<small>${i.label}</small>` : "") + this.inr(i.amount) + off;
+    },
+    /* Unique DO bidding (members bid in the store; the Worker checks the auction window and minimum). */
+    bidStep(p) { const base = Math.max(Number(p.currentBid) || 0, Number(p.startingBid || p.price) || 0); return Math.max(100, Math.round(base * 0.02 / 50) * 50); },
+    async placeBid(p, amount) {
+      await detect();
+      amount = Math.round(Number(amount));
+      const base = Math.max(Number(p.currentBid) || 0, Number(p.startingBid || p.price) || 0);
+      if (!(amount > base)) throw new Error(`Bid more than ${this.inr(base)}.`);
+      if (mode === "demo") { p.currentBid = amount; p.bidCount = (p.bidCount || 0) + 1; return { success: true, message: "Preview: bid recorded on this device.", amount }; }
+      const r = await fetch("/api/bids", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ product_id: p.id, amount }) });
+      const d = await r.json().catch(() => ({}));
+      if (r.status === 401) throw new Error("Sign in with your DO ID to bid.");
+      if (!r.ok) throw new Error(d.error || "Bid failed (" + r.status + ")");
+      p.currentBid = amount; p.bidCount = (p.bidCount || 0) + 1;
+      return d;
+    },
 
     /* Account */
     async me() {

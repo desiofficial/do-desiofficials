@@ -14,7 +14,13 @@
     "binding": "ASSETS",
     "run_worker_first": [
       "/api/*",
-      "/assets/images/unique1/*"
+      "/auth/*",
+      "/assets/images/unique1/*",
+      "/studio",
+      "/studio.html",
+      "/studio/",
+      "/store/admin",
+      "/store/admin.html"
     ]
   },
   "d1_databases": [
