@@ -1,4 +1,4 @@
-const CACHE_NAME = "do-officials-shell-v1";
+const CACHE_NAME = "do-officials-shell-v2";
 const APP_SHELL = ["/", "/index.html", "/manifest.webmanifest", "/pwa-icon.svg"];
 
 self.addEventListener("install", event => {
@@ -23,12 +23,14 @@ self.addEventListener("fetch", event => {
   if (request.mode === "navigate") {
     event.respondWith(
       fetch(request).then(response => {
-        if (response && response.ok) {
+        const path = new URL(request.url).pathname;
+        // Only the classic homepage is the offline shell; /store/, /admin/ etc. must not overwrite it.
+        if (response && response.ok && (path === "/" || path === "/index.html")) {
           const copy = response.clone();
           caches.open(CACHE_NAME).then(cache => cache.put("/index.html", copy));
         }
         return response;
-      }).catch(() => caches.match(request).then(cached => cached || caches.match("/index.html")))
+      }).catch(() => caches.match(request).then(cached => cached || (new URL(request.url).pathname.startsWith("/store") ? Response.error() : caches.match("/index.html"))))
     );
   }
 });

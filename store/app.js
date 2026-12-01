@@ -1,0 +1,719 @@
+/* DO — Perplexity Build: storefront app (hash routing, no build step). */
+(function () {
+  "use strict";
+  const S = window.DOStore;
+  const $ = (q, el = document) => el.querySelector(q);
+  const $$ = (q, el = document) => [...el.querySelectorAll(q)];
+  const app = $("#app");
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const slug = s => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+  /* ---------- Colour themes ---------- */
+  const THEMES = [
+    { id: "frequency", name: "Frequency", tag: "Default", mood: "Your campaign energy. Jet black, bone white and a volt-lime signal, straight from Enter the Frequency.", sw: ["#0a0a0a", "#f2f0eb", "#c6ff1a", "#1b1b1b"], names: ["Ink", "Bone", "Volt", "Carbon"] },
+    { id: "studio", name: "Studio", tag: "Premium", mood: "The white product-shoot look. Gallery off-white and pure black type. Quiet luxury that lets the garment talk.", sw: ["#f4f2ee", "#111111", "#111111", "#d9d5cd"], names: ["Paper", "Ink", "Ink", "Stone"] },
+    { id: "jaipur", name: "Pink City", tag: "Desi edit", mood: "A night in Jaipur. Deep maroon-black, Hawa Mahal pink and saffron. Made for Rajasthan and festive drops.", sw: ["#170c11", "#fbeee6", "#ff7aa2", "#ffb020"], names: ["Night", "Marble", "Hawa pink", "Saffron"] },
+    { id: "chrome", name: "Chrome", tag: "Tech drop", mood: "Graphite and steel with an electric-cyan pulse, for technical outerwear and future collabs.", sw: ["#0f1115", "#e6ebf0", "#46e0ff", "#2c333d"], names: ["Graphite", "Steel", "Pulse", "Gunmetal"] },
+    { id: "diwali", name: "Diwali Gold", tag: "Festive", mood: "Deep indigo night lit by diya gold and marigold. For Diwali capsules and gifting season.", sw: ["#0e0b1f", "#f6ecd8", "#f2b632", "#ff7a1a"], names: ["Indigo night", "Ivory", "Diya gold", "Marigold"] },
+    { id: "monsoon", name: "Monsoon", tag: "Seasonal", mood: "Wet-street green and rain-grey with a fresh mint flash. Calm, cool and made for the rainy-season drop.", sw: ["#0b1714", "#e3efe9", "#6ff0bf", "#1e332d"], names: ["Forest", "Mist", "Mint", "Moss"] },
+    { id: "holi", name: "Holi", tag: "Playful", mood: "A bright day theme on warm cream, with gulaal magenta and turmeric yellow. Loud, happy and colourful.", sw: ["#fff7ec", "#1d1320", "#e0218a", "#ffc21a"], names: ["Cream", "Plum", "Gulaal", "Haldi"] },
+    { id: "concrete", name: "Concrete", tag: "Brutalist", mood: "Raw cement grey, hard black lines and safety orange. Industrial and built for utility and cargo drops.", sw: ["#e2e0db", "#141414", "#ff5a1f", "#c9c6bf"], names: ["Cement", "Tar", "Safety", "Slab"] },
+    { id: "nightmarket", name: "Night Market", tag: "After dark", mood: "Purple neon street-food glow with hot magenta and an electric-blue edge. For late-night launch parties.", sw: ["#120a24", "#f1eaff", "#ff3df0", "#4d7cff"], names: ["Violet", "Lilac", "Neon", "Electric"] }
+  ];
+  /* ---------- Storefront experiences (layouts) ---------- */
+  const LAYOUTS = [
+    { id: "drop", name: "Drop", desc: "The default. Bold campaign hero, quick-add size buttons and a stock-aware grid.", wf: "hero" },
+    { id: "editorial", name: "Editorial", desc: "Magazine feel. Serif headlines, big images, no boxes. Best for lookbooks and new collections.", wf: "editorial" },
+    { id: "hype", name: "Hype grid", desc: "Sneaker-drop style. Dense square grid, mono labels and a live drop timer. Shows more products at once.", wf: "dense" },
+    { id: "swipe", name: "Swipe", desc: "Thumb-first. Products sit in side-scrolling rails with big cards, like stories. Great on phones.", wf: "rail" }
+  ];
+
+  /* ---------- Shell ---------- */
+  function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 2400); }
+  let user = null, catalog = [];
+  const byId = id => catalog.find(p => p.id === id);
+  const firstName = () => (user?.name || "").split(" ")[0] || "member";
+  const initials = n => String(n || "DO").split(/\s+/).map(x => x[0]).join("").slice(0, 2).toUpperCase();
+
+  $("#menuBtn").addEventListener("click", () => { const n = $("#nav"); const o = n.classList.toggle("open"); $("#menuBtn").setAttribute("aria-expanded", o); });
+  $("#nav").addEventListener("click", e => { if (e.target.closest("a,button")) $("#nav").classList.remove("open"); });
+
+  /* ---------- Panels (bag, style) ---------- */
+  function openPanel(id) { closePanels(); $(id).classList.add("open"); $("#scrim").classList.add("open"); $(id).setAttribute("aria-hidden", "false"); }
+  function closePanels() { $$(".drawer").forEach(d => { d.classList.remove("open"); d.setAttribute("aria-hidden", "true"); }); $("#scrim").classList.remove("open"); closeAcctMenu(); }
+  const openBag = () => { renderBag(); openPanel("#drawer"); };
+  const openStyle = () => { renderStyle(); openPanel("#styleDrawer"); };
+  $("#bagBtn").addEventListener("click", openBag);
+  $("#styleBtn").addEventListener("click", openStyle);
+  $("#scrim").addEventListener("click", closePanels);
+  document.addEventListener("keydown", e => { if (e.key === "Escape") { closePanels(); closeModal(); } });
+  document.addEventListener("click", e => {
+    if (e.target.closest("[data-close-panel]")) closePanels();
+    if (e.target.closest("[data-open-style]")) { e.preventDefault(); openStyle(); }
+    if (e.target.closest("[data-open-bag]")) { e.preventDefault(); openBag(); }
+    if (e.target.closest("[data-signin]")) { e.preventDefault(); closePanels(); openSignIn(); }
+    if (e.target.closest("[data-signout]")) { e.preventDefault(); doSignOut(); }
+    const th = e.target.closest("[data-theme-set]");
+    if (th) { S.setTheme(th.dataset.themeSet); toast(THEMES.find(t => t.id === th.dataset.themeSet).name + " theme on"); refreshStyleViews(); }
+    const ly = e.target.closest("[data-layout-set]");
+    if (ly) { S.setLayout(ly.dataset.layoutSet); toast(LAYOUTS.find(l => l.id === ly.dataset.layoutSet).name + " layout on"); refreshStyleViews(); render(true); }
+  });
+  function refreshStyleViews() { if ($("#styleDrawer").classList.contains("open")) renderStyle(); if (/^#\/(themes|account)/.test(location.hash)) render(true); }
+
+  function swatchBtn(t, cur) {
+    return `<button class="sw-btn" data-theme-set="${t.id}" aria-pressed="${t.id === cur}" aria-label="${t.name} theme">
+      <span class="sw-chip" style="background:${t.sw[0]}"><i style="background:${t.sw[2]}"></i><i style="background:${t.sw[1]}"></i><i style="background:${t.sw[3]}"></i></span><b>${t.name}</b><span>${t.tag}</span></button>`;
+  }
+  function wireframe(kind) {
+    const c = "currentColor";
+    const svgs = {
+      hero: `<rect x="2" y="2" width="56" height="16" rx="1.5" fill="${c}" opacity=".9"/><rect x="2" y="21" width="17" height="15" rx="1.5" fill="${c}" opacity=".35"/><rect x="21.5" y="21" width="17" height="15" rx="1.5" fill="${c}" opacity=".35"/><rect x="41" y="21" width="17" height="15" rx="1.5" fill="${c}" opacity=".35"/>`,
+      editorial: `<rect x="2" y="2" width="34" height="34" rx="1.5" fill="${c}" opacity=".35"/><rect x="40" y="6" width="18" height="3" fill="${c}"/><rect x="40" y="12" width="14" height="2" fill="${c}" opacity=".5"/><rect x="40" y="16" width="16" height="2" fill="${c}" opacity=".5"/>`,
+      dense: Array.from({ length: 10 }, (_, i) => `<rect x="${2 + (i % 5) * 11.4}" y="${4 + Math.floor(i / 5) * 16}" width="9.5" height="13" rx="1" fill="${c}" opacity="${i % 3 ? .35 : .8}"/>`).join(""),
+      rail: `<rect x="2" y="4" width="22" height="30" rx="2" fill="${c}" opacity=".8"/><rect x="27" y="4" width="22" height="30" rx="2" fill="${c}" opacity=".35"/><rect x="52" y="4" width="8" height="30" rx="2" fill="${c}" opacity=".2"/>`
+    };
+    return `<svg viewBox="0 0 60 38" aria-hidden="true">${svgs[kind]}</svg>`;
+  }
+  function renderStyle() {
+    const cur = S.theme(), lay = S.layout();
+    $("#styleBody").innerHTML = `
+      <button class="btn block" data-surprise style="margin-bottom:20px">Surprise me · random combo</button>
+      <p class="eyebrow" style="margin:6px 0 12px">Colour theme · ${THEMES.length}</p>
+      <div class="sw-grid">${THEMES.map(t => swatchBtn(t, cur)).join("")}</div>
+      <p class="eyebrow" style="margin:28px 0 12px">Store layout</p>
+      <div class="ly-grid">${LAYOUTS.map(l => `<button class="ly-btn" data-layout-set="${l.id}" aria-pressed="${l.id === lay}">${wireframe(l.wf)}<b>${l.name}</b><span>${l.desc}</span></button>`).join("")}</div>
+      <a href="#/themes" class="btn ghost block" style="margin-top:24px" data-close-panel>See all themes &amp; ideas</a>`;
+  }
+
+  /* ---------- Account: header + menu ---------- */
+  function avatar(u, size = 32) {
+    return u?.picture ? `<img class="avatar" src="${esc(u.picture)}" alt="" width="${size}" height="${size}" referrerpolicy="no-referrer">` : `<span class="avatar" style="width:${size}px;height:${size}px;font-size:${Math.round(size * .38)}px">${esc(initials(u?.name))}</span>`;
+  }
+  function renderAuthUI() {
+    const b = $("#acctBtn");
+    b.innerHTML = user ? avatar(user, 30) : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>`;
+    b.setAttribute("aria-label", user ? "Account menu for " + user.name : "Sign in");
+    $("#navAuth").innerHTML = user
+      ? `<a href="#/account">My account</a><a href="#/account/orders">My orders</a><a href="#/account/saved">Saved</a><button type="button" data-signout class="nav-signout">Sign out</button>`
+      : `<button type="button" data-signin class="nav-signin">Sign in / Create DO ID</button>`;
+    $("#acctMenu").innerHTML = user ? `
+      <div class="am-head">${avatar(user, 44)}<div><b>${esc(user.name)}</b><span>${esc(user.email || "")}</span></div></div>
+      <a href="#/account" role="menuitem">My account</a>
+      <a href="#/account/orders" role="menuitem">Orders &amp; tracking</a>
+      <a href="#/account/saved" role="menuitem">Saved</a>
+      <a href="#/account/bids" role="menuitem">My bids</a>
+      <a href="#/account/membership" role="menuitem">Membership</a>
+      <button type="button" role="menuitem" data-open-style>Style &amp; theme</button>
+      ${user.role === "admin" ? `<a href="admin.html" role="menuitem">Admin studio</a>` : ""}
+      <button type="button" role="menuitem" class="am-out" data-signout>Sign out</button>` : "";
+  }
+  function closeAcctMenu() { $("#acctMenu").hidden = true; $("#acctBtn").setAttribute("aria-expanded", "false"); }
+  $("#acctBtn").addEventListener("click", e => {
+    e.stopPropagation();
+    if (!user) return openSignIn();
+    const m = $("#acctMenu"); m.hidden = !m.hidden; $("#acctBtn").setAttribute("aria-expanded", String(!m.hidden));
+  });
+  document.addEventListener("click", e => { if (!e.target.closest("#acctMenu,#acctBtn")) closeAcctMenu(); else if (e.target.closest("#acctMenu a,#acctMenu button")) closeAcctMenu(); });
+
+  /* Sign-in modal */
+  function openSignIn(reason) {
+    const demo = S.mode === "demo";
+    $("#modalBody").innerHTML = `
+      <div class="si-brand"><b>D<span>O</span></b><span class="eyebrow">Your DO ID</span></div>
+      <h2 id="modalTitle" class="display" style="font-size:40px">${reason ? esc(reason) : "Sign in"}</h2>
+      <p class="note" style="font-size:14px">One tap with Google. Your DO ID keeps your orders, bids, membership and saved address in one place.</p>
+      ${demo ? `<div class="field"><label for="demoName">Your name (preview)</label><input id="demoName" class="input" placeholder="e.g. Aarav Sharma" autocomplete="name"></div>` : ""}
+      <button class="btn google block" id="googleBtn"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Continue with Google</button>
+      <p class="note" id="siNote">${demo ? "Preview mode: this creates a sample DO ID on this device. On the live site it uses your real Google sign-in." : "A Google window will open. Come back here when it's done."}</p>
+      <ul class="si-perks"><li>Track orders and UPI payment status</li><li>Bid on one-of-one Unique DOs</li><li>Checkout faster with a saved address</li></ul>`;
+    openModal();
+    $("#googleBtn").addEventListener("click", async () => {
+      const btn = $("#googleBtn"); btn.disabled = true; btn.lastChild.textContent = "Waiting for Google…";
+      const u = await S.signIn(demo ? ($("#demoName").value || "DO Member") : undefined);
+      if (u) { closeModal(); } else { btn.disabled = false; btn.lastChild.textContent = "Continue with Google"; $("#siNote").textContent = "Sign-in was closed before it finished. Try again."; }
+    });
+    setTimeout(() => ($("#demoName") || $("#googleBtn")).focus(), 50);
+  }
+  async function doSignOut() { closeAcctMenu(); await S.signOut(); toast("Signed out. See you soon."); if (location.hash.startsWith("#/account")) location.hash = "#/"; }
+  document.addEventListener("auth:change", e => {
+    const was = user; user = e.detail; renderAuthUI();
+    if (user && !was) { toast(`Welcome, ${firstName()}`); if (pendingAfterSignIn) { const go = pendingAfterSignIn; pendingAfterSignIn = null; location.hash = go; } }
+    render(true);
+  });
+  let pendingAfterSignIn = null;
+
+  function openModal() { $("#modal").hidden = false; document.body.style.overflow = "hidden"; }
+  function closeModal() { $("#modal").hidden = true; document.body.style.overflow = ""; }
+  $("#modal").addEventListener("click", e => { if (e.target.id === "modal" || e.target.closest("[data-close-modal]")) closeModal(); });
+
+  /* ---------- Bag ---------- */
+  function cartLines() { return S.cart().map(l => ({ ...l, p: byId(l.id) })).filter(l => l.p); }
+  function cartTotal() { return cartLines().reduce((s, l) => s + S.priceInfo(l.p).amount * l.qty, 0); }
+  function updateCount() { const n = S.cart().reduce((s, l) => s + l.qty, 0); const c = $("#bagCount"); c.textContent = n; c.dataset.empty = n === 0; }
+  document.addEventListener("cart:change", () => { updateCount(); if ($("#drawer").classList.contains("open")) renderBag(); if (location.hash.startsWith("#/checkout")) render(true); });
+
+  function lineHTML(l, compact) {
+    const unit = S.priceInfo(l.p).amount; const max = Math.min(10, Number(l.p.stock[l.size] ?? 10));
+    return `<div class="line"><img src="${esc(l.p.image)}" alt="" loading="lazy"><div><b>${esc(l.p.name)}</b><span>Size ${esc(l.size)} · ${S.inr(unit)} each</span>
+      ${compact ? `<span style="display:block">Qty ${l.qty}</span>` : `<div><div class="qty" role="group" aria-label="Quantity"><button data-q="-1" data-id="${l.id}" data-size="${esc(l.size)}" aria-label="Decrease">−</button><span>${l.qty}</span><button data-q="1" data-id="${l.id}" data-size="${esc(l.size)}" aria-label="Increase" ${l.qty >= max ? "disabled" : ""}>+</button></div></div><button class="remove" data-rm="${l.id}" data-size="${esc(l.size)}">Remove</button>`}
+      </div><span class="price">${S.inr(unit * l.qty)}</span></div>`;
+  }
+  function renderBag() {
+    const lines = cartLines();
+    $("#bagBody").innerHTML = lines.length ? lines.map(l => lineHTML(l)).join("") : `<div class="empty" style="margin-top:24px"><b>Your bag is empty</b>Pick a size on any product to add it here.</div>`;
+    $("#bagFoot").innerHTML = lines.length ? `<div class="total-row"><span>Subtotal</span><span>${S.inr(cartTotal())}</span></div><p class="note">The server confirms prices at checkout. Pay by UPI.</p><a class="btn solid block" href="#/checkout" data-close-panel>Checkout →</a>` : `<a class="btn block" href="#/shop" data-close-panel>Browse the shop</a>`;
+  }
+  document.addEventListener("click", e => {
+    const q = e.target.closest("[data-q]");
+    if (q) { const c = S.cart(); const l = c.find(x => x.id === q.dataset.id && x.size === q.dataset.size); if (l) { l.qty += Number(q.dataset.q); S.setCart(c.filter(x => x.qty > 0)); } }
+    const rm = e.target.closest("[data-rm]");
+    if (rm) S.setCart(S.cart().filter(x => !(x.id === rm.dataset.rm && x.size === rm.dataset.size)));
+    const qs = e.target.closest("[data-add]");
+    if (qs) { e.preventDefault(); S.addToCart(qs.dataset.add, qs.dataset.size, 1); const p = byId(qs.dataset.add); toast(`Added ${p.name} · ${qs.dataset.size}`); }
+  });
+
+  /* ---------- Saved ---------- */
+  function updateSaved() { const n = S.saved().filter(id => byId(id)).length; const c = $("#savedCount"); if (c) { c.textContent = n; c.dataset.empty = n === 0; } }
+  document.addEventListener("click", e => {
+    const b = e.target.closest("[data-save]"); if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    const on = S.toggleSaved(b.dataset.save); const p = byId(b.dataset.save);
+    $$(`[data-save="${b.dataset.save}"]`).forEach(x => { x.setAttribute("aria-pressed", on); const t = x.querySelector("span"); if (t) t.textContent = on ? "Saved" : "Save"; });
+    toast(on ? `Saved ${p?.name || ""}` : "Removed from saved"); updateSaved();
+    if (location.hash.startsWith("#/account/saved")) render(true);
+  }, true);
+
+  /* ---------- Quick search ---------- */
+  function openSearch() { closePanels(); const pop = $("#searchPop"); pop.hidden = false; document.body.style.overflow = "hidden"; const i = $("#spInput"); i.value = ""; drawSearch(""); setTimeout(() => i.focus(), 20); }
+  function closeSearch() { $("#searchPop").hidden = true; document.body.style.overflow = ""; }
+  function drawSearch(q) {
+    q = q.trim().toLowerCase();
+    const live = catalog.filter(p => p.status !== "draft");
+    const hits = q ? live.filter(p => (p.name + " " + p.category + " " + p.description).toLowerCase().includes(q)) : S.viewed().map(byId).filter(Boolean).slice(0, 4);
+    const cats = [...new Set(live.map(p => p.category))];
+    $("#spBody").innerHTML = `${!q ? `<p class="eyebrow">${hits.length ? "Recently viewed" : "Popular"}</p>` : `<p class="eyebrow">${hits.length} result${hits.length === 1 ? "" : "s"}</p>`}
+      <div class="sp-list">${(hits.length || q ? hits : live.slice(0, 4)).map(p => `<a class="sp-row" href="#/p/${encodeURIComponent(p.id)}"><img src="${esc(p.image)}" alt=""><div><b>${esc(p.name)}</b><span>${esc(p.category)}</span></div><span class="price">${S.priceHTML(p)}</span></a>`).join("") || `<div class="empty" style="padding:28px">No match for “${esc(q)}”. Try “hoodie” or “unique”.</div>`}</div>
+      <p class="eyebrow" style="margin-top:18px">Jump to</p>
+      <div class="chips">${cats.map(c => `<a class="chip" href="#/shop?c=${slug(c)}">${esc(c)}</a>`).join("")}<a class="chip" href="#/account/saved">Saved</a><a class="chip" href="#/account/orders">My orders</a><button class="chip" data-surprise>Surprise me</button></div>`;
+  }
+  $("#searchBtn").addEventListener("click", openSearch);
+  $("#spInput").addEventListener("input", e => drawSearch(e.target.value));
+  $("#spInput").addEventListener("keydown", e => { if (e.key === "Enter") { const first = $("#spBody .sp-row"); if (first) { first.click(); } else if (e.target.value.trim()) location.hash = "#/shop?q=" + encodeURIComponent(e.target.value.trim()); closeSearch(); } });
+  $("#searchPop").addEventListener("click", e => { if (e.target.id === "searchPop" || e.target.closest("a")) closeSearch(); });
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape") closeSearch();
+    if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "")) { e.preventDefault(); openSearch(); }
+  });
+
+  /* ---------- Surprise me: random theme + layout ---------- */
+  document.addEventListener("click", e => {
+    if (!e.target.closest("[data-surprise]")) return;
+    e.preventDefault();
+    const curT = S.theme(), curL = S.layout();
+    const t = THEMES.filter(x => x.id !== curT)[Math.floor(Math.random() * (THEMES.length - 1))];
+    const l = LAYOUTS.filter(x => x.id !== curL)[Math.floor(Math.random() * (LAYOUTS.length - 1))];
+    S.setTheme(t.id); S.setLayout(l.id); closeSearch(); toast(`${t.name} × ${l.name}. Like it? It's saved.`); refreshStyleViews(); render(true);
+  });
+
+  /* ---------- Share ---------- */
+  document.addEventListener("click", async e => {
+    const b = e.target.closest("[data-share]"); if (!b) return;
+    const p = byId(b.dataset.share); if (!p) return;
+    const url = location.href.split("#")[0] + "#/p/" + encodeURIComponent(p.id);
+    const text = `${p.name} by DO — ${S.priceInfo(p).label ? S.priceInfo(p).label.toLowerCase() + " " : ""}${S.inr(S.priceInfo(p).amount)}`;
+    if (b.dataset.via === "wa") { window.open("https://wa.me/?text=" + encodeURIComponent(text + " " + url), "_blank", "noopener"); return; }
+    try { if (navigator.share) { await navigator.share({ title: p.name, text, url }); return; } } catch { return; }
+    try { await navigator.clipboard.writeText(url); toast("Link copied"); } catch { toast(url); }
+  });
+
+  /* ---------- Components ---------- */
+  const isAuction = p => p.type === "auction";
+  function timeLeft(iso) {
+    const ms = new Date(iso) - Date.now(); if (!(ms > 0)) return "Ended";
+    const d = Math.floor(ms / 864e5), h = Math.floor(ms % 864e5 / 36e5), m = Math.floor(ms % 36e5 / 6e4);
+    return d ? `${d}d ${h}h left` : `${h}h ${m}m left`;
+  }
+  function card(p) {
+    const sizes = S.sizesOf(p); const total = S.totalStock(p);
+    const sold = p.status === "soldout" || total === 0;
+    const badge = isAuction(p) ? `<span class="badge">Unique · bid</span>` : sold ? `<span class="badge muted">Sold out</span>` : total <= 5 ? `<span class="badge muted">Only ${total} left</span>` : "";
+    const actions = isAuction(p)
+      ? `<span class="note">${p.auctionEnd ? timeLeft(p.auctionEnd) : ""}</span>`
+      : `<div class="quick-sizes" aria-label="Quick add a size">${sizes.map(s => `<button class="qs" data-add="${p.id}" data-size="${esc(s)}" ${sold || !(p.stock[s] > 0) ? "disabled" : ""} aria-label="Add size ${esc(s)}">${esc(s === "One Size" ? "OS" : s)}</button>`).join("")}</div>`;
+    return `<article class="card reveal">
+      <a class="card-link" href="#/p/${encodeURIComponent(p.id)}" aria-label="${esc(p.name)}"></a>
+      <div class="card-media">${badge}${heart(p)}<img src="${esc(p.image)}" alt="${esc(p.name)}" loading="lazy"></div>
+      <div class="card-body"><span class="eyebrow">${esc(p.category)}</span><h3 class="card-title">${esc(p.name)}</h3>
+        <div class="card-row"><span class="price">${S.priceHTML(p)}</span></div>
+        ${actions}
+      </div></article>`;
+  }
+  function heart(p, big) {
+    const on = S.isSaved(p.id);
+    return `<button class="heart${big ? " big" : ""}" data-save="${p.id}" aria-pressed="${on}" aria-label="${on ? "Remove from saved" : "Save"} ${esc(p.name)}"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/></svg>${big ? `<span>${on ? "Saved" : "Save"}</span>` : ""}</button>`;
+  }
+  const grid = list => `<div class="grid">${list.map(card).join("")}</div>`;
+  function skeletonGrid(n = 4) { return `<div class="grid">${Array.from({ length: n }, () => `<div class="skeleton" style="aspect-ratio:4/6"></div>`).join("")}</div>`; }
+  function observeReveal() {
+    const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: .08 });
+    $$(".reveal").forEach(el => io.observe(el));
+  }
+
+  /* ---------- Pages ---------- */
+  function home() {
+    const live = catalog.filter(p => p.status === "live");
+    const featured = live.filter(p => !isAuction(p)).slice(0, 4);
+    const unique = live.find(isAuction);
+    const cats = new Set(catalog.map(p => p.category)).size;
+    const viewed = S.viewed().map(byId).filter(Boolean).slice(0, 4);
+    const lay = S.layout();
+    const nextDrop = unique?.auctionEnd || new Date(Date.now() + 3 * 864e5).toISOString();
+    return `
+    <section class="hero">
+      <div class="hero-media"><img src="img/hero-model.webp" alt="Model in the DO Frequency track jacket and joggers" fetchpriority="high"></div>
+      <div class="wrap">
+        <p class="eyebrow">${user ? `Welcome back, ${esc(firstName())} · ${esc(user.memberId || "DO ID active")}` : "Desi Officials · Drop 2026"}</p>
+        <h1 class="display">Beyond <span class="accent">fashion.</span></h1>
+        <p class="lede">Don't follow the drop. Become it. Limited streetwear, one-of-one Unique DOs and the everyday DO uniform.</p>
+        <div class="hero-actions"><a class="btn solid" href="#/shop">Shop the drop →</a>${user ? `<a class="btn" href="#/account">My DO ID</a>` : `<button class="btn" data-signin>Sign in / Create DO ID</button>`}</div>
+        <div class="hero-meta"><div><b>${live.length}</b><span>Pieces live</span></div><div><b>${cats}</b><span>Collections</span></div><div><b>UPI</b><span>Fast checkout</span></div></div>
+      </div>
+    </section>
+    <div class="ticker" aria-hidden="true"><div class="ticker-track">${Array(2).fill(["Beyond fashion", "✳", "Limited drops", "✳", "Till infinite", "✳", "Made in India", "✳", "Enter the frequency", "✳"].map(t => `<span>${t}</span>`).join("")).join("")}</div></div>
+    ${lay === "hype" ? `<div class="drop-timer"><div class="wrap"><span class="eyebrow">Unique DO auction closes in</span><b data-countdown="${nextDrop}">${timeLeft(nextDrop)}</b><a href="#/shop?c=unique-do" class="btn small solid">View</a></div></div>` : ""}
+
+    ${viewed.length ? `<section class="section slim"><div class="wrap"><div class="section-head"><div><p class="eyebrow">Picked up where you left off</p><h2 class="display" style="font-size:clamp(28px,3.5vw,44px)">Recently viewed</h2></div></div>${grid(viewed)}</div></section>` : ""}
+
+    <section class="section"><div class="wrap">
+      <div class="section-head"><div><p class="eyebrow">01 · The DO uniform</p><h2 class="display">Latest drop</h2></div><p>Tap a size to drop it straight into your bag. Greyed sizes are sold out, so what you see is what's on the shelf.</p></div>
+      ${featured.length ? grid(featured) : `<div class="empty"><b>New drop loading</b>Products added in the admin studio show up here.</div>`}
+      <div style="margin-top:32px"><a class="btn ghost" href="#/shop">View all products →</a></div>
+    </div></section>
+
+    ${unique ? `<section class="section"><div class="wrap split">
+      <img src="${esc(unique.image)}" alt="${esc(unique.name)}" loading="lazy" class="reveal">
+      <div class="reveal"><p class="eyebrow">02 · Members only</p><h2 class="display">Not everyone gets a <span class="accent">Unique DO.</span></h2>
+        <p>${esc(unique.description)}</p>
+        <div class="hero-meta" style="margin:0 0 28px"><div><b>${S.inr(S.priceInfo(unique).amount)}</b><span>${S.priceInfo(unique).label}</span></div><div><b>${unique.auctionEnd ? timeLeft(unique.auctionEnd) : "Open"}</b><span>Auction</span></div></div>
+        <a class="btn solid" href="#/p/${encodeURIComponent(unique.id)}">See the piece →</a></div>
+    </div></section>` : ""}
+
+    <section class="section"><div class="wrap">
+      <div class="section-head"><div><p class="eyebrow">03 · Why DO</p><h2 class="display">Built to stand out</h2></div></div>
+      <div class="pillars reveal">
+        <div><span class="num">01</span><b>Premium cotton</b><p>Heavyweight fabrics that hold their shape wash after wash.</p></div>
+        <div><span class="num">02</span><b>Limited runs</b><p>Every drop is numbered. When a size is gone, it's gone.</p></div>
+        <div><span class="num">03</span><b>One-of-one</b><p>Unique DOs are single pieces, auctioned to members.</p></div>
+        <div><span class="num">04</span><b>Desi by design</b><p>Designed in India, for the new generation.</p></div>
+      </div>
+    </div></section>
+
+    <section class="section"><div class="wrap split">
+      <div class="reveal"><p class="eyebrow">04 · Make it yours</p><h2 class="display">Your store, your mood.</h2><p>${THEMES.length} colour themes and ${LAYOUTS.length} store layouts. Try Pink City for a Jaipur night or Hype grid to see everything at once.</p><div class="hero-actions"><button class="btn" data-open-style>Change the style</button><button class="btn ghost" data-surprise>Surprise me</button></div><p class="note" style="margin-top:12px">Tip: press <kbd>/</kbd> anywhere to search.</p></div>
+      <img src="img/beyond.webp" alt="Beyond Fashion campaign artwork" loading="lazy" class="reveal">
+    </div></section>`;
+  }
+
+  function shop(params) {
+    const cats = [...new Set(catalog.map(p => p.category))];
+    const c = params.get("c") || "all"; const q = (params.get("q") || "").toLowerCase(); const sort = params.get("s") || "new";
+    let list = catalog.filter(p => (c === "all" || slug(p.category) === c) && (!q || (p.name + " " + p.category + " " + p.description).toLowerCase().includes(q)));
+    const pr = p => S.priceInfo(p).amount;
+    const cmp = { new: (a, b) => String(b.createdAt).localeCompare(String(a.createdAt)), low: (a, b) => pr(a) - pr(b), high: (a, b) => pr(b) - pr(a), stock: (a, b) => S.totalStock(b) - S.totalStock(a) }[sort];
+    list.sort(cmp);
+    const link = (k, v) => { const p = new URLSearchParams(params); if (v === "all" || v === "") p.delete(k); else p.set(k, v); const s = p.toString(); return "#/shop" + (s ? "?" + s : ""); };
+    return `<section class="section" style="padding-top:48px"><div class="wrap">
+      <div class="section-head"><div><p class="eyebrow">Shop</p><h2 class="display">All products</h2></div><p>${list.length} ${list.length === 1 ? "piece" : "pieces"}${c !== "all" ? " in " + esc(cats.find(x => slug(x) === c) || c) : ""}</p></div>
+      <div class="toolbar">
+        <div class="chips" role="group" aria-label="Filter by collection">
+          <a class="chip" href="${link("c", "all")}" aria-pressed="${c === "all"}">All</a>
+          ${cats.map(x => `<a class="chip" href="${link("c", slug(x))}" aria-pressed="${c === slug(x)}">${esc(x)}</a>`).join("")}
+        </div>
+        <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr-only">Search</span><input id="q" type="search" placeholder="Search hoodies, joggers…" value="${esc(params.get("q") || "")}"></label>
+        <label><span class="sr-only">Sort</span><select class="sort" id="sort">
+          <option value="new" ${sort === "new" ? "selected" : ""}>Newest</option><option value="low" ${sort === "low" ? "selected" : ""}>Price: low to high</option><option value="high" ${sort === "high" ? "selected" : ""}>Price: high to low</option><option value="stock" ${sort === "stock" ? "selected" : ""}>Most in stock</option></select></label>
+      </div>
+      ${list.length ? grid(list) : `<div class="empty"><b>Nothing matches that yet</b>Try another word or <a href="#/shop" class="accent">clear the filters</a>.</div>`}
+    </div></section>`;
+  }
+  function bindShop(params) {
+    const q = $("#q"); let t;
+    q?.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => { const p = new URLSearchParams(params); q.value ? p.set("q", q.value) : p.delete("q"); history.replaceState(null, "", "#/shop?" + p); render(true); }, 220); });
+    $("#sort")?.addEventListener("change", e => { const p = new URLSearchParams(params); p.set("s", e.target.value); location.hash = "#/shop?" + p; });
+  }
+
+  function pdp(id) {
+    const p = byId(id);
+    if (!p) return `<div class="wrap"><div class="empty" style="margin:80px 0"><b>That product isn't available</b><a class="accent" href="#/shop">Back to the shop</a></div></div>`;
+    const sizes = S.sizesOf(p); const auction = isAuction(p); const pi = S.priceInfo(p);
+    const related = catalog.filter(x => x.id !== p.id && !isAuction(x)).slice(0, 3);
+    return `<div class="wrap"><p class="crumbs"><a href="#/shop">Shop</a> / <a href="#/shop?c=${slug(p.category)}">${esc(p.category)}</a> / ${esc(p.name)}</p>
+    <div class="pdp">
+      <div class="pdp-media"><div class="main"><img src="${esc(p.image)}" alt="${esc(p.name)}"></div></div>
+      <div class="pdp-info">
+        <p class="eyebrow">${esc(p.category)}${auction ? " · One of one" : ""}</p>
+        <h1 class="display">${esc(p.name)}</h1>
+        <div class="pdp-price">${pi.label ? `<span class="note" style="display:block;font-size:12px;letter-spacing:.14em;text-transform:uppercase">${pi.label}</span>` : ""}${S.inr(pi.amount)}${auction && p.auctionEnd ? ` <span class="note">· ${timeLeft(p.auctionEnd)}</span>` : ""}</div>
+        <p class="pdp-desc">${esc(p.description)}</p>
+        <div class="pdp-social">${heart(p, true)}<button class="chip" data-share="${p.id}" data-via="wa"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16" aria-hidden="true"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3Zm0 1.6a7.4 7.4 0 1 1-3.8 13.8l-.3-.2-2.7.7.7-2.6-.2-.3A7.4 7.4 0 0 1 12 4.6Zm-3 3.6c-.2 0-.5 0-.7.3-.2.3-.9.9-.9 2.1s.9 2.4 1 2.6c.1.2 1.8 2.8 4.4 3.8 2.2.9 2.6.7 3.1.7.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.2-.2-.5-.3l-1.7-.8c-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6 6 0 0 1-3-2.6c-.2-.4.2-.3.6-1.1.1-.1 0-.3 0-.4l-.8-1.9c-.2-.5-.4-.4-.6-.4H9Z"/></svg>Share on WhatsApp</button><button class="chip" data-share="${p.id}">Copy link</button></div>
+        ${auction ? `<div class="fit-finder"><b>Members-only auction</b><p class="note" style="margin-top:6px">${user ? `You're signed in as ${esc(user.name)}. Bids run through your DO member account so they stay tied to your verified ID.` : "Sign in with your DO ID to place a bid."}</p></div>
+          ${user ? `<a class="btn solid block" href="/#unique">Bid with my DO ID →</a>` : `<button class="btn solid block" data-signin>Sign in to bid</button>`}` : `
+        <div><div style="display:flex;justify-content:space-between;margin-bottom:10px"><span class="eyebrow">Select size</span><span class="note" id="stockNote"></span></div>
+          <div class="size-grid" role="radiogroup" aria-label="Size">${sizes.map(s => { const n = Number(p.stock[s] || 0); return `<button class="size ${n > 0 && n <= 3 ? "low" : ""}" role="radio" aria-checked="false" aria-pressed="false" data-size="${esc(s)}" ${n > 0 ? "" : "disabled"}>${esc(s)}<small>${n > 0 ? (n <= 3 ? n + " left" : "In stock") : "Sold out"}</small></button>`; }).join("")}</div></div>
+        <details class="fit-finder"><summary>Not sure? Find my size</summary>
+          <div class="fit-row"><input class="input" id="fh" type="number" inputmode="numeric" placeholder="Height cm" aria-label="Height in cm"><input class="input" id="fw" type="number" inputmode="numeric" placeholder="Weight kg" aria-label="Weight in kg"><button class="btn small" id="fitGo">Suggest</button></div>
+          <p class="fit-result" id="fitOut">A quick guide for the DO relaxed fit.</p></details>
+        <div class="buy-row"><div class="qty" role="group" aria-label="Quantity"><button id="qm" aria-label="Decrease">−</button><span id="qv">1</span><button id="qp" aria-label="Increase">+</button></div>
+          <button class="btn solid" id="addBtn" disabled>Select a size</button></div>
+        <p class="note" id="qtyTotal" aria-live="polite"></p>`}
+        <div class="perks">
+          <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7h11v10H3zM14 10h4l3 3v4h-7"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/></svg>Ships across India</div>
+          <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 10h16"/></svg>Pay by UPI, verified by the DO team</div>
+          <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l7 4v5c0 4-3 7-7 9-4-2-7-5-7-9V7l7-4z"/></svg>Limited run, authentic DO</div>
+        </div>
+      </div>
+    </div>
+    ${related.length ? `<section class="section" style="border-top:1px solid var(--line);border-bottom:0"><div class="section-head"><div><p class="eyebrow">Complete the fit</p><h2 class="display" style="font-size:clamp(32px,4vw,52px)">Wear it with</h2></div></div>${grid(related)}</section>` : ""}
+    </div>`;
+  }
+  function bindPdp(id) {
+    const p = byId(id); if (!p) return; S.markViewed(p.id); if (isAuction(p)) return;
+    let size = null, qty = 1; const unit = S.priceInfo(p).amount;
+    const add = $("#addBtn"), qv = $("#qv");
+    const sync = () => {
+      const max = size ? Math.min(10, Number(p.stock[size] || 0)) : 10; if (qty > max) qty = max || 1;
+      qv.textContent = qty; add.disabled = !size; add.textContent = size ? "Add to bag" : "Select a size";
+      $("#qtyTotal").textContent = qty > 1 ? `${qty} × ${S.inr(unit)} = ${S.inr(unit * qty)}` : "";
+      $("#stockNote").textContent = size ? `${p.stock[size]} in stock` : "";
+    };
+    $$(".size").forEach(b => b.addEventListener("click", () => { $$(".size").forEach(x => { x.setAttribute("aria-pressed", "false"); x.setAttribute("aria-checked", "false"); }); b.setAttribute("aria-pressed", "true"); b.setAttribute("aria-checked", "true"); size = b.dataset.size; sync(); }));
+    $("#qm").addEventListener("click", () => { qty = Math.max(1, qty - 1); sync(); });
+    $("#qp").addEventListener("click", () => { const max = size ? Math.min(10, Number(p.stock[size] || 0)) : 10; qty = Math.min(max, qty + 1); sync(); });
+    add.addEventListener("click", () => { S.addToCart(p.id, size, qty); toast(`Added ${p.name} · ${size}`); openBag(); });
+    $("#fitGo")?.addEventListener("click", () => {
+      const h = Number($("#fh").value), w = Number($("#fw").value); const out = $("#fitOut");
+      if (!(h > 120 && h < 220) || !(w > 30 && w < 180)) { out.textContent = "Enter a height between 120–220 cm and weight between 30–180 kg."; return; }
+      const score = (h - 150) / 10 + (w - 50) / 8; const order = ["XS", "S", "M", "L", "XL", "XXL"];
+      const pick = order[Math.max(0, Math.min(5, Math.round(score / 2)))];
+      const avail = S.sizesOf(p).includes(pick) && p.stock[pick] > 0;
+      out.innerHTML = `We'd suggest <b>${pick}</b> for a relaxed fit. ${avail ? "" : "That size is out right now, try one up for an oversized look."}`;
+      const btn = $(`.size[data-size="${pick}"]`); if (btn && !btn.disabled) btn.click();
+    });
+  }
+
+  function checkout() {
+    const lines = cartLines(); const saved = S.savedAddress() || {};
+    if (!lines.length) return `<div class="wrap"><div class="empty" style="margin:80px 0"><b>Your bag is empty</b><a class="accent" href="#/shop">Find something you like</a></div></div>`;
+    const name = saved.name || user?.name || "";
+    return `<div class="wrap"><div class="checkout">
+      <div><p class="steps"><span>Bag</span>·<span aria-current="step">Delivery</span>·<span>UPI payment</span>·<span>Verified</span></p>
+        <h1 class="display" style="font-size:clamp(40px,5vw,64px);margin-bottom:20px">Delivery details</h1>
+        ${user ? `<div class="signed-as">${avatar(user, 28)}<span>Checking out as <b>${esc(user.name)}</b>. This order will show in your account.</span></div>` : `<div class="signed-as"><span>Have a DO ID? <button class="link" data-signin>Sign in</button> to track this order from your account. Or just check out as a guest.</span></div>`}
+        <form class="form" id="coForm" novalidate>
+          <div class="field"><label for="cn">Full name</label><input id="cn" name="name" autocomplete="name" value="${esc(name)}" required><span class="err"></span></div>
+          <div class="two"><div class="field"><label for="cp">Mobile number</label><input id="cp" name="phone" inputmode="numeric" autocomplete="tel-national" maxlength="10" placeholder="10-digit mobile" value="${esc(saved.phone || "")}" required><span class="err"></span></div>
+          <div class="field"><label for="cz">PIN code</label><input id="cz" name="pin" inputmode="numeric" autocomplete="postal-code" maxlength="6" value="${esc(saved.pin || "")}" required><span class="err"></span></div></div>
+          <div class="field"><label for="ca">Address</label><textarea id="ca" name="address" autocomplete="street-address" placeholder="House, street, area, city, state" required>${esc(saved.address || "")}</textarea><span class="err"></span></div>
+          <label class="check"><input type="checkbox" id="remember" ${saved.name || user ? "checked" : ""}> Remember this address on this device</label>
+          <div id="coNotice" class="co-notice" role="status" hidden></div>
+          <div id="tsSlot" class="ts-slot"></div>
+          <button class="btn solid block" type="submit" id="placeBtn">Place order · ${S.inr(cartTotal())}</button>
+          <p class="note">Next you'll pay by UPI (GPay, PhonePe, Paytm, BHIM). Stock is held for you while you pay; the order is confirmed after the DO team verifies the payment.</p>
+        </form></div>
+      <aside class="summary"><h3>Order summary</h3>${lines.map(l => lineHTML(l, true)).join("")}<div class="total-row" style="margin-top:16px"><span>Total</span><span>${S.inr(cartTotal())}</span></div></aside>
+    </div></div>`;
+  }
+  /* Cloudflare Turnstile (only when the Worker has TURNSTILE_SECRET + TURNSTILE_SITE_KEY). */
+  let tsToken = "", tsWidget = null;
+  function mountTurnstile(slot, sitekey) {
+    tsToken = ""; tsWidget = null;
+    const draw = () => { if (!window.turnstile || !slot.isConnected) return; tsWidget = window.turnstile.render(slot, { sitekey, theme: "auto", callback: t => { tsToken = t; }, "expired-callback": () => { tsToken = ""; }, "error-callback": () => { tsToken = ""; } }); };
+    if (window.turnstile) { draw(); return; }
+    let sc = document.querySelector("script[data-ts]");
+    if (!sc) { sc = document.createElement("script"); sc.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"; sc.async = true; sc.dataset.ts = "1"; document.head.append(sc); }
+    sc.addEventListener("load", draw, { once: true });
+  }
+  function bindCheckout() {
+    const f = $("#coForm"); if (!f) return;
+    let cfg = null; const btn = $("#placeBtn"); const notice = $("#coNotice");
+    S.checkoutConfig().then(c => {
+      cfg = c; if (!f.isConnected) return;
+      if (c.upi_ready === false) { notice.hidden = false; notice.className = "co-notice bad"; notice.textContent = "UPI checkout is paused for a moment. Your bag is saved. Please try again later or message DO on Instagram."; btn.disabled = true; }
+      if (c.turnstile_site_key) mountTurnstile($("#tsSlot"), c.turnstile_site_key);
+    });
+    const rules = { name: v => (v.trim().length >= 2 && v.trim().length <= 100) || "Enter your full name.", phone: v => /^[6-9]\d{9}$/.test(v.replace(/\D/g, "")) || "Enter a valid 10-digit Indian mobile number.", pin: v => /^\d{6}$/.test(v.trim()) || "PIN code must be 6 digits.", address: v => (v.trim().length >= 10 && v.trim().length <= 500) || "Add your full address (10 to 500 characters)." };
+    const check = el => { const r = rules[el.name](el.value); const fld = el.closest(".field"); fld.classList.toggle("invalid", r !== true); fld.querySelector(".err").textContent = r === true ? "" : r; return r === true; };
+    $$("input[name],textarea[name]", f).forEach(el => el.addEventListener("blur", () => check(el)));
+    f.addEventListener("submit", async e => {
+      e.preventDefault();
+      const els = $$("input[name],textarea[name]", f); if (!els.map(check).every(Boolean)) { els.find(el => el.closest(".invalid"))?.focus(); return; }
+      if (cfg?.turnstile_site_key && !tsToken) { notice.hidden = false; notice.className = "co-notice warn"; notice.textContent = "Please complete the quick security check above the button."; return; }
+      const customer = Object.fromEntries(els.map(el => [el.name, el.value.trim()])); customer.phone = customer.phone.replace(/\D/g, "");
+      if ($("#remember").checked) S.saveAddress(customer); else localStorage.removeItem("do-pb-address");
+      btn.disabled = true; btn.textContent = "Reserving your pieces…"; notice.hidden = true;
+      try {
+        const res = await S.placeOrder(customer, S.cart().map(({ id, size, qty }) => ({ id, size, qty })), tsToken);
+        S.setCart([]); location.hash = "#/order/" + encodeURIComponent(res.id);
+      } catch (err) {
+        btn.disabled = false; btn.textContent = "Try again · " + S.inr(cartTotal());
+        notice.hidden = false; notice.className = "co-notice bad"; notice.textContent = err.message; notice.scrollIntoView({ block: "center", behavior: "smooth" });
+        if (tsWidget !== null && window.turnstile) { try { window.turnstile.reset(tsWidget); } catch { } tsToken = ""; }
+      }
+    });
+  }
+
+  /* ---------- Order + UPI payment ---------- */
+  let holdTimer = null;
+  const upiLink = (o) => `upi://pay?pa=${encodeURIComponent(o.upi.id)}&pn=${encodeURIComponent(o.upi.name || "DO DESI OFFICIALS")}&am=${Number(o.total).toFixed(2)}&cu=INR&tn=${encodeURIComponent("DO ORDER " + o.id)}`;
+  const isPhone = () => matchMedia("(pointer: coarse)").matches || /Android|iPhone|iPad/i.test(navigator.userAgent);
+  function order(id) {
+    return `<div class="wrap"><div class="pay" id="payView" data-id="${esc(id)}"><div class="skeleton" style="height:320px;border-radius:var(--radius)"></div></div></div>`;
+  }
+  async function bindOrder(id) {
+    const v = $("#payView"); if (!v) return;
+    let o = S.localOrder(id);
+    const fresh = await S.refreshOrder(id); if (fresh) o = { ...(o || {}), ...fresh };
+    if (!v.isConnected) return;
+    if (!o) { v.innerHTML = `<div class="empty" style="margin:60px 0"><b>Order not found on this device</b>If you placed this order on another phone, open it there, or check its status in your DO account.<br><a class="btn solid" href="#/account/orders" style="margin-top:16px">My orders</a></div>`; return; }
+    const st = o.status || "awaiting_payment";
+    const expires = o.expires_at ? new Date(o.expires_at) : new Date(new Date(o.ts || Date.now()).getTime() + (Number(o.hold_minutes) || 120) * 60000);
+    const lines = (o.lines || []).map(l => `<div class="pay-line"><span>${esc(l.name)} <em>· ${esc(l.size)} × ${l.qty}</em></span><b>${S.inr((l.price || 0) * l.qty)}</b></div>`).join("");
+    const head = `<p class="steps"><span>Bag</span>·<span>Delivery</span>·<span ${st === "awaiting_payment" ? 'aria-current="step"' : ""}>UPI payment</span>·<span ${st !== "awaiting_payment" ? 'aria-current="step"' : ""}>Verified</span></p>
+      <div class="pay-head"><div><p class="eyebrow">Order</p><div class="order-id">${esc(o.id)}</div></div><div class="pay-amt"><span>Amount</span><b>${S.inr(o.total || 0)}</b></div></div>`;
+    const summary = lines ? `<details class="pay-sum"><summary>${(o.lines || []).length} item${(o.lines || []).length > 1 ? "s" : ""} in this order</summary>${lines}</details>` : "";
+    if (st !== "awaiting_payment" || !o.upi?.id) {
+      const msg = st === "payment_submitted" ? "Payment reference received. The DO team is matching it with the credited amount; you'll see the status change here and in your account."
+        : st === "awaiting_payment" ? "UPI details aren't available for this order on this device. Open it from the device you placed it on, or message DO with the order ID."
+        : "Here's the latest status of your order.";
+      v.innerHTML = `${head}<div class="pay-done"><div class="tick"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="m5 12 5 5L20 7"/></svg></div><div>${pill(st)}<p>${msg}</p></div></div>${summary}
+        <div class="hero-actions"><a class="btn solid" href="#/account/orders">${user ? "Track in my account" : "My orders"}</a><a class="btn ghost" href="#/shop">Keep shopping</a></div>`;
+      return;
+    }
+    const link = upiLink(o); const phone = isPhone();
+    v.innerHTML = `${head}
+      <p class="hold" id="holdLine" role="status"></p>
+      <div class="pay-grid">
+        <div class="pay-qr-card">
+          ${phone ? `<a class="btn solid block" href="${esc(link)}">Pay ${S.inr(o.total)} in UPI app ↗</a><p class="note center">Or scan from another phone</p>` : `<p class="note center">Scan with any UPI app: GPay, PhonePe, Paytm, BHIM</p>`}
+          <div class="qr">${window.DOQR ? window.DOQR.svg(link, 220) : ""}</div>
+          <div class="upirow"><span>UPI ID</span><code>${esc(o.upi.id)}</code><button class="btn small" type="button" id="copyUpi">Copy</button></div>
+          ${S.mode === "demo" ? `<p class="note center">Preview: this QR uses a test UPI ID. Don't pay it.</p>` : ""}
+        </div>
+        <div>
+          <ol class="pay-steps">
+            <li>Pay exactly <b>${S.inr(o.total)}</b>. The amount and order note are pre-filled.</li>
+            <li>Open the payment in your UPI app's history and find the <b>UTR / UPI Ref No.</b> (12 digits).</li>
+            <li>Enter it below. DO checks it against the credited amount, then confirms your order.</li>
+          </ol>
+          <form class="form" id="payForm" novalidate>
+            <div class="field"><label for="utr">12-digit UTR / UPI reference</label><input id="utr" name="utr" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="e.g. 4123 5678 9012"><span class="err hint" id="utrHint">Shown in your UPI transaction details.</span></div>
+            <div class="two"><div class="field"><label for="papp">UPI app (optional)</label><select id="papp" name="payment_app"><option value="">Select</option><option value="gpay">Google Pay</option><option value="phonepe">PhonePe</option><option value="paytm">Paytm</option><option value="bhim">BHIM</option><option value="other">Other</option></select></div>
+            <div class="field"><label for="plast">Payer last 4 digits (optional)</label><input id="plast" name="payer_last4" inputmode="numeric" maxlength="4" autocomplete="off"></div></div>
+            <button class="btn solid block" type="submit" id="payBtn" disabled>I've paid · confirm</button>
+          </form>
+        </div>
+      </div>${summary}`;
+    const holdLine = $("#holdLine");
+    const tick = () => { if (!holdLine.isConnected) { clearInterval(holdTimer); return; } const ms = expires - Date.now(); if (ms <= 0) { holdLine.className = "hold bad"; holdLine.textContent = "The stock hold has ended. If you've already paid, still submit your UTR; otherwise place the order again."; return; } const p = n => String(n).padStart(2, "0"); holdLine.className = "hold"; holdLine.innerHTML = `Your pieces are reserved for <b>${p(Math.floor(ms / 3600000))}:${p(Math.floor(ms % 3600000 / 60000))}:${p(Math.floor(ms % 60000 / 1000))}</b>`; };
+    clearInterval(holdTimer); tick(); holdTimer = setInterval(tick, 1000);
+    $("#copyUpi").addEventListener("click", async () => { try { await navigator.clipboard.writeText(o.upi.id); toast("UPI ID copied"); } catch { toast("Select and copy the UPI ID"); } });
+    const utr = $("#utr"), payBtn = $("#payBtn"), hint = $("#utrHint");
+    utr.addEventListener("input", () => { utr.value = utr.value.replace(/\D/g, "").slice(0, 12); const ok = utr.value.length === 12; payBtn.disabled = !ok; hint.textContent = ok ? "Format looks right. DO will verify it." : utr.value ? `${12 - utr.value.length} more digit${12 - utr.value.length === 1 ? "" : "s"}` : "Shown in your UPI transaction details."; utr.closest(".field").classList.toggle("ok", ok); utr.closest(".field").classList.remove("invalid"); });
+    $("#plast").addEventListener("input", e => { e.target.value = e.target.value.replace(/\D/g, "").slice(0, 4); });
+    $("#payForm").addEventListener("submit", async e => {
+      e.preventDefault(); if (utr.value.length !== 12) return;
+      payBtn.disabled = true; payBtn.textContent = "Submitting…";
+      const data = { utr: utr.value, payment_app: $("#papp").value, payer_last4: $("#plast").value };
+      try { await S.submitPayment(o.id, data); toast("Payment reference submitted"); clearInterval(holdTimer); window.scrollTo({ top: 0, behavior: "smooth" }); bindOrder(o.id); }
+      catch (err) { payBtn.disabled = false; payBtn.textContent = "I've paid · confirm"; hint.textContent = err.message; utr.closest(".field").classList.add("invalid"); toast(err.message); }
+    });
+  }
+
+  function lookbook() {
+    const shots = [["img/frequency.webp", "Enter the Frequency, 2026"], ["img/beyond.webp", "Beyond Fashion"], ["img/jacket.webp", "Frequency track jacket"], ["img/hero.webp", "Till Infinite"], ["img/hoodie.webp", "Zipper hoodie"], ["img/joggers.webp", "Cargo joggers"]];
+    return `<section class="section" style="padding-top:48px"><div class="wrap">
+      <div class="section-head"><div><p class="eyebrow">Lookbook</p><h2 class="display">The campaigns</h2></div><p>Every image from the DO archive, in one place.</p></div>
+      <div class="grid lookbook-grid">${shots.map(([src, t]) => `<figure class="card reveal"><div class="card-media" style="aspect-ratio:1"><img src="${src}" alt="${esc(t)}" loading="lazy"></div><figcaption class="card-body"><span class="card-title" style="font-size:18px">${esc(t)}</span></figcaption></figure>`).join("")}</div>
+    </div></section>`;
+  }
+
+  /* ---------- Account ---------- */
+  const STATUS = { awaiting_payment: ["Awaiting payment", "warn"], payment_submitted: ["Payment submitted", "info"], paid: ["Paid", "ok"], confirmed: ["Confirmed", "ok"], shipped: ["Shipped", "ok"], delivered: ["Delivered", "ok"], cancelled: ["Cancelled", "bad"], expired: ["Expired", "bad"], rejected: ["Payment rejected", "bad"] };
+  const pill = st => { const [t, k] = STATUS[st] || [String(st || "Pending").replace(/_/g, " "), "info"]; return `<span class="pill ${k}">${esc(t)}</span>`; };
+  const fmtDate = d => d ? new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "";
+
+  function accountShell(tab) {
+    if (!user) return `<div class="wrap"><div class="auth-gate">
+      <p class="eyebrow">Your DO ID</p><h1 class="display">Sign in to see your account</h1>
+      <p class="note" style="font-size:15px">Orders, bids, membership and saved addresses all live here.</p>
+      <button class="btn solid" data-signin>Sign in / Create DO ID</button></div></div>`;
+    const tabs = [["", "Overview"], ["orders", "Orders"], ["saved", "Saved"], ["bids", "Bids"], ["membership", "Membership"], ["details", "Details & style"]];
+    return `<div class="wrap account">
+      <div class="acct-head">${avatar(user, 56)}<div><p class="eyebrow">My account</p><h1 class="display">Hey, ${esc(firstName())}</h1></div><button class="btn ghost small" data-signout style="margin-left:auto">Sign out</button></div>
+      <nav class="acct-tabs" aria-label="Account sections">${tabs.map(([k, l]) => `<a href="#/account${k ? "/" + k : ""}" aria-current="${tab === k ? "page" : "false"}">${l}</a>`).join("")}</nav>
+      <div id="acctBody"><div class="skeleton" style="height:240px"></div></div></div>`;
+  }
+  function planCards(plans) {
+    const list = Object.entries(plans).filter(([, p]) => p.days > 0 && p.price > 0);
+    const base = list.find(([k]) => k === "m1")?.[1];
+    const perMonth = p => p.price / (p.days / 30.4);
+    const best = list.reduce((b, x) => !b || perMonth(x[1]) < perMonth(b[1]) ? x : b, null)?.[0];
+    return list.map(([k, p]) => { const months = Math.round(p.days / 30.4); const save = base ? base.price * months - p.price : 0;
+      return `<div class="plan${k === best && list.length > 1 ? " best" : ""}">${k === best && list.length > 1 ? `<span class="plan-tag">Best value</span>` : ""}<span class="eyebrow">${esc(p.label)}</span><b>${S.inr(p.price)}</b><em>${months > 1 ? `≈ ${S.inr(Math.round(perMonth(p)))}/month` : p.days + " days"}</em>${save > 0 ? `<em class="save">Save ${S.inr(save)}</em>` : ""}</div>`; }).join("");
+  }
+  function idCard(m) {
+    const memberId = m?.customer?.member_id || user.memberId || "DO ID pending";
+    const lvl = m?.membership?.level || "DO ID";
+    const active = m?.membership?.active_paid || m?.membership?.status === "ACTIVE";
+    const since = fmtDate(m?.customer?.created_at || user.joined);
+    const bars = Array.from(memberId.replace(/\W/g, "")).map((ch, i) => `<i style="height:${30 + (ch.charCodeAt(0) * 7 + i * 13) % 70}%"></i>`).join("");
+    return `<div class="id-card">
+      <div class="idc-top"><b class="idc-logo">D<span>O</span></b><span class="pill ${active ? "ok" : "info"}">${esc(lvl)}${active ? " · Active" : ""}</span></div>
+      <div class="idc-name">${esc(user.name)}</div>
+      <div class="idc-row"><div><span>Member ID</span><b>${esc(memberId)}</b></div><div><span>Since</span><b>${esc(since || "Today")}</b></div></div>
+      <div class="idc-bars" aria-hidden="true">${bars}</div>
+    </div>`;
+  }
+  async function accountBody(tab) {
+    const body = $("#acctBody"); if (!body) return;
+    if (tab === "") {
+      const [m, orders, bids] = await Promise.all([S.membership(), S.myOrders(), S.myBids()]);
+      const pending = orders.filter(o => o.payment_status === "pending" || o.status === "awaiting_payment").length;
+      const viewed = S.viewed().map(byId).filter(Boolean).slice(0, 3);
+      const picks = viewed.length ? viewed : catalog.filter(p => p.status === "live").slice(0, 3);
+      body.innerHTML = `<div class="acct-grid">
+        ${idCard(m)}
+        <div class="acct-stats">
+          <a href="#/account/orders" class="stat-tile"><span>Orders</span><b>${orders.length}</b><em>${pending ? pending + " awaiting payment" : "All settled"}</em></a>
+          <a href="#/account/bids" class="stat-tile"><span>Bids</span><b>${bids.length}</b><em>${bids.length ? "On Unique DOs" : "None yet"}</em></a>
+          <a href="#/account/membership" class="stat-tile"><span>Membership</span><b>${m?.membership ? esc(m.membership.level) : "Free"}</b><em>${m?.membership?.expires_at ? "Until " + fmtDate(m.membership.expires_at) : m?.membership ? "Active" : "Upgrade for drops"}</em></a>
+          <button class="stat-tile" data-open-style><span>Style</span><b>${esc(THEMES.find(t => t.id === S.theme())?.name)}</b><em>${esc(LAYOUTS.find(l => l.id === S.layout())?.name)} layout</em></button>
+        </div></div>
+        <div class="section-head" style="margin:40px 0 20px"><div><p class="eyebrow">${viewed.length ? "Recently viewed" : "Picked for you"}</p><h2 class="display" style="font-size:clamp(28px,3.5vw,40px)">For ${esc(firstName())}</h2></div></div>
+        ${grid(picks)}`;
+      observeReveal(); return;
+    }
+    if (tab === "orders") {
+      const orders = await S.myOrders();
+      body.innerHTML = orders.length ? `<div class="olist">${orders.map(o => `<div class="orow">
+        <div><b class="mono">${esc(o.id)}</b><span>${fmtDate(o.ts || o.at)}${o.lines ? " · " + o.lines.length + " item" + (o.lines.length > 1 ? "s" : "") : o.items ? " · " + o.items.length + " item" + (o.items.length > 1 ? "s" : "") : ""}</span></div>
+        <div class="orow-mid">${pill(o.status)}${o.payment_status && o.payment_status !== "pending" ? pill(o.payment_status) : ""}</div>
+        <b class="price">${S.inr(o.total)}</b>
+        ${o.status === "awaiting_payment" ? `<a class="btn small solid" href="#/order/${encodeURIComponent(o.id)}">Pay by UPI</a>` : `<a class="btn small" href="#/order/${encodeURIComponent(o.id)}">View</a>`}
+      </div>`).join("")}</div><p class="note" style="margin-top:14px">Orders placed on this device are listed here. Statuses update from the DO team's payment review.</p>`
+        : `<div class="empty"><b>No orders yet</b>When you check out, your orders and payment status show up here.<br><a class="btn solid" href="#/shop" style="margin-top:16px">Start shopping</a></div>`;
+      return;
+    }
+    if (tab === "saved") {
+      const list = S.saved().map(byId).filter(Boolean);
+      body.innerHTML = list.length ? `<p class="note" style="margin-bottom:18px">${list.length} saved piece${list.length > 1 ? "s" : ""}. Tap a size to add it straight to your bag.</p>${grid(list)}`
+        : `<div class="empty"><b>Nothing saved yet</b>Tap the heart on any product to keep it here for later.<br><a class="btn solid" href="#/shop" style="margin-top:16px">Browse the shop</a></div>`;
+      observeReveal(); return;
+    }
+    if (tab === "bids") {
+      const bids = await S.myBids();
+      body.innerHTML = bids.length ? `<div class="olist">${bids.map(b => { const win = Number(b.amount) >= Number(b.highest_bid); return `<div class="orow"><div><b>${esc(b.product_name)}</b><span>${fmtDate(b.created_at)}${b.auction_end ? " · ends " + fmtDate(b.auction_end) : ""}</span></div><div class="orow-mid"><span class="pill ${win ? "ok" : "bad"}">${win ? "Highest bid" : "Outbid"}</span></div><b class="price">${S.inr(b.amount)}</b><a class="btn small ghost" href="/#unique">${win ? "View" : "Bid again"}</a></div>`; }).join("")}</div>`
+        : `<div class="empty"><b>No bids yet</b>Unique DOs are one-of-one pieces auctioned to members.<br><a class="btn solid" href="#/shop?c=unique-do" style="margin-top:16px">See Unique DOs</a></div>`;
+      return;
+    }
+    if (tab === "membership") {
+      const [m, plans] = await Promise.all([S.membership(), S.plans()]);
+      const cur = m?.membership;
+      body.innerHTML = `<div class="acct-grid">${idCard(m)}<div>
+        <h3 class="h3">${cur ? `You're a ${esc(cur.level)} member` : "Become a DO member"}</h3>
+        <p class="note" style="font-size:14px;margin:6px 0 18px">${cur ? (cur.expires_at ? "Active until " + fmtDate(cur.expires_at) + "." : "Your membership is active.") : "Members get early access to drops and can bid on Unique DOs."}${m?.pending_payments ? ` ${m.pending_payments} payment awaiting review.` : ""}</p>
+        <div class="plans">${planCards(plans)}</div>
+        <a class="btn solid" href="/#membership" style="margin-top:18px">${cur ? "Renew or upgrade" : "Join with UPI"} →</a>
+        <p class="note" style="margin-top:8px">Payment uses the existing DO membership checkout, verified by the DO team.</p>
+      </div></div>`;
+      return;
+    }
+    if (tab === "details") {
+      const a = S.savedAddress() || {};
+      body.innerHTML = `<div class="acct-grid"><div class="panel-box">
+        <h3 class="h3">Profile</h3>
+        <dl class="dl"><dt>Name</dt><dd>${esc(user.name)}</dd><dt>Email</dt><dd>${esc(user.email || "—")}</dd><dt>Sign-in</dt><dd>Google</dd></dl>
+        <h3 class="h3" style="margin-top:24px">Saved address</h3>
+        <form class="form" id="addrForm" style="margin-top:10px">
+          <div class="two"><div class="field"><label for="an">Name</label><input id="an" name="name" value="${esc(a.name || user.name)}"></div><div class="field"><label for="ap">Mobile</label><input id="ap" name="phone" inputmode="numeric" maxlength="10" value="${esc(a.phone || "")}"></div></div>
+          <div class="field"><label for="az">PIN code</label><input id="az" name="pin" inputmode="numeric" maxlength="6" value="${esc(a.pin || "")}"></div>
+          <div class="field"><label for="aa">Address</label><textarea id="aa" name="address">${esc(a.address || "")}</textarea></div>
+          <div class="ed-actions"><button class="btn solid" type="submit">Save address</button>${a.name ? `<button class="btn ghost" type="button" id="clearAddr">Forget address</button>` : ""}</div>
+        </form></div>
+        <div class="panel-box"><h3 class="h3">Style</h3><p class="note" style="margin:6px 0 14px">Saved on this device.</p>
+          <div class="sw-grid">${THEMES.map(t => swatchBtn(t, S.theme())).join("")}</div>
+          <div class="ly-grid" style="margin-top:14px">${LAYOUTS.map(l => `<button class="ly-btn" data-layout-set="${l.id}" aria-pressed="${l.id === S.layout()}">${wireframe(l.wf)}<b>${l.name}</b></button>`).join("")}</div>
+          <button class="btn ghost danger block" data-signout style="margin-top:24px">Sign out of DO</button></div></div>`;
+      $("#addrForm").addEventListener("submit", e => { e.preventDefault(); S.saveAddress(Object.fromEntries(new FormData(e.target))); toast("Address saved"); render(true); });
+      $("#clearAddr")?.addEventListener("click", () => { localStorage.removeItem("do-pb-address"); toast("Address removed"); render(true); });
+    }
+  }
+
+  function themes() {
+    const cur = S.theme(), lay = S.layout();
+    const ideas = [
+      ["Built", "One price everywhere", "Cards, product page, bag, checkout and admin all use the same price rule. Unique DOs always show the starting or current bid."],
+      ["Built", "Sign in, sign out, DO ID", "Google sign-in from the header or menu, an account menu, and a digital DO ID card with your member number."],
+      ["Built", "Account hub", "Orders with UPI payment status, bids (highest or outbid), membership plans and saved address in one place."],
+      ["Built", `${THEMES.length} colour themes`, "From Frequency to Diwali Gold and Night Market. Switch the whole store mood for a festival or drop."],
+      ["Built", `${LAYOUTS.length} store layouts`, "Drop, Editorial, Hype grid and Swipe change how shoppers browse, not just the colours."],
+      ["Built", "Recently viewed", "Signed-in shoppers pick up where they left off on the home page and in their account."],
+      ["Next", "Auto festival themes", "Switch to Diwali Gold or Holi automatically on festival dates, and back afterwards."],
+      ["Next", "Image upload to R2", "Drag a photo into the admin studio and it uploads to Cloudflare R2."],
+      ["Next", "WhatsApp order updates", "Message the customer when their payment is verified and when the order ships."]
+    ];
+    return `<section class="section" style="padding-top:48px"><div class="wrap">
+      <div class="section-head"><div><p class="eyebrow">Design system</p><h2 class="display">Colour themes</h2></div><p>${THEMES.length} moods built from your campaign art, Indian festivals and street culture. Tap one to try it on the whole store.</p></div>
+      <div class="theme-grid">${THEMES.map(t => { const light = lum(t.sw[0]) > .5; const accentTxt = lum(t.sw[2]) > .5 ? "#111" : "#fff"; return `<article class="theme-card">
+        <div class="tc-top" style="background:${t.sw[0]};color:${t.sw[1]}">
+          <div style="display:flex;justify-content:space-between;align-items:center"><span class="tc-pill" style="background:${t.sw[2]};color:${accentTxt}">${t.tag}</span><span style="font-family:var(--font-display);font-size:28px;font-weight:700">D<span style="color:${t.sw[2]}">O</span></span></div>
+          <div><h3>${t.name}</h3><p class="tc-mood" style="margin-top:10px">${t.mood}</p></div>
+          <div style="display:flex;gap:8px"><span class="tc-btn" style="background:${t.sw[2]};color:${accentTxt}">Shop now</span><span class="tc-btn" style="border:1px solid ${light ? "rgba(0,0,0,.25)" : "rgba(255,255,255,.3)"}">Join DO</span></div>
+        </div>
+        <div class="swatches">${t.sw.map((hex, i) => `<div style="background:${hex};color:${lum(hex) > .5 ? "#111" : "#f2f2f2"}">${t.names[i]}<br>${hex}</div>`).join("")}</div>
+        <div class="tc-foot"><span>Clash Display + Satoshi</span><button class="btn small ${t.id === cur ? "solid" : ""}" data-theme-set="${t.id}">${t.id === cur ? "Active" : "Apply theme"}</button></div>
+      </article>`; }).join("")}</div>
+    </div></section>
+    <section class="section"><div class="wrap">
+      <div class="section-head"><div><p class="eyebrow">Storefront experiences</p><h2 class="display">Store layouts</h2></div><p>Layouts change how people browse. Mix any layout with any colour theme.</p></div>
+      <div class="ly-grid big">${LAYOUTS.map(l => `<button class="ly-btn" data-layout-set="${l.id}" aria-pressed="${l.id === lay}">${wireframe(l.wf)}<b>${l.name}</b><span>${l.desc}</span><em>${l.id === lay ? "Active" : "Try it"}</em></button>`).join("")}</div>
+    </div></section>
+    <section class="section"><div class="wrap">
+      <div class="section-head"><div><p class="eyebrow">Creative ideas</p><h2 class="display">What's in this build</h2></div><p>What's working on this branch, and what I'd suggest next.</p></div>
+      <div class="ideas">${ideas.map(([s, t, d]) => `<div class="idea"><span class="status ${s === "Next" ? "next" : ""}">${s === "Built" ? "Built" : "Suggested next"}</span><b>${t}</b><p>${d}</p></div>`).join("")}</div>
+    </div></section>`;
+  }
+  function lum(hex) { const n = parseInt(hex.slice(1), 16); return ((n >> 16) * .299 + (n >> 8 & 255) * .587 + (n & 255) * .114) / 255; }
+
+  /* ---------- Router ---------- */
+  function setActiveNav(path) { $$("#nav a").forEach(a => { const on = a.getAttribute("href")?.split("?")[0] === "#" + path; on ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"); }); }
+  function render(keepScroll) {
+    const h = location.hash.slice(1) || "/"; const [path, qs] = h.split("?"); const params = new URLSearchParams(qs || ""); const parts = path.split("/").filter(Boolean);
+    let html, bind = () => { }, title = "DO — Desi Officials";
+    if (!parts.length) html = home();
+    else if (parts[0] === "shop") { html = shop(params); bind = () => bindShop(params); title = "Shop · DO"; }
+    else if (parts[0] === "p") { const id = decodeURIComponent(parts[1] || ""); html = pdp(id); bind = () => bindPdp(id); title = (byId(id)?.name || "Product") + " · DO"; }
+    else if (parts[0] === "checkout") { html = checkout(); bind = bindCheckout; title = "Checkout · DO"; }
+    else if (parts[0] === "order") { const oid = decodeURIComponent(parts[1] || ""); html = order(oid); bind = () => bindOrder(oid); title = "Pay by UPI · DO"; }
+    else if (parts[0] === "lookbook") { html = lookbook(); title = "Lookbook · DO"; }
+    else if (parts[0] === "themes") { html = themes(); title = "Themes & ideas · DO"; }
+    else if (parts[0] === "account") { const tab = parts[1] || ""; html = accountShell(tab); bind = () => { if (user) accountBody(tab); else pendingAfterSignIn = location.hash; }; title = "My account · DO"; }
+    else html = `<div class="wrap"><div class="empty" style="margin:80px 0"><b>Page not found</b><a class="accent" href="#/">Go home</a></div></div>`;
+    const focused = document.activeElement?.id; const caret = document.activeElement?.selectionStart;
+    const y = scrollY;
+    app.innerHTML = html; document.title = title; setActiveNav(path); bind(); observeReveal();
+    if (keepScroll) { window.scrollTo(0, y); if (focused === "q") { const el = $("#q"); if (el) { el.focus(); try { el.setSelectionRange(caret, caret); } catch { } } } }
+    else window.scrollTo(0, 0);
+  }
+  window.addEventListener("hashchange", () => { closePanels(); closeModal(); render(false); });
+  setInterval(() => $$("[data-countdown]").forEach(el => el.textContent = timeLeft(el.dataset.countdown)), 30000);
+
+  (async function boot() {
+    updateCount(); renderAuthUI();
+    app.innerHTML = `<div class="wrap" style="padding:48px var(--pad)">${skeletonGrid(4)}</div>`;
+    const mode = await S.init();
+    try { [catalog, user] = await Promise.all([S.products(), S.me()]); } catch (e) { catalog = catalog || []; toast("Couldn't load products"); }
+    if (mode === "demo") { const b = $("#modeBanner"); b.hidden = false; b.innerHTML = "<b>Preview mode</b> · products, sign-in and orders are saved on this device. On the live Worker this store uses your real D1 catalogue and Google sign-in."; }
+    renderAuthUI(); updateCount(); updateSaved(); render(false);
+  })();
+})();
