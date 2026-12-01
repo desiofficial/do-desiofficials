@@ -1140,7 +1140,7 @@ function openAccount(){
         el("button",{class:"btn",type:"button",onclick:()=>{$("#aDlg").close();DOMembership.openAuth("login")}},"LOG IN")));
   }else{
     b.append(DOMembership.cardEl(),
-      el("p",{class:"eyebrow",style:"margin-top:18px"},u.active?"Active · valid till "+new Date(u.member_until).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"}):"Not active"),
+      el("p",{class:"eyebrow",style:"margin-top:18px"},u.active?(u.member_until?"Active · valid till "+new Date(u.member_until).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"}):"Active · lifetime member"):"Not active"),
       el("div",{style:"margin-top:14px"},el("a",{class:"btn solid sm",href:"#membership",onclick:()=>$("#aDlg").close()},u.active?"EXTEND MEMBERSHIP ↗":"BECOME A MEMBER ↗")));
   }
   b.append(el("p",{class:"eyebrow",style:"margin-top:26px"},"My orders"));

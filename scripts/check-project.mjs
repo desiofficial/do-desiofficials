@@ -107,11 +107,12 @@ function scanJs(dir){let out=[];for(const entry of readdirSync(dir,{withFileType
 for(const path of ["classic/index.html","membership.js",...scanJs("assets/js")]){const source=readFileSync(path,"utf8");assert.ok(!/(?<!\$)\$\([^)]*\)\s*\.forEach\s*\(/.test(source),path+" has no direct $().forEach");const re=/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*\$\([^)]*\)[\s\S]{0,1200}?\b\1\s*\.forEach\s*\(/;assert.ok(!re.test(source),path+" has no assigned $().forEach")}
 const front=readFileSync("index.html","utf8"), frontApp=readFileSync("app.js","utf8");
 assert.ok(front.includes('src="store.js"') && front.includes('src="app.js"') && front.includes('src="qr.js"'), "Homepage must be the new DO store front");
-assert.ok(/\["\/classic\/", "Classic DO store"/.test(frontApp), "Store menu must link the classic DO store");
-assert.ok((frontApp.match(/\["#\/|\["\/classic\//g)||[]).length>=9 && frontApp.indexOf('["/classic/", "Classic DO store"')>frontApp.indexOf('["#/account", "My DO ID"'), "Classic DO store must be the 9th (last) menu option");
+assert.ok(!frontApp.includes('"/classic/", "Classic DO store"') && /const MENU = \[[^\n]*"#\/account\/membership"/.test(frontApp), "Main menu must not list the classic store and must offer membership");
+assert.ok(front.includes('class="logo-mark"') && front.includes('id="splash"') && readFileSync("styles.css","utf8").includes("img/do-logo-mask.png") && existsSync("img/do-logo-mask.png") && existsSync("img/do-mark-mask.png"), "Header, entry screen and footer must use the uploaded DO logo");
+assert.ok(/infinite:\s*\{\s*label:\s*"Join The DO",\s*price:\s*49,\s*lifetime:\s*true/.test(worker) && worker.includes('existing?.membership_level === "infinite"'), "Join The DO must be a ₹49 lifetime plan that never expires");
 assert.ok(frontApp.includes('"/api/order/pay"')||readFileSync("store.js","utf8").includes('"/api/order/pay"'), "Store front must submit UTR to the order payment API");
 assert.ok(existsSync("store/index.html") && readFileSync("store/index.html","utf8").includes('location.replace("/"'), "Old /store/ links must redirect to the homepage");
-console.log("PASS store front: homepage, 01–09 menu with Classic DO store, UPI payment API, /store/ redirect");
+console.log("PASS store front: homepage, themed menu without classic store, DO logo, ₹49 Join The DO plan, UPI payment API, /store/ redirect");
 console.log("PASS selector regression across storefront, membership and asset scripts");
 const mimeTypes = { ".css":"text/css", ".gif":"image/gif", ".html":"text/html", ".jpg":"image/jpeg", ".js":"text/javascript", ".png":"image/png", ".svg":"image/svg+xml" };
 const root = resolve(".");

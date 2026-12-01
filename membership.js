@@ -651,6 +651,25 @@
 
     box.replaceChildren(
       ...Object.entries(S.cfg.plans).map(([key, plan]) => {
+        if (plan.lifetime) {
+          return h("div", { class: "dm-plan dm-join" },
+            h("span", { class: "dm-tag" }, "START HERE"),
+            h("div", { class: "dm-plan-name" }, plan.label),
+            h("div", { class: "dm-price" }, `₹${plan.price}`),
+            h("div", { class: "dm-dim" }, "One-time · lifetime DO ID"),
+            h("ul", {},
+              h("li", {}, "Your DO ID for life"),
+              h("li", {}, "Unique DOs bidding"),
+              h("li", {}, "Member drops and history")
+            ),
+            h("button", {
+              class: "btn solid",
+              type: "button",
+              style: "width:100%;justify-content:center",
+              onclick: () => S.user ? openPay(key) : openAuth()
+            }, "JOIN THE DO ↗")
+          );
+        }
         const months = key === "m12" ? 12 : key === "m6" ? 6 : 1;
         const saving = S.cfg.plans.m1.price * months - plan.price;
 

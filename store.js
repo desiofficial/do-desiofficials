@@ -250,9 +250,24 @@
     async plans() {
       await detect();
       // Same plans and prices as MEMBERSHIP_PLANS in worker.js.
-      const fallback = { m1: { label: "1 Month", price: 99, days: 30 }, m6: { label: "6 Months", price: 499, days: 183 }, m12: { label: "12 Months", price: 899, days: 365 } };
+      const fallback = { infinite: { label: "Join The DO", price: 49, lifetime: true }, m1: { label: "1 Month", price: 99, days: 30 }, m6: { label: "6 Months", price: 499, days: 183 }, m12: { label: "12 Months", price: 899, days: 365 } };
       if (mode === "demo") return fallback;
       try { const r = await fetch("/api/membership/plans"); const d = await r.json(); return d.plans || fallback; } catch { return fallback; }
+    },
+    /* Plans + UPI details for paying a membership inside the store. */
+    async membershipCheckout() {
+      await detect();
+      const plans = await this.plans();
+      if (mode === "demo") return { plans, upi_id: "preview@upi", payee: "DO DESI OFFICIALS", demo: true };
+      try { const r = await fetch("/api/membership/plans"); const d = await r.json(); return { plans: d.plans || plans, upi_id: d.upi_id || "", payee: d.payee || "DESI OFFICIALS" }; } catch { return { plans, upi_id: "", payee: "DESI OFFICIALS" }; }
+    },
+    async payMembership(plan, utr) {
+      await detect();
+      if (mode === "demo") return { success: true, message: "Preview: payment recorded on this device." };
+      const r = await fetch("/api/membership/pay", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ plan, utr }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || "Could not submit the membership payment.");
+      return d;
     },
     async myBids() {
       await detect();
