@@ -186,11 +186,16 @@
 
   function renderAll() { renderStats(); renderList(); }
   function showAuth() {
-    $("#studio").innerHTML = `<div class="auth-card panel"><h2 style="font-size:24px">Admin sign-in needed</h2><p class="note">The product studio uses your existing DO admin login. Only emails in ADMIN_EMAILS can open it.</p><a class="btn solid" href="/auth/google">Sign in with Google</a></div>`;
+    $("#studio").innerHTML = `<div class="auth-card panel"><h2 style="font-size:24px">Admin sign-in needed</h2><p class="note">The product studio uses your existing DO admin login. Only emails in ADMIN_EMAILS can open it.</p><a class="btn solid" href="/admin/?next=studio">Sign in as admin</a></div>`;
   }
 
   (async function boot() {
     const mode = await S.init();
+    if (mode === "live") {
+      /* The Worker already blocks non-admins; this is a second check in the browser. */
+      try { const r = await fetch("/api/me", { credentials: "same-origin", cache: "no-store" }); const me = await r.json(); if (me?.user?.role !== "admin") { location.replace("/admin/?next=studio"); return; } }
+      catch { location.replace("/admin/?next=studio"); return; }
+    }
     if (mode === "demo") { const b = $("#modeBanner"); b.hidden = false; b.innerHTML = `<b>Preview mode</b> · changes are saved on this device so you can try the studio safely. <button class="toggle" id="resetDemo" style="margin-left:8px">Reset demo data</button>`; $("#resetDemo").addEventListener("click", async () => { S.resetDemo(); items = await S.adminList(); load(blank()); renderAll(); toast("Demo catalogue reset"); }); }
     try { items = await S.adminList(); } catch (err) { if (err.auth) return showAuth(); toast(err.message); items = []; }
     load(blank()); renderAll();

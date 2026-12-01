@@ -36,7 +36,7 @@
   const initials = n => String(n || "DO").split(/\s+/).map(x => x[0]).join("").slice(0, 2).toUpperCase();
 
   /* Full menu (all screen sizes). 09 = the classic DO store. */
-  const MENU = [["#/shop", "Shop all", "Every live piece"], ["#/shop?c=unique-do", "Unique DO", "One-of-one pieces, bid with your DO ID"], ["#/lookbook", "Lookbook", "The campaigns"], ["#/account/orders", "Orders & tracking", "Pay by UPI, track status"], ["#/account/saved", "Saved", "Pieces you hearted"], ["#/themes", "Style & themes", "Colour themes and layouts"], ["#/account", "My DO ID", "Account, bids and settings"], ["#/account/membership", "Membership plans", "From ₹49 · lifetime or timed"]];
+  const MENU = [["#/shop", "Shop all", "Every live piece"], ["#/shop?c=unique-do", "Unique DO", "One-of-one pieces, bid with your DO ID"], ["#/lookbook", "Lookbook", "The campaigns"], ["#/account/orders", "Orders & tracking", "Pay by UPI, track status"], ["#/account/saved", "Saved", "Pieces you hearted"], ["#/themes", "Style & themes", "Colour themes and layouts"], ["#/account", "My DO ID", "Account, bids and settings"], ["#/account/membership", "Membership plans", "From ₹49 · lifetime or timed"], ["/seller.html", "Sell on DO", "Open your shop with your DO ID"]];
   function renderMenu() {
     const here = location.hash || "#/";
     const theme = THEMES.find(t => t.id === S.theme()) || THEMES[0];
@@ -114,7 +114,7 @@
       <a href="#/account/bids" role="menuitem">My bids</a>
       <a href="#/account/membership" role="menuitem">Membership</a>
       <button type="button" role="menuitem" data-open-style>Style &amp; theme</button>
-      ${user.role === "admin" ? `<a href="studio.html" role="menuitem">Admin studio</a>` : ""}
+      ${user.role === "admin" ? `<a href="/studio" role="menuitem">Admin studio</a><a href="/admin/" role="menuitem">Control room</a>` : ""}
       <button type="button" role="menuitem" class="am-out" data-signout>Sign out</button>` : "";
   }
   function closeAcctMenu() { $("#acctMenu").hidden = true; $("#acctBtn").setAttribute("aria-expanded", "false"); }
@@ -253,7 +253,7 @@
     return `<article class="card reveal">
       <a class="card-link" href="#/p/${encodeURIComponent(p.id)}" aria-label="${esc(p.name)}"></a>
       <div class="card-media">${badge}${heart(p)}<img src="${esc(p.image)}" alt="${esc(p.name)}" loading="lazy"></div>
-      <div class="card-body"><span class="eyebrow">${esc(p.category)}</span><h3 class="card-title">${esc(p.name)}</h3>
+      <div class="card-body"><span class="eyebrow">${esc(p.category)}</span><h3 class="card-title">${esc(p.name)}</h3>${p.sellerName ? `<span class="sold-by">by ${esc(p.sellerName)}</span>` : ""}
         <div class="card-row"><span class="price">${S.priceHTML(p)}</span></div>
         ${actions}
       </div></article>`;
@@ -267,6 +267,55 @@
   function observeReveal() {
     const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: .08 });
     $$(".reveal").forEach(el => io.observe(el));
+  }
+
+  /* ---------- Unique DO bid stage (7.gif turntable) ---------- */
+  function uniqueStage(p, cls = "", withThumbs = false) {
+    const live = p && p.auctionEnd && new Date(p.auctionEnd) > new Date();
+    return `<figure class="u-stage ${cls}" data-stage>
+      <picture class="u-media"><source media="(prefers-reduced-motion: reduce)" srcset="img/unique-do-poster.webp"><source srcset="img/unique-do.webp" type="image/webp"><img src="/assets/images/7.gif" alt="Unique DO neon trim tech shell, rotating front to back" width="379" height="508" data-stage-main></picture>
+      <span class="u-ring" aria-hidden="true"></span>
+      <figcaption class="u-hud"><span class="u-live ${live ? "" : "off"}"><i></i>${live ? "Live bid" : p ? "Auction closed" : "Next drop"}</span>
+        ${p ? `<span class="u-price"><small>${S.priceInfo(p).label}</small>${S.inr(S.priceInfo(p).amount)}</span>` : `<span class="u-price"><small>Unique DO</small>One of one</span>`}</figcaption>
+      ${withThumbs && p?.image ? `<div class="u-thumbs" role="group" aria-label="Views"><button type="button" aria-pressed="true" data-view="spin">360° spin</button><button type="button" aria-pressed="false" data-view="${esc(p.image)}">Photo</button></div>` : ""}
+    </figure>`;
+  }
+  function bidPanel(p) {
+    const step = S.bidStep(p); const base = Math.max(Number(p.currentBid) || 0, Number(p.startingBid || p.price) || 0);
+    const open = p.auctionEnd && new Date(p.auctionEnd) > new Date();
+    if (!open) return `<div class="bid-box"><b>This auction has closed</b><p class="note">Thanks for bidding. Members hear first when the next Unique DO drops.</p><a class="btn block" href="#/account/membership">Get my DO ID</a></div>`;
+    return `<div class="bid-box" id="bidBox">
+      <div class="bid-stats"><div><span>${p.currentBid ? "Highest bid" : "Starting bid"}</span><b>${S.inr(base)}</b></div><div><span>Bids</span><b>${p.bidCount || 0}</b></div><div><span>Closes in</span><b data-countdown="${esc(p.auctionEnd)}">${timeLeft(p.auctionEnd)}</b></div></div>
+      ${user ? `<form id="bidForm" novalidate>
+        <label class="eyebrow" for="bidAmt">Your bid · more than ${S.inr(base)}</label>
+        <div class="bid-row"><span class="bid-cur">₹</span><input class="input" id="bidAmt" type="number" inputmode="numeric" min="${base + 1}" step="1" value="${base + step}" required></div>
+        <div class="chips bid-chips">${[1, 2, 5].map(m => `<button type="button" class="chip" data-bid="${base + step * m}">+${S.inr(step * m)}</button>`).join("")}</div>
+        <button class="btn solid block" type="submit" id="bidBtn">Place bid with ${esc(user.memberId || "my DO ID")} →</button>
+        <p class="note" id="bidMsg" aria-live="polite">Bids are final and tied to your DO ID. The highest bid when the timer ends wins, and the DO team contacts the winner for UPI payment.</p>
+      </form>` : `<p class="note">Sign in with your DO ID to place a bid.</p><button class="btn solid block" data-signin>Sign in to bid</button>`}
+    </div>`;
+  }
+  function bindStage() {
+    $$("[data-stage]").forEach(st => st.addEventListener("click", e => {
+      const b = e.target.closest("[data-view]"); if (!b) return;
+      const img = $("[data-stage-main]", st); const src = st.querySelector("source[type]");
+      $$("[data-view]", st).forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+      if (b.dataset.view === "spin") { if (src) src.srcset = "img/unique-do.webp"; img.src = "/assets/images/7.gif"; }
+      else { if (src) src.srcset = b.dataset.view; img.src = b.dataset.view; }
+    }));
+  }
+  function bindBid(p) {
+    const f = $("#bidForm"); if (!f) return;
+    const amt = $("#bidAmt"), msg = $("#bidMsg"), btn = $("#bidBtn");
+    $$("[data-bid]", f).forEach(b => b.addEventListener("click", () => { amt.value = b.dataset.bid; amt.focus(); }));
+    f.addEventListener("submit", async e => {
+      e.preventDefault(); btn.disabled = true; msg.classList.remove("err");
+      try {
+        const amount = Number(amt.value);
+        if (!confirm(`Place a bid of ${S.inr(amount)} on ${p.name}? Bids can't be withdrawn.`)) { btn.disabled = false; return; }
+        await S.placeBid(p, amount); toast(`Bid placed · ${S.inr(amount)}`); render(true);
+      } catch (err) { msg.textContent = err.message; msg.classList.add("err"); btn.disabled = false; }
+    });
   }
 
   /* ---------- Pages ---------- */
@@ -296,17 +345,17 @@
 
     <section class="section"><div class="wrap">
       <div class="section-head"><div><p class="eyebrow">01 · The DO uniform</p><h2 class="display">Latest drop</h2></div><p>Tap a size to drop it straight into your bag. Greyed sizes are sold out, so what you see is what's on the shelf.</p></div>
-      ${featured.length ? grid(featured) : `<div class="empty"><b>New drop loading</b>Products added in the admin studio show up here.</div>`}
+      ${featured.length ? grid(featured) : `<div class="empty"><b>New drop loading</b>New pieces from DO and DO sellers show up here.</div>`}
       <div style="margin-top:32px"><a class="btn ghost" href="#/shop">View all products →</a></div>
     </div></section>
 
-    ${unique ? `<section class="section"><div class="wrap split">
-      <img src="${esc(unique.image)}" alt="${esc(unique.name)}" loading="lazy" class="reveal">
-      <div class="reveal"><p class="eyebrow">02 · Members only</p><h2 class="display">Not everyone gets a <span class="accent">Unique DO.</span></h2>
-        <p>${esc(unique.description)}</p>
-        <div class="hero-meta" style="margin:0 0 28px"><div><b>${S.inr(S.priceInfo(unique).amount)}</b><span>${S.priceInfo(unique).label}</span></div><div><b>${unique.auctionEnd ? timeLeft(unique.auctionEnd) : "Open"}</b><span>Auction</span></div></div>
-        <a class="btn solid" href="#/p/${encodeURIComponent(unique.id)}">See the piece →</a></div>
-    </div></section>` : ""}
+    <section class="section unique-home"><div class="wrap split">
+      ${uniqueStage(unique, "reveal")}
+      <div class="reveal"><p class="eyebrow">02 · Members only · Live bid</p><h2 class="display">Not everyone gets a <span class="accent">Unique DO.</span></h2>
+        <p>${unique ? esc(unique.description) : "One-of-one pieces, auctioned to DO ID holders. The next Unique DO drops soon, so get your DO ID ready."}</p>
+        ${unique ? `<div class="hero-meta" style="margin:0 0 28px"><div><b>${S.inr(S.priceInfo(unique).amount)}</b><span>${S.priceInfo(unique).label}</span></div><div><b>${unique.bidCount || 0}</b><span>Bids</span></div><div><b data-countdown="${esc(unique.auctionEnd || "")}">${unique.auctionEnd ? timeLeft(unique.auctionEnd) : "Open"}</b><span>Closes in</span></div></div>
+        <a class="btn solid" href="#/p/${encodeURIComponent(unique.id)}">Place your bid →</a>` : `<a class="btn solid" href="#/account/membership">Get my DO ID →</a>`}</div>
+    </div></section>
 
     <section class="section"><div class="wrap">
       <div class="section-head"><div><p class="eyebrow">03 · Why DO</p><h2 class="display">Built to stand out</h2></div></div>
@@ -359,15 +408,15 @@
     const related = catalog.filter(x => x.id !== p.id && !isAuction(x)).slice(0, 3);
     return `<div class="wrap"><p class="crumbs"><a href="#/shop">Shop</a> / <a href="#/shop?c=${slug(p.category)}">${esc(p.category)}</a> / ${esc(p.name)}</p>
     <div class="pdp">
-      <div class="pdp-media"><div class="main"><img src="${esc(p.image)}" alt="${esc(p.name)}"></div></div>
+      <div class="pdp-media">${auction ? uniqueStage(p, "", true) : `<div class="main"><img src="${esc(p.image)}" alt="${esc(p.name)}"></div>`}</div>
       <div class="pdp-info">
         <p class="eyebrow">${esc(p.category)}${auction ? " · One of one" : ""}</p>
         <h1 class="display">${esc(p.name)}</h1>
         <div class="pdp-price">${pi.label ? `<span class="note" style="display:block;font-size:12px;letter-spacing:.14em;text-transform:uppercase">${pi.label}</span>` : ""}${S.inr(pi.amount)}${auction && p.auctionEnd ? ` <span class="note">· ${timeLeft(p.auctionEnd)}</span>` : ""}</div>
+        ${p.sellerName ? `<p class="sold-by big">Sold by <b>${esc(p.sellerName)}</b> · shipped by the seller, paid safely through DO</p>` : ""}
         <p class="pdp-desc">${esc(p.description)}</p>
         <div class="pdp-social">${heart(p, true)}<button class="chip" data-share="${p.id}" data-via="wa"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16" aria-hidden="true"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3Zm0 1.6a7.4 7.4 0 1 1-3.8 13.8l-.3-.2-2.7.7.7-2.6-.2-.3A7.4 7.4 0 0 1 12 4.6Zm-3 3.6c-.2 0-.5 0-.7.3-.2.3-.9.9-.9 2.1s.9 2.4 1 2.6c.1.2 1.8 2.8 4.4 3.8 2.2.9 2.6.7 3.1.7.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.2-.2-.5-.3l-1.7-.8c-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6 6 0 0 1-3-2.6c-.2-.4.2-.3.6-1.1.1-.1 0-.3 0-.4l-.8-1.9c-.2-.5-.4-.4-.6-.4H9Z"/></svg>Share on WhatsApp</button><button class="chip" data-share="${p.id}">Copy link</button></div>
-        ${auction ? `<div class="fit-finder"><b>Members-only auction</b><p class="note" style="margin-top:6px">${user ? `You're signed in as ${esc(user.name)}. Bids run through your DO member account so they stay tied to your verified ID.` : "Sign in with your DO ID to place a bid."}</p></div>
-          ${user ? `<a class="btn solid block" href="/classic/#unique">Bid with my DO ID →</a>` : `<button class="btn solid block" data-signin>Sign in to bid</button>`}` : `
+        ${auction ? bidPanel(p) : `
         <div><div style="display:flex;justify-content:space-between;margin-bottom:10px"><span class="eyebrow">Select size</span><span class="note" id="stockNote"></span></div>
           <div class="size-grid" role="radiogroup" aria-label="Size">${sizes.map(s => { const n = Number(p.stock[s] || 0); return `<button class="size ${n > 0 && n <= 3 ? "low" : ""}" role="radio" aria-checked="false" aria-pressed="false" data-size="${esc(s)}" ${n > 0 ? "" : "disabled"}>${esc(s)}<small>${n > 0 ? (n <= 3 ? n + " left" : "In stock") : "Sold out"}</small></button>`; }).join("")}</div></div>
         <details class="fit-finder"><summary>Not sure? Find my size</summary>
@@ -387,7 +436,7 @@
     </div>`;
   }
   function bindPdp(id) {
-    const p = byId(id); if (!p) return; S.markViewed(p.id); if (isAuction(p)) return;
+    const p = byId(id); if (!p) return; S.markViewed(p.id); bindStage(); if (isAuction(p)) { bindBid(p); return; }
     let size = null, qty = 1; const unit = S.priceInfo(p).amount;
     const add = $("#addBtn"), qv = $("#qv");
     const sync = () => {
@@ -627,7 +676,7 @@
     }
     if (tab === "bids") {
       const bids = await S.myBids();
-      body.innerHTML = bids.length ? `<div class="olist">${bids.map(b => { const win = Number(b.amount) >= Number(b.highest_bid); return `<div class="orow"><div><b>${esc(b.product_name)}</b><span>${fmtDate(b.created_at)}${b.auction_end ? " · ends " + fmtDate(b.auction_end) : ""}</span></div><div class="orow-mid"><span class="pill ${win ? "ok" : "bad"}">${win ? "Highest bid" : "Outbid"}</span></div><b class="price">${S.inr(b.amount)}</b><a class="btn small ghost" href="/classic/#unique">${win ? "View" : "Bid again"}</a></div>`; }).join("")}</div>`
+      body.innerHTML = bids.length ? `<div class="olist">${bids.map(b => { const win = Number(b.amount) >= Number(b.highest_bid); return `<div class="orow"><div><b>${esc(b.product_name)}</b><span>${fmtDate(b.created_at)}${b.auction_end ? " · ends " + fmtDate(b.auction_end) : ""}</span></div><div class="orow-mid"><span class="pill ${win ? "ok" : "bad"}">${win ? "Highest bid" : "Outbid"}</span></div><b class="price">${S.inr(b.amount)}</b><a class="btn small ghost" href="#/p/${encodeURIComponent(b.product_id || b.product_slug || "")}">${win ? "View" : "Bid again"}</a></div>`; }).join("")}</div>`
         : `<div class="empty"><b>No bids yet</b>Unique DOs are one-of-one pieces auctioned to members.<br><a class="btn solid" href="#/shop?c=unique-do" style="margin-top:16px">See Unique DOs</a></div>`;
       return;
     }

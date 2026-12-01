@@ -6,7 +6,7 @@ MIGRATIONS = ROOT / "migrations"
 FILES = [MIGRATIONS / f"{n:04d}_{name}.sql" for n, name in [
     (1, "base_schema"), (2, "store_orders"), (3, "product_inventory"),
     (4, "unique_store_payment_reference"), (5, "payments_hardening"),
-    (6, "store_payment_metadata")
+    (6, "store_payment_metadata"), (7, "do_ids_and_sellers")
 ]]
 
 def apply(db, path):
@@ -22,7 +22,7 @@ def run_fresh():
     for path in FILES:
         apply(db, path)
     tables = app_tables(db)
-    assert len(tables) == 26, f"fresh schema expected 26 application tables, got {len(tables)}: {sorted(tables)}"
+    assert len(tables) == 31, f"fresh schema expected 31 application tables, got {len(tables)}: {sorted(tables)}"
     assert {"articles", "customers", "products", "membership_payments", "store_orders",
             "store_order_items", "product_inventory", "payment_references"} <= tables
     assert db.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='idx_membership_payments_utr'").fetchone()[0] == 1
@@ -30,12 +30,13 @@ def run_fresh():
     columns = {row[1] for row in db.execute("PRAGMA table_info(store_orders)")}
     assert {"payment_app", "payment_time", "payer_last4", "hold_minutes"} <= columns
     db.close()
-    print("PASS fresh Preview DB: 0001–0006 create 26 application tables and payment metadata")
+    print("PASS fresh Preview DB: 0001–0007 create 31 application tables, payment metadata and seller hub")
 
 def run_existing_production_base():
     db = sqlite3.connect(":memory:")
     apply(db, FILES[0])
-    db.execute("INSERT INTO customers (id, collector_id, full_name, email) VALUES ('keep-customer','keep-collector','Keep Me','keep@example.test')")
+    db.execute("INSERT INTO customers (id, collector_id, full_name, email, member_id, created_at) VALUES ('keep-customer','keep-collector','Keep Me','keep@example.test','DO-OLD111','2026-01-02 10:00:00')")
+    db.execute("INSERT INTO customers (id, collector_id, full_name, email, member_id, created_at) VALUES ('first-customer','first-collector','First','first@example.test',NULL,'2025-12-30 09:00:00')")
     db.execute("INSERT INTO membership_payments (id, customer_id, plan, amount, utr) VALUES ('keep-payment','keep-customer','test',49,'123456789012')")
     before = db.execute("SELECT type,name,tbl_name,sql FROM sqlite_master WHERE type IN ('table','index') AND name NOT LIKE 'sqlite_%' ORDER BY type,name").fetchall()
     apply(db, FILES[0])
@@ -45,12 +46,21 @@ def run_existing_production_base():
     for path in FILES[1:]:
         apply(db, path)
     tables = app_tables(db)
-    assert len(tables) == 26, f"existing base + 0002–0006 expected 26 application tables, got {len(tables)}"
+    assert len(tables) == 31, f"existing base + 0002–0007 expected 31 application tables, got {len(tables)}"
+    ids = dict(db.execute("SELECT id, member_id FROM customers"))
+    assert ids == {"first-customer": "DO2026-1", "keep-customer": "DO2026-2"}, f"DO IDs must follow join order, got {ids}"
+    assert db.execute("SELECT old_member_id FROM member_id_history WHERE customer_id='keep-customer'").fetchone()[0] == "DO-OLD111"
+    assert db.execute("SELECT value FROM do_sequences WHERE name='member'").fetchone()[0] == 2
+    db.execute("INSERT INTO customers (id, collector_id, full_name, email, member_id) VALUES ('new-one','new-collector','New','new@example.test','DO2026-3')")
+    db.execute("UPDATE do_sequences SET value = 3 WHERE name='member'")
+    apply(db, FILES[6])
+    assert dict(db.execute("SELECT id, member_id FROM customers"))["keep-customer"] == "DO2026-2", "0007 must only renumber once"
+    assert db.execute("SELECT value FROM do_sequences WHERE name='member'").fetchone()[0] == 3
     assert db.execute("SELECT COUNT(*) FROM payment_references WHERE utr='123456789012' AND source='membership'").fetchone()[0] == 1
     columns = {row[1] for row in db.execute("PRAGMA table_info(store_orders)")}
     assert {"payment_app", "payment_time", "payer_last4", "hold_minutes"} <= columns
     db.close()
-    print("PASS existing production base: 0001 is a no-op; 0002–0006 apply and preserve records")
+    print("PASS existing production base: 0001 is a no-op; 0002–0007 apply, preserve records and number DO IDs once")
 
 if __name__ == "__main__":
     for path in FILES:

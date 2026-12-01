@@ -377,7 +377,7 @@ async function saveGoogleCustomer(env, googleUser) {
       email,
       phone: existing.phone || "",
       accountStatus: existing.account_status || "active",
-      memberId: existing.member_id || null,
+      memberId: existing.member_id || await assignMemberId(env, existing.id),
       profilePhoto
     };
   }
@@ -408,13 +408,15 @@ async function saveGoogleCustomer(env, googleUser) {
     profilePhoto
   ).run();
 
+  const newMemberId = await assignMemberId(env, customerId);
+
   return {
     id: customerId,
     fullName,
     email,
     phone: "",
     accountStatus: "active",
-    memberId: null,
+    memberId: newMemberId,
     profilePhoto
   };
 }
@@ -436,8 +438,8 @@ async function googleLogin(request, env) {
   const requestedMode =
     new URL(request.url).searchParams.get("mode");
 
-  const mode = requestedMode === "admin"
-    ? "admin"
+  const mode = ["admin", "seller"].includes(requestedMode)
+    ? requestedMode
     : "customer";
 
   const googleURL = new URL(
@@ -495,7 +497,7 @@ async function googleCallback(request, env) {
     !returnedState ||
     !savedRandomState ||
     returnedState !== savedRandomState ||
-    !["customer", "admin"].includes(loginMode)
+    !["customer", "admin", "seller"].includes(loginMode)
   ) {
     return new Response(
       "Invalid login request. Please try again.",
@@ -631,7 +633,9 @@ async function googleCallback(request, env) {
       "Location",
       loginMode === "admin"
         ? "/admin/"
-        : "/#account"
+        : loginMode === "seller"
+          ? "/seller.html"
+          : "/#account"
     );
 
     headers.append(
@@ -795,43 +799,7 @@ async function joinDO(request, env) {
     The customers.member_id column has a unique index.
   */
 
-  let memberId = account.member_id;
-
-  if (!memberId) {
-    for (let attempt = 0; attempt < 5; attempt++) {
-      const candidate = generateDOMemberID();
-
-      try {
-        await env.DB.prepare(`
-          UPDATE customers
-          SET member_id = ?
-          WHERE id = ?
-            AND member_id IS NULL
-        `).bind(
-          candidate,
-          customerId
-        ).run();
-
-      } catch (error) {
-        if (
-          !String(error.message || "").includes("UNIQUE")
-        ) {
-          throw error;
-        }
-      }
-
-      const updated = await env.DB.prepare(`
-        SELECT member_id
-        FROM customers
-        WHERE id = ?
-      `).bind(customerId).first();
-
-      if (updated?.member_id) {
-        memberId = updated.member_id;
-        break;
-      }
-    }
-  }
+  let memberId = account.member_id || await assignMemberId(env, customerId);
 
   if (!memberId) {
     return json({
@@ -1686,9 +1654,27 @@ async function listProducts(env) {
         SELECT COUNT(*)
         FROM bids b
         WHERE b.product_id = p.id
-      ) AS bid_count
+      ) AS bid_count,
+      (
+        SELECT s.shop_name
+        FROM seller_products sp
+        JOIN sellers s ON s.id = sp.seller_id
+        WHERE sp.product_id = p.id
+      ) AS seller_name,
+      (
+        SELECT sp.mrp
+        FROM seller_products sp
+        WHERE sp.product_id = p.id
+      ) AS mrp
     FROM products p
     WHERE p.status IN ('live', 'closed')
+      AND NOT EXISTS (
+        SELECT 1
+        FROM seller_products sp
+        JOIN sellers s ON s.id = sp.seller_id
+        WHERE sp.product_id = p.id
+          AND (s.status != 'approved' OR sp.review_status != 'approved')
+      )
     ORDER BY p.created_at DESC
   `).all();
 
@@ -2108,6 +2094,7 @@ async function getMyBids(env, customerId) {
       b.id,
       b.amount,
       b.created_at,
+      b.product_id,
       p.name AS product_name,
       p.slug AS product_slug,
       p.image_url,
@@ -2666,6 +2653,577 @@ async function decideStoreOrder(request, env, id, adminEmail) {
 }
 
 /* =========================================
+   DO ID SEQUENCE · SELLER HUB · STUDIO GATE
+   Tables here are created on demand with IF NOT EXISTS, so the live
+   database does not need a manual migration (0007 mirrors this SQL).
+========================================= */
+
+const MEMBER_ID_PREFIX = "DO2026-";
+const SELLER_SIZES = ["XS", "S", "M", "L", "XL", "XXL", "One Size"];
+const DEFAULT_SELLER_COMMISSION = 10;
+const STUDIO_PATHS = new Set(["/studio", "/studio.html", "/studio/", "/store/admin", "/store/admin.html"]);
+
+const DO_SCHEMA_SQL = [
+  `CREATE TABLE IF NOT EXISTS do_sequences (
+    name TEXT PRIMARY KEY,
+    value INTEGER NOT NULL DEFAULT 0
+  )`,
+  `CREATE TABLE IF NOT EXISTS member_id_history (
+    customer_id TEXT PRIMARY KEY,
+    old_member_id TEXT,
+    new_member_id TEXT NOT NULL,
+    changed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `CREATE TABLE IF NOT EXISTS sellers (
+    id TEXT PRIMARY KEY,
+    customer_id TEXT NOT NULL UNIQUE,
+    shop_name TEXT NOT NULL,
+    shop_slug TEXT NOT NULL UNIQUE,
+    phone TEXT NOT NULL,
+    city TEXT NOT NULL,
+    pincode TEXT NOT NULL,
+    upi_id TEXT NOT NULL,
+    gstin TEXT,
+    category TEXT,
+    about TEXT,
+    status TEXT NOT NULL DEFAULT 'pending',
+    admin_note TEXT,
+    commission_pct INTEGER NOT NULL DEFAULT 10,
+    created_at TEXT NOT NULL,
+    updated_at TEXT,
+    decided_at TEXT
+  )`,
+  `CREATE TABLE IF NOT EXISTS seller_products (
+    product_id TEXT PRIMARY KEY,
+    seller_id TEXT NOT NULL,
+    review_status TEXT NOT NULL DEFAULT 'review',
+    review_note TEXT,
+    mrp INTEGER,
+    submitted_at TEXT NOT NULL,
+    decided_at TEXT
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_seller_products_seller ON seller_products(seller_id)`,
+  `CREATE TABLE IF NOT EXISTS seller_fulfilments (
+    order_id TEXT NOT NULL,
+    seller_id TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'packed',
+    courier TEXT,
+    tracking TEXT,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (order_id, seller_id)
+  )`,
+  /* One-time backfill: give every existing customer DO2026-1, DO2026-2 ... in join order.
+     The old ID is kept in member_id_history. Guarded so it only ever runs once. */
+  `INSERT OR IGNORE INTO member_id_history (customer_id, old_member_id, new_member_id)
+    SELECT c.id, c.member_id, '${MEMBER_ID_PREFIX}' || o.n
+    FROM customers c
+    JOIN (SELECT id, ROW_NUMBER() OVER (ORDER BY created_at, rowid) AS n FROM customers) o ON o.id = c.id
+    WHERE NOT EXISTS (SELECT 1 FROM do_sequences WHERE name = 'member')`,
+  `UPDATE customers
+    SET member_id = (SELECT h.new_member_id FROM member_id_history h WHERE h.customer_id = customers.id)
+    WHERE NOT EXISTS (SELECT 1 FROM do_sequences WHERE name = 'member')
+      AND id IN (SELECT customer_id FROM member_id_history)`,
+  `INSERT OR IGNORE INTO do_sequences (name, value)
+    SELECT 'member', COUNT(*) FROM customers`
+];
+
+let doSchemaReady = null;
+
+function ensureDOSchema(env) {
+  if (!env.DB) return Promise.resolve();
+  if (!doSchemaReady) {
+    doSchemaReady = env.DB.batch(DO_SCHEMA_SQL.map(sql => env.DB.prepare(sql)))
+      .catch(error => {
+        doSchemaReady = null;
+        console.error("DO schema bootstrap failed:", error);
+      });
+  }
+  return doSchemaReady;
+}
+
+/* Next number in the DO ID sequence: DO2026-1, DO2026-2, ... */
+async function assignMemberId(env, customerId) {
+  await ensureDOSchema(env);
+
+  const current = await env.DB.prepare(
+    "SELECT member_id FROM customers WHERE id = ?"
+  ).bind(customerId).first();
+
+  if (current?.member_id) return current.member_id;
+
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const next = await env.DB.prepare(
+      "UPDATE do_sequences SET value = value + 1 WHERE name = 'member' RETURNING value"
+    ).first();
+
+    if (!next) throw new Error("DO ID sequence is unavailable.");
+
+    const candidate = MEMBER_ID_PREFIX + next.value;
+
+    try {
+      const result = await env.DB.prepare(
+        "UPDATE customers SET member_id = ? WHERE id = ? AND member_id IS NULL"
+      ).bind(candidate, customerId).run();
+
+      if (result.meta?.changes === 1) return candidate;
+
+      const again = await env.DB.prepare(
+        "SELECT member_id FROM customers WHERE id = ?"
+      ).bind(customerId).first();
+
+      if (again?.member_id) return again.member_id;
+    } catch (error) {
+      if (!String(error.message || "").includes("UNIQUE")) throw error;
+    }
+  }
+
+  return null;
+}
+
+async function studioGate(request, env) {
+  const user = await getCurrentUser(request, env).catch(() => null);
+
+  if (!user || !String(env.ADMIN_EMAILS || "").trim() || !isAdmin(user.email, env)) {
+    return new Response(null, {
+      status: 302,
+      headers: {
+        "Location": "/admin/?next=studio",
+        "Cache-Control": "no-store"
+      }
+    });
+  }
+
+  const target = new URL(request.url);
+  if (target.pathname.startsWith("/store/admin")) target.pathname = "/studio";
+
+  const asset = await env.ASSETS.fetch(new Request(target.toString(), request));
+  const response = new Response(asset.body, asset);
+  response.headers.set("Cache-Control", "private, no-store");
+  response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  return response;
+}
+
+/* ---------- Seller helpers ---------- */
+
+function cleanText(value, max) {
+  return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+}
+
+function sellerPublic(seller) {
+  if (!seller) return null;
+  return {
+    id: seller.id,
+    shop_name: seller.shop_name,
+    shop_slug: seller.shop_slug,
+    phone: seller.phone,
+    city: seller.city,
+    pincode: seller.pincode,
+    upi_id: seller.upi_id,
+    gstin: seller.gstin || "",
+    category: seller.category || "",
+    about: seller.about || "",
+    status: seller.status,
+    admin_note: seller.admin_note || "",
+    commission_pct: Number(seller.commission_pct ?? DEFAULT_SELLER_COMMISSION),
+    created_at: seller.created_at,
+    decided_at: seller.decided_at
+  };
+}
+
+async function getSellerForCustomer(env, customerId) {
+  return env.DB.prepare("SELECT * FROM sellers WHERE customer_id = ?").bind(customerId).first();
+}
+
+function validateSellerApplication(body) {
+  const data = {
+    shop_name: cleanText(body.shop_name, 60),
+    phone: String(body.phone || "").replace(/\D/g, "").replace(/^91(?=\d{10}$)/, ""),
+    city: cleanText(body.city, 60),
+    pincode: String(body.pincode || "").replace(/\D/g, ""),
+    upi_id: String(body.upi_id || "").trim().toLowerCase(),
+    gstin: String(body.gstin || "").trim().toUpperCase(),
+    category: cleanText(body.category, 60),
+    about: String(body.about || "").trim().slice(0, 600)
+  };
+  const errors = {};
+  if (data.shop_name.length < 3) errors.shop_name = "Shop name needs at least 3 characters.";
+  if (!/^[6-9]\d{9}$/.test(data.phone)) errors.phone = "Enter a 10-digit Indian mobile number.";
+  if (data.city.length < 2) errors.city = "Enter your city.";
+  if (!/^[1-9]\d{5}$/.test(data.pincode)) errors.pincode = "Enter a 6-digit pincode.";
+  if (!/^[a-z0-9.\-_]{2,256}@[a-z]{2,64}$/.test(data.upi_id)) errors.upi_id = "Enter a valid UPI ID, for example name@okaxis.";
+  if (data.gstin && !/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(data.gstin)) errors.gstin = "GSTIN looks wrong. Leave it empty if you don't have one.";
+  return { data, errors };
+}
+
+function validateSellerProduct(body) {
+  const data = {
+    name: cleanText(body.name, 120),
+    category: cleanText(body.category, 60),
+    description: String(body.description || "").trim().slice(0, 4000),
+    image_url: String(body.image_url || "").trim(),
+    price: Number(body.price),
+    mrp: body.mrp === "" || body.mrp == null ? null : Number(body.mrp),
+    stock_by_size: normalizeStockBySize(body.stock_by_size || {})
+  };
+  const errors = {};
+  if (data.name.length < 3) errors.name = "Product name needs at least 3 characters.";
+  if (!data.category) errors.category = "Pick a category.";
+  if (!Number.isSafeInteger(data.price) || data.price < 49 || data.price > 200000) errors.price = "Price must be a whole number from ₹49 to ₹2,00,000.";
+  if (data.mrp !== null && (!Number.isSafeInteger(data.mrp) || data.mrp < data.price)) errors.mrp = "MRP must be a whole number and not lower than the price.";
+  if (!data.image_url || data.image_url.length > 2000 || !(/^https:\/\//i.test(data.image_url) || data.image_url.startsWith("/"))) errors.image_url = "Add an HTTPS image link (or a site path).";
+  if (!data.stock_by_size) errors.stock = "Stock must be whole numbers from 0 to 9999.";
+  return { data, errors };
+}
+
+async function sellerProductRows(env, sellerId) {
+  const result = await env.DB.prepare(`
+    SELECT p.*, sp.review_status, sp.review_note, sp.mrp, sp.submitted_at, sp.decided_at,
+      (SELECT COALESCE(SUM(i.quantity), 0)
+         FROM store_order_items i JOIN store_orders o ON o.id = i.order_id
+        WHERE i.product_id = p.id AND o.payment_status = 'paid' AND o.order_status != 'cancelled') AS units_sold
+    FROM seller_products sp
+    JOIN products p ON p.id = sp.product_id
+    WHERE sp.seller_id = ?
+    ORDER BY sp.submitted_at DESC
+  `).bind(sellerId).all();
+  return attachProductInventory(env, result.results || []);
+}
+
+async function sellerOrderRows(env, seller) {
+  const result = await env.DB.prepare(`
+    SELECT o.id, o.customer_name, o.customer_phone, o.delivery_address, o.delivery_pincode,
+      o.order_status, o.payment_status, o.created_at,
+      i.product_id, i.product_name, i.size, i.quantity, i.unit_price, i.line_total,
+      f.status AS fulfil_status, f.courier, f.tracking, f.updated_at AS fulfil_updated_at
+    FROM store_order_items i
+    JOIN store_orders o ON o.id = i.order_id
+    JOIN seller_products sp ON sp.product_id = i.product_id
+    LEFT JOIN seller_fulfilments f ON f.order_id = o.id AND f.seller_id = sp.seller_id
+    WHERE sp.seller_id = ?
+    ORDER BY o.created_at DESC
+    LIMIT 300
+  `).bind(seller.id).all();
+
+  const map = new Map();
+  for (const row of result.results || []) {
+    if (!map.has(row.id)) {
+      const paid = row.payment_status === "paid";
+      map.set(row.id, {
+        id: row.id,
+        created_at: row.created_at,
+        order_status: row.order_status,
+        payment_status: row.payment_status,
+        customer_name: row.customer_name,
+        /* Contact and address are shared only after DO has verified the payment. */
+        customer_phone: paid ? row.customer_phone : null,
+        delivery_address: paid ? row.delivery_address : null,
+        delivery_pincode: row.delivery_pincode,
+        fulfil_status: row.fulfil_status || null,
+        courier: row.courier || "",
+        tracking: row.tracking || "",
+        items: [],
+        seller_total: 0
+      });
+    }
+    const order = map.get(row.id);
+    order.items.push({ product_id: row.product_id, product_name: row.product_name, size: row.size, quantity: row.quantity, unit_price: row.unit_price, line_total: row.line_total });
+    order.seller_total += Number(row.line_total || 0);
+  }
+  return [...map.values()];
+}
+
+function sellerStats(seller, products, orders) {
+  const pct = Number(seller.commission_pct ?? DEFAULT_SELLER_COMMISSION);
+  const settled = orders.filter(o => o.payment_status === "paid" && o.order_status !== "cancelled");
+  const gross = settled.reduce((n, o) => n + o.seller_total, 0);
+  const commission = Math.round(gross * pct / 100);
+  const delivered = settled.filter(o => o.order_status === "delivered").reduce((n, o) => n + o.seller_total, 0);
+  return {
+    listings: products.length,
+    live: products.filter(p => p.status === "live" && p.review_status === "approved").length,
+    in_review: products.filter(p => p.review_status === "review").length,
+    rejected: products.filter(p => p.review_status === "rejected").length,
+    low_stock: products.filter(p => Object.values(p.stock_by_size || {}).some(n => Number(n) > 0 && Number(n) <= 2)).length,
+    orders: orders.length,
+    to_ship: settled.filter(o => !["shipped", "delivered"].includes(o.order_status) && o.fulfil_status !== "shipped").length,
+    awaiting_payment: orders.filter(o => o.payment_status !== "paid" && o.order_status !== "cancelled").length,
+    gross_sales: gross,
+    commission_pct: pct,
+    commission,
+    net_earnings: gross - commission,
+    ready_to_settle: delivered - Math.round(delivered * pct / 100)
+  };
+}
+
+/* ---------- Seller routes (signed-in DO ID holders) ---------- */
+
+async function handleSellerRoute(request, env, path, method) {
+  if (method !== "GET" && !checkOrigin(request)) {
+    return json({ error: "Invalid request origin." }, 403);
+  }
+
+  const auth = await requireCustomer(request, env);
+  if (auth.error) return auth.error;
+  const customerId = auth.user.customerId;
+
+  try {
+    if (path === "/api/seller/me" && method === "GET") {
+      const customer = await env.DB.prepare(
+        "SELECT id, full_name, email, member_id, created_at FROM customers WHERE id = ?"
+      ).bind(customerId).first();
+      const memberId = customer?.member_id || await assignMemberId(env, customerId);
+      const seller = await getSellerForCustomer(env, customerId);
+      let stats = null;
+      if (seller) {
+        const [products, orders] = await Promise.all([sellerProductRows(env, seller.id), sellerOrderRows(env, seller)]);
+        stats = sellerStats(seller, products, orders);
+      }
+      return json({
+        customer: customer ? { name: customer.full_name, email: customer.email, member_id: memberId, created_at: customer.created_at } : null,
+        seller: sellerPublic(seller),
+        stats
+      });
+    }
+
+    if (path === "/api/seller/apply" && method === "POST") {
+      const body = await readJSON(request);
+      const { data, errors } = validateSellerApplication(body);
+      const existing = await getSellerForCustomer(env, customerId);
+      if (existing?.status === "approved") delete errors.shop_name;
+      if (Object.keys(errors).length) return json({ error: "Please fix the highlighted fields.", fields: errors }, 400);
+      const now = new Date().toISOString();
+
+      if (existing) {
+        if (existing.status === "approved" || existing.status === "paused") {
+          await env.DB.prepare(`
+            UPDATE sellers SET phone = ?, city = ?, pincode = ?, upi_id = ?, gstin = ?, category = ?, about = ?, updated_at = ?
+            WHERE id = ?
+          `).bind(data.phone, data.city, data.pincode, data.upi_id, data.gstin || null, data.category, data.about, now, existing.id).run();
+          return json({ success: true, message: "Shop profile saved.", seller: sellerPublic(await getSellerForCustomer(env, customerId)) });
+        }
+        await env.DB.prepare(`
+          UPDATE sellers SET shop_name = ?, phone = ?, city = ?, pincode = ?, upi_id = ?, gstin = ?, category = ?, about = ?,
+            status = 'pending', admin_note = NULL, updated_at = ?
+          WHERE id = ?
+        `).bind(data.shop_name, data.phone, data.city, data.pincode, data.upi_id, data.gstin || null, data.category, data.about, now, existing.id).run();
+        return json({ success: true, message: "Application updated. The DO team will review it.", seller: sellerPublic(await getSellerForCustomer(env, customerId)) });
+      }
+
+      const shopSlug = (slugify(data.shop_name) || "shop") + "-" + randomString(4).toLowerCase();
+      await env.DB.prepare(`
+        INSERT INTO sellers (id, customer_id, shop_name, shop_slug, phone, city, pincode, upi_id, gstin, category, about, status, commission_pct, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)
+      `).bind(randomString(18), customerId, data.shop_name, shopSlug, data.phone, data.city, data.pincode, data.upi_id, data.gstin || null, data.category, data.about, DEFAULT_SELLER_COMMISSION, now, now).run();
+      return json({ success: true, message: "Application sent. The DO team will review it.", seller: sellerPublic(await getSellerForCustomer(env, customerId)) }, 201);
+    }
+
+    const seller = await getSellerForCustomer(env, customerId);
+    if (!seller) return json({ error: "Apply to sell on DO first." }, 403);
+
+    if (path === "/api/seller/products" && method === "GET") {
+      return json({ products: await sellerProductRows(env, seller.id) });
+    }
+
+    if (path === "/api/seller/orders" && method === "GET") {
+      return json({ orders: await sellerOrderRows(env, seller) });
+    }
+
+    if (seller.status !== "approved") {
+      return json({ error: seller.status === "paused" ? "Your shop is paused. Contact the DO team." : "Your shop is waiting for DO approval." }, 403);
+    }
+
+    if (path === "/api/seller/products" && method === "POST") {
+      const body = await readJSON(request);
+      const { data, errors } = validateSellerProduct(body);
+      if (Object.keys(errors).length) return json({ error: "Please fix the highlighted fields.", fields: errors }, 400);
+      const id = randomString(18);
+      const now = new Date();
+      const far = new Date(now); far.setFullYear(far.getFullYear() + 10);
+      const slug = (slugify(data.name) || "item") + "-" + randomString(5).toLowerCase();
+      await env.DB.batch([
+        env.DB.prepare(`
+          INSERT INTO products (id, name, price, slug, description, category, image_url, starting_price, auction_start, auction_end, status)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft')
+        `).bind(id, data.name, data.price, slug, data.description, data.category, data.image_url, data.price, now.toISOString(), far.toISOString()),
+        env.DB.prepare(`
+          INSERT INTO seller_products (product_id, seller_id, review_status, mrp, submitted_at) VALUES (?, ?, 'review', ?, ?)
+        `).bind(id, seller.id, data.mrp, now.toISOString())
+      ]);
+      await saveProductInventory(env, id, data.stock_by_size);
+      return json({ success: true, message: "Listing sent for DO review.", id }, 201);
+    }
+
+    const productMatch = path.match(/^\/api\/seller\/products\/([^/]+)(\/visibility)?$/);
+    if (productMatch) {
+      const productId = decodeURIComponent(productMatch[1]);
+      if (!isValidId(productId)) return json({ error: "Invalid listing." }, 400);
+      const owned = await env.DB.prepare(`
+        SELECT sp.*, p.status FROM seller_products sp JOIN products p ON p.id = sp.product_id
+        WHERE sp.product_id = ? AND sp.seller_id = ?
+      `).bind(productId, seller.id).first();
+      if (!owned) return json({ error: "Listing not found." }, 404);
+
+      if (productMatch[2] && method === "POST") {
+        const body = await readJSON(request);
+        if (owned.review_status !== "approved") return json({ error: "Only approved listings can go live." }, 409);
+        const status = body.live ? "live" : "draft";
+        await env.DB.prepare("UPDATE products SET status = ? WHERE id = ?").bind(status, productId).run();
+        return json({ success: true, status });
+      }
+
+      if (method === "PUT") {
+        const body = await readJSON(request);
+        if (body.stock_only) {
+          const stock = normalizeStockBySize(body.stock_by_size || {});
+          if (!stock) return json({ error: "Stock must be whole numbers from 0 to 9999." }, 400);
+          await saveProductInventory(env, productId, stock);
+          return json({ success: true, message: "Stock updated." });
+        }
+        const { data, errors } = validateSellerProduct(body);
+        if (Object.keys(errors).length) return json({ error: "Please fix the highlighted fields.", fields: errors }, 400);
+        await env.DB.batch([
+          env.DB.prepare(`
+            UPDATE products SET name = ?, price = ?, starting_price = ?, description = ?, category = ?, image_url = ?, status = 'draft'
+            WHERE id = ?
+          `).bind(data.name, data.price, data.price, data.description, data.category, data.image_url, productId),
+          env.DB.prepare(`
+            UPDATE seller_products SET review_status = 'review', review_note = NULL, mrp = ?, submitted_at = ?, decided_at = NULL
+            WHERE product_id = ?
+          `).bind(data.mrp, new Date().toISOString(), productId)
+        ]);
+        await saveProductInventory(env, productId, data.stock_by_size);
+        return json({ success: true, message: "Changes sent for DO review. The listing is hidden until approved." });
+      }
+
+      if (method === "DELETE") {
+        const used = await env.DB.prepare("SELECT 1 FROM store_order_items WHERE product_id = ? LIMIT 1").bind(productId).first();
+        if (used) {
+          await env.DB.batch([
+            env.DB.prepare("UPDATE products SET status = 'draft' WHERE id = ?").bind(productId),
+            env.DB.prepare("UPDATE seller_products SET review_status = 'withdrawn' WHERE product_id = ?").bind(productId)
+          ]);
+          return json({ success: true, message: "This listing has orders, so it was hidden instead of deleted." });
+        }
+        await env.DB.batch([
+          env.DB.prepare("DELETE FROM seller_products WHERE product_id = ?").bind(productId),
+          env.DB.prepare("DELETE FROM products WHERE id = ?").bind(productId)
+        ]);
+        return json({ success: true, message: "Listing deleted." });
+      }
+    }
+
+    const fulfilMatch = path.match(/^\/api\/seller\/orders\/([^/]+)\/fulfil$/);
+    if (fulfilMatch && method === "POST") {
+      const orderId = decodeURIComponent(fulfilMatch[1]);
+      const body = await readJSON(request);
+      const status = ["packed", "shipped"].includes(body.status) ? body.status : null;
+      const courier = cleanText(body.courier, 60);
+      const tracking = cleanText(body.tracking, 60);
+      if (!status) return json({ error: "Choose packed or shipped." }, 400);
+      if (status === "shipped" && (!courier || tracking.length < 4)) return json({ error: "Add the courier and tracking number." }, 400);
+      const order = await env.DB.prepare(`
+        SELECT o.payment_status, o.order_status FROM store_orders o
+        WHERE o.id = ? AND EXISTS (
+          SELECT 1 FROM store_order_items i JOIN seller_products sp ON sp.product_id = i.product_id
+          WHERE i.order_id = o.id AND sp.seller_id = ?)
+      `).bind(orderId, seller.id).first();
+      if (!order) return json({ error: "Order not found." }, 404);
+      if (order.payment_status !== "paid" || order.order_status === "cancelled") return json({ error: "Ship only after DO has verified the payment." }, 409);
+      await env.DB.prepare(`
+        INSERT INTO seller_fulfilments (order_id, seller_id, status, courier, tracking, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(order_id, seller_id) DO UPDATE SET status = excluded.status, courier = excluded.courier, tracking = excluded.tracking, updated_at = excluded.updated_at
+      `).bind(orderId, seller.id, status, courier, tracking, new Date().toISOString()).run();
+      return json({ success: true, message: status === "shipped" ? "Marked as shipped. DO will update the customer." : "Marked as packed." });
+    }
+
+    return json({ error: "Not found." }, 404);
+  } catch (error) {
+    if (/Content-Type|JSON|too large/.test(String(error.message))) return json({ error: error.message }, 400);
+    return databaseError(error);
+  }
+}
+
+/* ---------- Admin: seller approvals ---------- */
+
+async function handleAdminSellerRoute(request, env, path, method, adminUser) {
+  const isSellerPath = path === "/api/admin/sellers" || path.startsWith("/api/admin/sellers/") ||
+    path === "/api/admin/seller-products" || path.startsWith("/api/admin/seller-products/");
+  if (!isSellerPath) return null;
+  if (method !== "GET" && !checkOrigin(request)) return json({ error: "Invalid request origin." }, 403);
+
+  try {
+    if (path === "/api/admin/sellers" && method === "GET") {
+      const result = await env.DB.prepare(`
+        SELECT s.*, c.email, c.full_name, c.member_id,
+          (SELECT COUNT(*) FROM seller_products sp WHERE sp.seller_id = s.id) AS listings,
+          (SELECT COUNT(*) FROM seller_products sp WHERE sp.seller_id = s.id AND sp.review_status = 'review') AS in_review
+        FROM sellers s LEFT JOIN customers c ON c.id = s.customer_id
+        ORDER BY CASE s.status WHEN 'pending' THEN 0 ELSE 1 END, s.created_at DESC
+      `).all();
+      return json({ sellers: (result.results || []).map(r => ({ ...sellerPublic(r), email: r.email, full_name: r.full_name, member_id: r.member_id, listings: r.listings, in_review: r.in_review })) });
+    }
+
+    if (path === "/api/admin/seller-products" && method === "GET") {
+      const result = await env.DB.prepare(`
+        SELECT p.*, sp.review_status, sp.review_note, sp.mrp, sp.submitted_at, s.shop_name, s.id AS seller_id, c.member_id
+        FROM seller_products sp
+        JOIN products p ON p.id = sp.product_id
+        JOIN sellers s ON s.id = sp.seller_id
+        LEFT JOIN customers c ON c.id = s.customer_id
+        ORDER BY CASE sp.review_status WHEN 'review' THEN 0 ELSE 1 END, sp.submitted_at DESC
+        LIMIT 300
+      `).all();
+      return json({ listings: await attachProductInventory(env, result.results || []) });
+    }
+
+    const sellerMatch = path.match(/^\/api\/admin\/sellers\/([^/]+)$/);
+    if (sellerMatch && method === "POST") {
+      const id = decodeURIComponent(sellerMatch[1]);
+      if (!isValidId(id)) return json({ error: "Invalid seller." }, 400);
+      const body = await readJSON(request);
+      const next = { approve: "approved", reject: "rejected", pause: "paused", resume: "approved" }[body.action];
+      if (!next) return json({ error: "Unknown action." }, 400);
+      const note = cleanText(body.note, 300) || null;
+      if (next === "rejected" && !note) return json({ error: "Add a short reason so the seller knows what to fix." }, 400);
+      const pct = body.commission_pct === undefined ? null : Number(body.commission_pct);
+      if (pct !== null && (!Number.isInteger(pct) || pct < 0 || pct > 50)) return json({ error: "Commission must be 0–50%." }, 400);
+      const result = await env.DB.prepare(`
+        UPDATE sellers SET status = ?, admin_note = ?, commission_pct = COALESCE(?, commission_pct), decided_at = ?, updated_at = ?
+        WHERE id = ?
+      `).bind(next, note, pct, new Date().toISOString(), new Date().toISOString(), id).run();
+      if (!result.meta?.changes) return json({ error: "Seller not found." }, 404);
+      console.log("seller decision", { id, next, by: adminUser.email });
+      return json({ success: true, status: next });
+    }
+
+    const listingMatch = path.match(/^\/api\/admin\/seller-products\/([^/]+)$/);
+    if (listingMatch && method === "POST") {
+      const id = decodeURIComponent(listingMatch[1]);
+      if (!isValidId(id)) return json({ error: "Invalid listing." }, 400);
+      const body = await readJSON(request);
+      if (!["approve", "reject"].includes(body.action)) return json({ error: "Unknown action." }, 400);
+      const note = cleanText(body.note, 300) || null;
+      if (body.action === "reject" && !note) return json({ error: "Add a short reason so the seller knows what to fix." }, 400);
+      const now = new Date().toISOString();
+      const approve = body.action === "approve";
+      const results = await env.DB.batch([
+        env.DB.prepare("UPDATE seller_products SET review_status = ?, review_note = ?, decided_at = ? WHERE product_id = ?")
+          .bind(approve ? "approved" : "rejected", note, now, id),
+        env.DB.prepare("UPDATE products SET status = ? WHERE id = ? AND EXISTS (SELECT 1 FROM seller_products WHERE product_id = ?)")
+          .bind(approve ? "live" : "draft", id, id)
+      ]);
+      if (!results[0].meta?.changes) return json({ error: "Listing not found." }, 404);
+      return json({ success: true, status: approve ? "approved" : "rejected" });
+    }
+
+    return json({ error: "Not found." }, 404);
+  } catch (error) {
+    if (/Content-Type|JSON|too large/.test(String(error.message))) return json({ error: error.message }, 400);
+    return databaseError(error);
+  }
+}
+
+/* =========================================
    MAIN REQUEST ROUTER
 ========================================= */
 
@@ -2673,6 +3231,19 @@ async function handleRequest(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
   const method = request.method.toUpperCase();
+
+  /* Product studio and the old studio stub are for DO administrators only. */
+  if (STUDIO_PATHS.has(path)) {
+    return studioGate(request, env);
+  }
+
+  if (path.startsWith("/api/") || path.startsWith("/auth/")) {
+    await ensureDOSchema(env);
+  }
+
+  if (path.startsWith("/api/seller/") || path === "/api/seller") {
+    return handleSellerRoute(request, env, path, method);
+  }
 
   /* Probe optional Unique DO turntable assets without exposing browser-side 404s. */
   if (path.startsWith("/assets/images/unique1/frame-") && path.endsWith(".webp") && method === "HEAD") {
@@ -2716,6 +3287,12 @@ async function handleRequest(request, env) {
       }, 401);
     }
 
+    let memberId = null;
+    try {
+      const row = await env.DB.prepare("SELECT member_id FROM customers WHERE id = ?").bind(user.customerId).first();
+      memberId = row?.member_id || null;
+    } catch { /* member ID is optional in this response */ }
+
     return json({
       authenticated: true,
       user: {
@@ -2723,6 +3300,7 @@ async function handleRequest(request, env) {
         email: user.email,
         name: user.name,
         picture: user.picture,
+        memberId,
         role: env.ADMIN_EMAILS && isAdmin(user.email, env)
           ? "admin"
           : "customer"
@@ -2909,6 +3487,10 @@ async function handleRequest(request, env) {
 
   if (path.startsWith("/api/admin/")) {
     const auth = await requireAdmin(request, env);
+    if (!auth.error) {
+      const sellerAdmin = await handleAdminSellerRoute(request, env, path, method, auth.user);
+      if (sellerAdmin) return sellerAdmin;
+    }
 
     if (auth.error) return auth.error;
 

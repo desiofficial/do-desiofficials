@@ -11,11 +11,11 @@
 </head>
 <body>
 <div class="wrap">
-<header><div><div class="brand">DO <span>CONTROL ROOM</span></div><div class="sub">DESI OFFICIALS · ADMINISTRATION</div></div><button class="btn" id="logout" hidden>Sign out</button></header>
+<header><div><div class="brand">DO <span>CONTROL ROOM</span></div><div class="sub">DESI OFFICIALS · ADMINISTRATION</div></div><div class="row"><a class="btn primary hidden" id="studioLink" href="/studio" style="text-decoration:none">Product studio ↗</a><button class="btn" id="logout" hidden>Sign out</button></div></header>
 <section id="login" class="login"><h1>ENTER THE <span>CONTROL ROOM</span></h1><p>Secure administrator access using one of the authorised Google accounts. No separate admin password is stored on this device.</p><a class="btn primary" href="/auth/google?mode=admin" style="display:inline-block;text-decoration:none">Continue with Google ↗</a></section>
 <main id="app" class="hidden">
 <nav class="tabs" aria-label="Admin sections">
-<button class="tab" data-tab="overview" aria-selected="true">Overview</button><button class="tab" data-tab="orders" aria-selected="false">Orders</button><button class="tab" data-tab="memberships" aria-selected="false">Plan payments</button><button class="tab" data-tab="products" aria-selected="false">Products</button>
+<button class="tab" data-tab="overview" aria-selected="true">Overview</button><button class="tab" data-tab="orders" aria-selected="false">Orders</button><button class="tab" data-tab="memberships" aria-selected="false">Plan payments</button><button class="tab" data-tab="products" aria-selected="false">Products</button><button class="tab" data-tab="sellers" aria-selected="false">Sellers <span id="sellerBadge"></span></button>
 </nav>
 <section id="overview" class="view">
 <div class="grid" id="stats"></div>
@@ -23,6 +23,7 @@
 </section>
 <section id="orders" class="view hidden"><div class="notice">Before verifying: Match UTR + exact amount + credit time in your bank/UPI app. Never rely on screenshots alone.</div><div class="section-head"><h2>Store orders</h2><button class="btn" id="refreshOrders">Refresh</button></div><div class="list" id="orderList"></div></section>
 <section id="memberships" class="view hidden"><div class="section-head"><h2>Subscription plan payments</h2><button class="btn" id="refreshPayments">Refresh</button></div><div class="list" id="paymentList"></div></section>
+<section id="sellers" class="view hidden"><div class="notice">Sell on DO: approve shops before they can list, then review every listing before it goes live. DO collects the UPI payment; the seller only sees the delivery address after you verify payment.</div><div class="section-head"><h2>Seller applications</h2><button class="btn" id="refreshSellers">Refresh</button></div><div class="list" id="sellerList"></div><div class="section-head"><h2>Listings from sellers</h2></div><div class="list" id="listingList"></div></section>
 <section id="products" class="view hidden">
 <div class="section-head"><h2>Product catalogue</h2><button class="btn" id="newProduct">New product</button></div>
 <div class="panel hidden" id="editorPanel"><div class="section-head"><h2 id="editorTitle">New product</h2><button class="btn" id="cancelEdit">Close</button></div>
@@ -51,7 +52,7 @@ const inr=n=>"₹"+Number(n||0).toLocaleString("en-IN");
 let products=[];
 function toast(msg,error=false){const t=$("#toast");t.textContent=msg;t.className="toast show"+(error?" error":"");clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.className="toast",3200)}
 async function api(path,options={}){const r=await fetch(path,{credentials:"same-origin",cache:"no-store",...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||"Request failed ("+r.status+")");return d}
-function showApp(user){$("#login").classList.toggle("hidden",!!user);$("#app").classList.toggle("hidden",!user);$("#logout").hidden=!user}
+function showApp(user){$("#studioLink").classList.toggle("hidden",!user);$("#login").classList.toggle("hidden",!!user);$("#app").classList.toggle("hidden",!user);$("#logout").hidden=!user}
 function dateInput(value){const d=value?new Date(value):new Date();const local=new Date(d.getTime()-d.getTimezoneOffset()*60000);return local.toISOString().slice(0,16)}
 function dateText(v){return v?new Date(v).toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"}):"—"}
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -115,10 +116,40 @@ function editProduct(p){const f=$("#productForm");f.elements.id.value=p.id;f.ele
 $("#productForm").addEventListener("submit",async e=>{e.preventDefault();const f=e.currentTarget,body=Object.fromEntries(new FormData(f));const id=body.id;delete body.id;body.stock_by_size={};for(const size of ["XS","S","M","L","XL","XXL","One Size"]){const key="stock_"+size.replace(" ","_");body.stock_by_size[size]=Number(body[key]||0);delete body[key]}body.price=Number(body.price);body.starting_price=Number(body.starting_price);body.auction_start=new Date(body.auction_start).toISOString();body.auction_end=new Date(body.auction_end).toISOString();const b=$("#saveProduct");b.disabled=true;try{await api(id?"/api/admin/products/"+encodeURIComponent(id):"/api/admin/products",{method:id?"PUT":"POST",body:JSON.stringify(body)});toast("Product saved");$("#editorPanel").classList.add("hidden");await loadProducts();await loadOverview()}catch(err){toast(err.message,true)}finally{b.disabled=false}});
 $("#deleteProduct").onclick=async()=>{const id=$("#productForm").elements.id.value;if(!id||!confirm("Delete this product? Products with bids cannot be deleted."))return;try{await api("/api/admin/products/"+encodeURIComponent(id),{method:"DELETE"});toast("Product deleted");$("#editorPanel").classList.add("hidden");await loadProducts();await loadOverview()}catch(e){toast(e.message,true)}};
 $("#newProduct").onclick=resetProduct;$("#cancelEdit").onclick=()=>$("#editorPanel").classList.add("hidden");
-async function activateTab(name){$$(".tab").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.tab===name)));$$(".view").forEach(v=>v.classList.toggle("hidden",v.id!==name));try{if(name==="overview")await loadOverview();if(name==="orders")await loadOrders();if(name==="memberships")await loadPayments();if(name==="products")await loadProducts()}catch(e){toast(e.message,true)}}
+function btn(label,cls,fn){const b=document.createElement("button");b.className=cls;b.type="button";b.textContent=label;b.onclick=fn;return b}
+async function loadSellers(){
+ const [a,b]=await Promise.all([api("/api/admin/sellers"),api("/api/admin/seller-products")]);
+ const box=$("#sellerList"),lbox=$("#listingList");box.replaceChildren();lbox.replaceChildren();
+ const pending=(a.sellers||[]).filter(s=>s.status==="pending").length+(b.listings||[]).filter(l=>l.review_status==="review").length;
+ $("#sellerBadge").textContent=pending?"("+pending+")":"";
+ if(!a.sellers?.length)empty(box,"No seller applications yet.");
+ for(const s of a.sellers||[]){
+  const item=document.createElement("article");item.className="item";const info=document.createElement("div");
+  info.innerHTML='<h3>'+esc(s.shop_name)+' <span class="muted">· '+esc(s.member_id||"")+'</span></h3><p>'+esc(s.full_name||"")+' · '+esc(s.email||"")+' · '+esc(s.phone)+'</p><p>'+esc(s.city)+' '+esc(s.pincode)+' · '+esc(s.category||"")+' · UPI '+esc(s.upi_id)+(s.gstin?' · GSTIN '+esc(s.gstin):'')+'</p>'+(s.about?'<p>'+esc(s.about)+'</p>':'')+'<p>'+pill(s.status)+' <span class="muted">Commission '+esc(s.commission_pct)+'% · '+esc(s.listings)+' listings ('+esc(s.in_review)+' in review) · applied '+dateText(s.created_at)+'</span></p>'+(s.admin_note?'<p>Note: '+esc(s.admin_note)+'</p>':'');
+  const actions=document.createElement("div");actions.className="actions";
+  const act=async(action,extra={})=>{try{await api("/api/admin/sellers/"+encodeURIComponent(s.id),{method:"POST",body:JSON.stringify({action,...extra})});toast("Seller updated");await loadSellers()}catch(e){toast(e.message,true)}};
+  if(s.status==="pending"||s.status==="rejected")actions.append(btn("Approve","btn primary",()=>{const pct=prompt("Commission % for this shop (0–50):",String(s.commission_pct??10));if(pct===null)return;act("approve",{commission_pct:Number(pct)})}));
+  if(s.status==="pending")actions.append(btn("Reject","btn danger",()=>{const note=prompt("Reason (shown to the seller):");if(!note||note.trim().length<3)return toast("A reason is required.",true);act("reject",{note:note.trim()})}));
+  if(s.status==="approved")actions.append(btn("Pause shop","btn danger",()=>{const note=prompt("Reason for pausing (shown to the seller):")||"";if(confirm("Pause "+s.shop_name+"? Its listings will be hidden."))act("pause",{note:note.trim()})}));
+  if(s.status==="paused")actions.append(btn("Resume","btn primary",()=>act("resume")));
+  item.append(info,actions);box.append(item);
+ }
+ if(!b.listings?.length)empty(lbox,"No seller listings yet.");
+ for(const l of b.listings||[]){
+  const item=document.createElement("article");item.className="item";const info=document.createElement("div");
+  const stock=Object.entries(l.stock_by_size||{}).filter(([,v])=>Number(v)>0).map(([k,v])=>k+":"+v).join(" ");
+  info.innerHTML='<div class="row" style="align-items:flex-start">'+(l.image_url?'<img src="'+esc(l.image_url)+'" alt="" width="64" height="64" style="object-fit:cover;border:1px solid var(--line)">':'')+'<div><h3>'+esc(l.name)+'</h3><p>by '+esc(l.shop_name)+' · '+esc(l.member_id||"")+' · '+esc(l.category||"")+'</p><p class="price">'+inr(l.price)+(l.mrp?' <span class="muted"><s>'+inr(l.mrp)+'</s></span>':'')+'</p><p>Stock '+esc(stock||"none")+'</p><p>'+pill(l.review_status==="review"?"pending":l.review_status)+' '+pill(l.status)+' <span class="muted">submitted '+dateText(l.submitted_at)+'</span></p>'+(l.review_note?'<p>Note: '+esc(l.review_note)+'</p>':'')+'</div></div>'+(l.description?'<p>'+esc(l.description).slice(0,400)+'</p>':'');
+  const actions=document.createElement("div");actions.className="actions";
+  const act=async(action,note="")=>{try{await api("/api/admin/seller-products/"+encodeURIComponent(l.id),{method:"POST",body:JSON.stringify({action,note})});toast(action==="approve"?"Listing is live":"Listing sent back");await loadSellers()}catch(e){toast(e.message,true)}};
+  if(l.review_status!=="approved")actions.append(btn("Approve & publish","btn primary",()=>act("approve")));
+  if(l.review_status!=="rejected")actions.append(btn(l.review_status==="approved"?"Take down":"Reject","btn danger",()=>{const note=prompt("Reason (shown to the seller):");if(!note||note.trim().length<3)return toast("A reason is required.",true);act("reject",note.trim())}));
+  item.append(info,actions);lbox.append(item);
+ }
+}
+async function activateTab(name){$$(".tab").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.tab===name)));$$(".view").forEach(v=>v.classList.toggle("hidden",v.id!==name));try{if(name==="overview")await loadOverview();if(name==="orders")await loadOrders();if(name==="memberships")await loadPayments();if(name==="products")await loadProducts();if(name==="sellers")await loadSellers()}catch(e){toast(e.message,true)}}
 $$(".tab").forEach(b=>b.onclick=()=>activateTab(b.dataset.tab));
-$("#refreshOverview").onclick=()=>activateTab("overview");$("#refreshOrders").onclick=loadOrders;$("#refreshPayments").onclick=loadPayments;
+$("#refreshOverview").onclick=()=>activateTab("overview");$("#refreshOrders").onclick=loadOrders;$("#refreshPayments").onclick=loadPayments;$("#refreshSellers").onclick=()=>loadSellers().catch(e=>toast(e.message,true));
 $("#logout").onclick=async()=>{try{await api("/auth/logout",{method:"POST",body:"{}"})}catch{}showApp(null)};
-(async()=>{try{const d=await api("/api/me");if(!d.authenticated||d.user?.role!=="admin")throw new Error("Admin access required.");showApp(d.user);await activateTab("overview")}catch{showApp(null)}})();
+(async()=>{try{const d=await api("/api/me");if(!d.authenticated||d.user?.role!=="admin")throw new Error("Admin access required.");showApp(d.user);if(new URLSearchParams(location.search).get("next")==="studio"||sessionStorage.getItem("do-admin-next")==="studio"){sessionStorage.removeItem("do-admin-next");location.replace("/studio");return}await activateTab("overview");loadSellers().catch(()=>{})}catch{showApp(null);if(new URLSearchParams(location.search).get("next")==="studio"){sessionStorage.setItem("do-admin-next","studio");const n=document.createElement("p");n.className="notice";n.textContent="Product studio is for DO administrators only. Sign in with an authorised admin Google account to continue.";$("#login").prepend(n)}}})();
 </script>
 </body></html>
