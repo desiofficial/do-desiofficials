@@ -6,7 +6,7 @@ MIGRATIONS = ROOT / "migrations"
 FILES = [MIGRATIONS / f"{n:04d}_{name}.sql" for n, name in [
     (1, "base_schema"), (2, "store_orders"), (3, "product_inventory"),
     (4, "unique_store_payment_reference"), (5, "payments_hardening"),
-    (6, "store_payment_metadata"), (7, "do_ids_and_sellers")
+    (6, "store_payment_metadata"), (7, "do_ids_and_sellers"), (8, "seller_plans_terms")
 ]]
 
 def apply(db, path):
@@ -22,7 +22,7 @@ def run_fresh():
     for path in FILES:
         apply(db, path)
     tables = app_tables(db)
-    assert len(tables) == 31, f"fresh schema expected 31 application tables, got {len(tables)}: {sorted(tables)}"
+    assert len(tables) == 34, f"fresh schema expected 34 application tables, got {len(tables)}: {sorted(tables)}"
     assert {"articles", "customers", "products", "membership_payments", "store_orders",
             "store_order_items", "product_inventory", "payment_references"} <= tables
     assert db.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='idx_membership_payments_utr'").fetchone()[0] == 1
@@ -30,7 +30,7 @@ def run_fresh():
     columns = {row[1] for row in db.execute("PRAGMA table_info(store_orders)")}
     assert {"payment_app", "payment_time", "payer_last4", "hold_minutes"} <= columns
     db.close()
-    print("PASS fresh Preview DB: 0001–0007 create 31 application tables, payment metadata and seller hub")
+    print("PASS fresh Preview DB: 0001–0008 create 34 application tables, payment metadata and seller hub")
 
 def run_existing_production_base():
     db = sqlite3.connect(":memory:")
@@ -46,7 +46,7 @@ def run_existing_production_base():
     for path in FILES[1:]:
         apply(db, path)
     tables = app_tables(db)
-    assert len(tables) == 31, f"existing base + 0002–0007 expected 31 application tables, got {len(tables)}"
+    assert len(tables) == 34, f"existing base + 0002–0008 expected 34 application tables, got {len(tables)}"
     ids = dict(db.execute("SELECT id, member_id FROM customers"))
     assert ids == {"first-customer": "DO2026-1", "keep-customer": "DO2026-2"}, f"DO IDs must follow join order, got {ids}"
     assert db.execute("SELECT old_member_id FROM member_id_history WHERE customer_id='keep-customer'").fetchone()[0] == "DO-OLD111"
@@ -60,7 +60,7 @@ def run_existing_production_base():
     columns = {row[1] for row in db.execute("PRAGMA table_info(store_orders)")}
     assert {"payment_app", "payment_time", "payer_last4", "hold_minutes"} <= columns
     db.close()
-    print("PASS existing production base: 0001 is a no-op; 0002–0007 apply, preserve records and number DO IDs once")
+    print("PASS existing production base: 0001 is a no-op; 0002–0008 apply, preserve records and number DO IDs once")
 
 if __name__ == "__main__":
     for path in FILES:

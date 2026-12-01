@@ -245,7 +245,8 @@
   }
 
   async function createDOIdentity() {
-    return api("/api/membership/join", {});
+    if (!confirm("By creating your DO ID you accept the DO Terms & Conditions (desiofficials.com/terms.html): all rights in the DO name, logo, designs and site data belong to Desi Officials and its owner Rakesh Kumar, and misuse can lead to legal action. Continue?")) throw new Error("Please accept the DO Terms & Conditions to create your DO ID.");
+    return api("/api/membership/join", { accept_terms: true });
   }
 
   /* ================================
@@ -557,6 +558,7 @@
       type: "submit",
       disabled: true
     }, "SUBMIT PAYMENT");
+    const terms = h("input", { type: "checkbox", name: "accept_terms", required: "" });
     utr.addEventListener("input", () => {
       const valid = /^\d{12}$/.test(utr.value.trim());
       utrHint.textContent = valid
@@ -572,10 +574,14 @@
           msg.textContent = "Enter the 12-digit UTR shown in your UPI app.";
           return;
         }
+        if (!terms.checked) {
+          msg.textContent = "Please accept the DO Terms & Conditions.";
+          return;
+        }
         submitButton.disabled = true;
         let submitted = false;
         try {
-          await api("/api/membership/pay", { plan: key, utr: utr.value.trim() });
+          await api("/api/membership/pay", { plan: key, utr: utr.value.trim(), accept_terms: true });
           submitted = true;
           await refresh();
           modal("PAYMENT SUBMITTED",
@@ -591,6 +597,7 @@
     },
       h("label", {}, "12-digit UTR / UPI reference (shown in your UPI app)", utr),
       utrHint,
+      h("label", { class: "dm-dim" }, terms, " I accept the ", h("a", { href: "/terms.html", target: "_blank", rel: "noopener" }, "DO Terms & Conditions"), " — all DO name, logo, design and data rights belong to Desi Officials (owner Rakesh Kumar)."),
       submitButton,
       msg
     );

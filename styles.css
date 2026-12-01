@@ -811,3 +811,31 @@ button.plan:hover { transform: translateY(-2px); border-color: var(--accent); }
 .price .off, .pdp-price .off { font-style: normal; color: var(--ok); font-size: .8em; font-weight: 700; }
 @media (max-width: 600px) { .bid-stats b { font-size: 15px; } .u-price { font-size: 16px; } }
 @media (prefers-reduced-motion: reduce) { .u-ring, .u-live i { animation: none; } }
+
+/* ---------- Terms, backup QR, seller plan card, seller collab shop pages ---------- */
+.terms-check { display: flex; gap: 10px; align-items: flex-start; margin: 14px 0; font-size: 13.5px; line-height: 1.5; color: var(--muted); }
+.terms-check input { flex: none; width: 20px; height: 20px; margin-top: 1px; accent-color: var(--accent); }
+.terms-check a { color: var(--text); text-decoration: underline; }
+.alt-qr { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; font-size: 13.5px; }
+.alt-qr summary { cursor: pointer; color: var(--muted); font-weight: 600; list-style: none; text-align: center; }
+.alt-qr summary::-webkit-details-marker { display: none; }
+.alt-qr summary::after { content: " ↓"; } .alt-qr[open] summary::after { content: " ↑"; }
+.alt-qr img { width: min(100%, 260px); height: auto; margin: 12px auto 0; border-radius: 14px; background: #fff; }
+.seller-plan-card { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 22px; padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); color: var(--text); text-decoration: none; transition: border-color .2s; }
+.seller-plan-card:hover { border-color: var(--accent); }
+.seller-plan-card span { display: grid; gap: 2px; } .seller-plan-card small { font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+.seller-plan-card em { font-style: normal; color: var(--muted); font-size: 13.5px; } .seller-plan-card i { font-style: normal; font-size: 20px; }
+.sold-by a { color: inherit; }
+.collab { position: relative; overflow: hidden; margin-top: 24px; padding: clamp(28px, 5vw, 64px); border-radius: var(--radius-lg); background: var(--c-bg); color: var(--c-ink); isolation: isolate; }
+.collab::before { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(60% 80% at 100% 0, color-mix(in srgb, var(--c-acc) 35%, transparent), transparent 70%); }
+.collab-lock { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: clamp(18px, 2.4vw, 26px); letter-spacing: .04em; text-transform: uppercase; }
+.collab-do { display: inline-block; width: clamp(64px, 8vw, 96px); aspect-ratio: 2.4; background: var(--c-acc); -webkit-mask: url(/img/do-mark-mask.png) center / contain no-repeat; mask: url(/img/do-mark-mask.png) center / contain no-repeat; }
+.collab-x { color: var(--c-acc); font-weight: 300; }
+.collab-h { font-family: var(--font-display); font-weight: 600; margin: 22px 0 10px; font-size: clamp(38px, 7vw, 88px); line-height: .95; letter-spacing: -.02em; text-transform: uppercase; max-width: 14ch; overflow-wrap: anywhere; }
+.collab-t { margin: 0 0 18px; font-size: clamp(16px, 1.6vw, 19px); max-width: 52ch; opacity: .85; }
+.collab-meta { margin: 0; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; opacity: .7; }
+.collab-legal { display: block; margin-top: 20px; font-size: 11px; opacity: .55; }
+.collab-studio::before { background: linear-gradient(90deg, transparent 60%, color-mix(in srgb, var(--c-acc) 22%, transparent)); }
+.collab-studio .collab-h { font-weight: 500; }
+.collab-heritage::before { background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--c-acc) 14%, transparent) 0 2px, transparent 2px 18px), radial-gradient(70% 90% at 0 100%, color-mix(in srgb, var(--c-acc) 30%, transparent), transparent 70%); }
+.collab-chrome::before { background: linear-gradient(135deg, color-mix(in srgb, var(--c-acc) 30%, transparent), transparent 45%, color-mix(in srgb, #ffffff 10%, transparent) 70%, transparent); }
