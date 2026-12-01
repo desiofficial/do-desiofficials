@@ -88,21 +88,30 @@ const adminSource=readFileSync("admin.html","utf8");
 assert.ok(adminSource.includes('name="stock_S"') && adminSource.includes('name="stock_One_Size"'), "Admin editor must expose per-size stock fields");
 assert.ok(adminSource.includes("body.stock_by_size[size]"), "Admin editor must submit per-size stock to the Worker");
 
+checkInlineScripts("classic/index.html");
 checkInlineScripts("index.html");
+checkInlineScripts("studio.html");
 checkInlineScripts("admin.html");
 checkInlineScripts("admin/index.html");
 
 
-const storefront = readFileSync("index.html", "utf8");
+const storefront = readFileSync("classic/index.html", "utf8");
 assert.ok(storefront.includes('const $=(s,r=document)=>r.querySelector'), "$ must remain querySelector");
 assert.ok(storefront.includes('$$=(s,r=document)=>[...r.querySelectorAll(s)]'), "$$ must remain querySelectorAll");
 assert.ok(storefront.includes('$$("a",m).forEach'), "Menu links must use querySelectorAll");
 assert.ok(storefront.includes('else if(v===false||v==null)continue;else e.setAttribute(k,v===true?"":v)'), "el() must skip false/null attributes");
 assert.ok(storefront.includes('$$("dialog").forEach'), "All dialogs must register close handlers");
 assert.ok(storefront.includes('dialog [data-close]'), "Dialog close delegation must be present");
-assert.ok(storefront.includes('data-sample="assets/images/6.jpg"') && storefront.includes('data-sample="assets/images/7.gif"'), "Both Unique DO sample assets must be wired");
+assert.ok(storefront.includes('data-sample="/assets/images/6.jpg"') && storefront.includes('data-sample="/assets/images/7.gif"'), "Both Unique DO sample assets must be wired");
 function scanJs(dir){let out=[];for(const entry of readdirSync(dir,{withFileTypes:true})){const p=join(dir,entry.name);if(entry.isDirectory())out=out.concat(scanJs(p));else if(entry.isFile()&&p.endsWith(".js"))out.push(p)}return out}
-for(const path of ["index.html","membership.js",...scanJs("assets/js")]){const source=readFileSync(path,"utf8");assert.ok(!/(?<!\$)\$\([^)]*\)\s*\.forEach\s*\(/.test(source),path+" has no direct $().forEach");const re=/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*\$\([^)]*\)[\s\S]{0,1200}?\b\1\s*\.forEach\s*\(/;assert.ok(!re.test(source),path+" has no assigned $().forEach")}
+for(const path of ["classic/index.html","membership.js",...scanJs("assets/js")]){const source=readFileSync(path,"utf8");assert.ok(!/(?<!\$)\$\([^)]*\)\s*\.forEach\s*\(/.test(source),path+" has no direct $().forEach");const re=/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*\$\([^)]*\)[\s\S]{0,1200}?\b\1\s*\.forEach\s*\(/;assert.ok(!re.test(source),path+" has no assigned $().forEach")}
+const front=readFileSync("index.html","utf8"), frontApp=readFileSync("app.js","utf8");
+assert.ok(front.includes('src="store.js"') && front.includes('src="app.js"') && front.includes('src="qr.js"'), "Homepage must be the new DO store front");
+assert.ok(/\["\/classic\/", "Classic DO store"/.test(frontApp), "Store menu must link the classic DO store");
+assert.ok((frontApp.match(/\["#\/|\["\/classic\//g)||[]).length>=9 && frontApp.indexOf('["/classic/", "Classic DO store"')>frontApp.indexOf('["#/account", "My DO ID"'), "Classic DO store must be the 9th (last) menu option");
+assert.ok(frontApp.includes('"/api/order/pay"')||readFileSync("store.js","utf8").includes('"/api/order/pay"'), "Store front must submit UTR to the order payment API");
+assert.ok(existsSync("store/index.html") && readFileSync("store/index.html","utf8").includes('location.replace("/"'), "Old /store/ links must redirect to the homepage");
+console.log("PASS store front: homepage, 01–09 menu with Classic DO store, UPI payment API, /store/ redirect");
 console.log("PASS selector regression across storefront, membership and asset scripts");
 const mimeTypes = { ".css":"text/css", ".gif":"image/gif", ".html":"text/html", ".jpg":"image/jpeg", ".js":"text/javascript", ".png":"image/png", ".svg":"image/svg+xml" };
 const root = resolve(".");
@@ -156,7 +165,7 @@ try {
     if (url.pathname === "/api/membership/plans") return route.fulfill({ status:200, contentType:"application/json", body:JSON.stringify({ plans:{m1:{label:"Monthly",price:99},m6:{label:"Six months",price:499},m12:{label:"Annual",price:899}} }) });
     return route.fulfill({ status:200, contentType:"application/json", body:JSON.stringify({authenticated:false,user:null}) });
   });
-  await page.goto("http://127.0.0.1:" + server.address().port + "/", { waitUntil:"networkidle" });
+  await page.goto("http://127.0.0.1:" + server.address().port + "/classic/", { waitUntil:"networkidle" });
   await page.evaluate(()=>{CONFIG.WHATSAPP="919000000000"});
   await page.locator("#enter").click();
   await page.locator("#gate").waitFor({ state:"hidden" });
@@ -302,7 +311,7 @@ assert.ok(worker.includes("payment_references") && paymentMigration.includes("ut
 assert.ok(worker.includes("getOrderHoldMinutes") && worker.includes("ORDER_HOLD_MINUTES") && worker.includes("const holdMinutes = getOrderHoldMinutes(env)") && worker.includes("COALESCE(hold_minutes, 1440)") && worker.includes(": 120;"),"New store orders must record the configured hold while existing orders retain their legacy hold");
 assert.ok(worker.includes("payment_app = ?") && worker.includes("payment_time = ?") && worker.includes("payer_last4 = ?"),"Optional UPI reconciliation details must be stored with the submitted UTR");
 assert.ok(readFileSync("migrations/0006_store_payment_metadata.sql","utf8").includes("ADD COLUMN payment_app") && readFileSync("migrations/0006_store_payment_metadata.sql","utf8").includes("DEFAULT 1440"),"Store payment metadata migration must preserve old 24-hour holds and add payment details");
-assert.ok(worker.includes("getManualUPIPaymentDetails") && worker.includes("paymentReferenceInsertStatement") && readFileSync("index.html","utf8").includes("buildUPIPaymentIntent"),"UPI adapter functions must isolate payment handoff and reference registration");
+assert.ok(worker.includes("getManualUPIPaymentDetails") && worker.includes("paymentReferenceInsertStatement") && readFileSync("classic/index.html","utf8").includes("buildUPIPaymentIntent"),"UPI adapter functions must isolate payment handoff and reference registration");
 assert.ok(worker.includes("rateLimitRequest") && worker.includes("RATE_LIMITER") && worker.includes("rate_limit_events"),"IP rate limiting must support Cloudflare binding and D1 fallback");
 assert.ok(worker.includes("Too many order attempts") && worker.includes("Too many payment submissions") && worker.includes("}, 429)"),"Abuse controls must return friendly 429 responses");
 assert.ok(worker.includes("WHERE product_id = ? AND size = ? AND stock >= ?") && worker.includes("stock_reservation_guard"),"Two concurrent orders for the final unit must be serialized by the conditional decrement and transaction guard");
@@ -314,12 +323,12 @@ assert.ok(!worker.includes("/api/db-check"),"Database introspection endpoint mus
 assert.ok(worker.includes("Content-Security-Policy") && worker.includes("X-Content-Type-Options") && worker.includes("X-Frame-Options") && worker.includes("Referrer-Policy") && worker.includes("Permissions-Policy"),"All Worker responses must receive security headers");
 assert.ok(readFileSync("_headers","utf8").includes("Content-Security-Policy") && readFileSync("_headers","utf8").includes("X-Frame-Options"),"Static assets must receive security headers through the Cloudflare _headers file");
 assert.ok(worker.includes("HttpOnly; Secure; SameSite=Lax"),"Session cookies must remain HttpOnly, Secure and SameSite");
-assert.ok(!/UPI_ID\s*:\s*["'][^"']+/.test(readFileSync("index.html","utf8")),"UPI address must not be hardcoded in static source");
+assert.ok(!/UPI_ID\s*:\s*["'][^"']+/.test(readFileSync("classic/index.html","utf8")),"UPI address must not be hardcoded in static source");
 assert.ok(!/"UPI_ID"\s*:/.test(readFileSync("wrangler.jsonc","utf8")),"UPI_ID must be supplied from Cloudflare secrets, not Wrangler source");
 assert.ok(readFileSync("admin.html","utf8").includes("Match UTR + exact amount + credit time"),"Admin payment checklist must be visible");
 assert.ok(readFileSync("admin/index.html","utf8").includes("Copy UTR"),"Admin index must include copyable UTR");
 assert.ok(membershipSource.includes("COPY UPI ID") && membershipSource.includes("submitButton.disabled") && membershipSource.includes("[0-9]{12}"),"Membership payment must share the 12-digit UTR UI and avoid duplicate submits");
-assert.ok(readFileSync("index.html","utf8").includes("Ordering temporarily unavailable — your order was NOT placed"),"Offline checkout must clearly state that no order was placed");
+assert.ok(readFileSync("classic/index.html","utf8").includes("Ordering temporarily unavailable — your order was NOT placed"),"Offline checkout must clearly state that no order was placed");
 const wranglerPaymentConfig=parseJsonc(readFileSync("wrangler.jsonc","utf8"),"wrangler.jsonc");
 assert.ok(wranglerPaymentConfig.triggers?.crons?.includes("0 * * * *"),"Hourly order expiry cron must be configured");
 assert.equal(String(wranglerPaymentConfig.vars?.ORDER_HOLD_MINUTES),"120","Default store order hold must be 120 minutes");

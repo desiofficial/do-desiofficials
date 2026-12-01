@@ -1,3 +1,7 @@
+> **Site layout (Dec 2026):** the DO store front is now the homepage (`/` → `index.html`, `app.js`, `store.js`, `styles.css`, `qr.js`, `img/`, `fonts/`).
+> The original site lives at **`/classic/`** and is option **09 · Classic DO store** in the menu. The product studio is `/studio.html`;
+> payment review stays in the existing admin at `/admin/`. Old `/store/` links redirect to `/`.
+
 # DO Store (`/store/`)
 
 The new DO web store, served by the existing Worker at **/store/** alongside the classic homepage (which is unchanged apart from a "New store" link).

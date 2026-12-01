@@ -710,3 +710,20 @@ kbd { font-family: ui-monospace, monospace; font-size: 11px; padding: 2px 6px; b
 @media (max-width: 760px) { .pay { padding-top: 28px; } .pay-grid { grid-template-columns: 1fr; gap: 24px; } .pay-amt { text-align: left; } }
 .field .err.hint { color: var(--muted); } .field.invalid .err.hint { color: var(--danger); } .field.ok .err.hint { color: var(--accent); }
 .pay .hero-actions { margin-top: 28px; }
+
+/* ---------- Front-page menu (01–09, 09 = Classic DO store) ---------- */
+.menu-btn { display: grid; }
+.drawer.drawer-left { left: 0; right: auto; border-left: 0; border-right: 1px solid var(--line); transform: translateX(-100%); }
+.drawer.drawer-left.open { transform: none; }
+.mlist { display: grid; padding: 8px 0; }
+.mlist a { display: flex; gap: 16px; align-items: baseline; padding: 14px 0; border-bottom: 1px solid var(--line); transition: color .2s, padding .25s var(--ease); }
+.mlist a:hover, .mlist a[aria-current="page"] { padding-left: 6px; }
+.mlist a:hover b, .mlist a[aria-current="page"] b { color: var(--accent); }
+.mlist em { font-style: normal; font-family: ui-monospace, monospace; font-size: 12px; color: var(--muted); min-width: 22px; }
+.mlist span { display: grid; gap: 2px; }
+.mlist b { font-family: var(--font-display); font-weight: 600; font-size: 22px; text-transform: uppercase; letter-spacing: .01em; line-height: 1.1; }
+.mlist small { color: var(--muted); font-size: 13px; }
+.mlist a:last-child { border-bottom: 0; margin-top: 6px; padding: 14px 12px; border: 1px dashed var(--line); border-radius: var(--radius); }
+.m-user { display: flex; gap: 12px; align-items: center; } .m-user div { display: grid; min-width: 0; } .m-user span { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 860px) { .nav.open { display: none; } }
+@media (max-width: 600px) { .mlist { padding: 0; } .mlist a { padding: 9px 0; gap: 12px; } .mlist b { font-size: 18px; } .mlist small { font-size: 12px; } .mlist a:last-child { padding: 10px 12px; margin-top: 4px; } #menuDrawer .drawer-head { padding: 14px 24px; } #menuDrawer .drawer-foot { padding: 14px 24px; } }
