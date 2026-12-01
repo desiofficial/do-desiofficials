@@ -1,4 +1,4 @@
-const CACHE_NAME = "do-officials-shell-v3";
+const CACHE_NAME = "do-officials-shell-v4";
 const APP_SHELL = ["/", "/index.html", "/manifest.webmanifest", "/pwa-icon.svg"];
 
 self.addEventListener("install", event => {

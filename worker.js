@@ -8,6 +8,8 @@ const SESSION_DURATION = 7 * 24 * 60 * 60;
 
 /* Paid membership tiers (UPI, admin-approved). */
 const MEMBERSHIP_PLANS = {
+  // "Join The DO": one-time ₹49, lifetime DO membership (no expiry).
+  infinite: { label: "Join The DO", price: 49, lifetime: true },
   m1:  { label: "1 Month",   price: 99,  days: 30 },
   m6:  { label: "6 Months",  price: 499, days: 183 },
   m12: { label: "12 Months", price: 899, days: 365 }
@@ -742,9 +744,11 @@ async function getDOMembership(request, env) {
       status: result.membership_status,
       joined_at: result.joined_at,
       expires_at: result.expires_at,
+      lifetime: result.membership_level === "infinite",
       active_paid: !!(
-        result.expires_at &&
-        new Date(result.expires_at).getTime() > Date.now()
+        result.membership_level === "infinite" ||
+        (result.expires_at &&
+        new Date(result.expires_at).getTime() > Date.now())
       )
     } : null,
 
@@ -1077,7 +1081,10 @@ async function decideMembershipPayment(request, env, id) {
     existing?.expires_at ? new Date(existing.expires_at).getTime() : 0
   );
 
-  const expiresAt = new Date(base + plan.days * DAY_MS).toISOString();
+  // Lifetime ("Join The DO") never expires, and an existing lifetime member stays lifetime.
+  const isLifetime = !!plan.lifetime || existing?.membership_level === "infinite";
+  const level = isLifetime ? "infinite" : payment.plan;
+  const expiresAt = isLifetime ? null : new Date(base + plan.days * DAY_MS).toISOString();
 
   try {
     if (existing) {
@@ -1089,7 +1096,7 @@ async function decideMembershipPayment(request, env, id) {
               expires_at = ?,
               updated_at = CURRENT_TIMESTAMP
           WHERE id = ?
-        `).bind(payment.plan, expiresAt, existing.id),
+        `).bind(level, expiresAt, existing.id),
 
         env.DB.prepare(`
           UPDATE membership_payments
@@ -1105,7 +1112,7 @@ async function decideMembershipPayment(request, env, id) {
             joined_at, expires_at, created_at, updated_at
           )
           VALUES (?, ?, ?, 'ACTIVE', CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-        `).bind(crypto.randomUUID(), payment.customer_id, payment.plan, expiresAt),
+        `).bind(crypto.randomUUID(), payment.customer_id, level, expiresAt),
 
         env.DB.prepare(`
           UPDATE membership_payments
@@ -1118,7 +1125,7 @@ async function decideMembershipPayment(request, env, id) {
     return databaseError(error);
   }
 
-  return json({ success: true, expires_at: expiresAt });
+  return json({ success: true, expires_at: expiresAt, lifetime: isLifetime });
 }
 
 /* =========================================

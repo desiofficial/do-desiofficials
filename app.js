@@ -36,10 +36,12 @@
   const initials = n => String(n || "DO").split(/\s+/).map(x => x[0]).join("").slice(0, 2).toUpperCase();
 
   /* Full menu (all screen sizes). 09 = the classic DO store. */
-  const MENU = [["#/shop", "Shop all", "Every live piece"], ["#/shop?c=unique-do", "Unique DO", "One-of-one pieces, bid with your DO ID"], ["#/lookbook", "Lookbook", "The campaigns"], ["#/account/membership", "Membership", "Plans from ₹99"], ["#/account/orders", "Orders & tracking", "Pay by UPI, track status"], ["#/account/saved", "Saved", "Pieces you hearted"], ["#/themes", "Style & themes", "Colour themes and layouts"], ["#/account", "My DO ID", "Account, bids and settings"], ["/classic/", "Classic DO store", "The original DO site"]];
+  const MENU = [["#/shop", "Shop all", "Every live piece"], ["#/shop?c=unique-do", "Unique DO", "One-of-one pieces, bid with your DO ID"], ["#/lookbook", "Lookbook", "The campaigns"], ["#/account/orders", "Orders & tracking", "Pay by UPI, track status"], ["#/account/saved", "Saved", "Pieces you hearted"], ["#/themes", "Style & themes", "Colour themes and layouts"], ["#/account", "My DO ID", "Account, bids and settings"], ["#/account/membership", "Membership plans", "From ₹49 · lifetime or timed"]];
   function renderMenu() {
     const here = location.hash || "#/";
-    $("#menuBody").innerHTML = `<nav class="mlist" aria-label="Menu">${MENU.map(([h, t, d], i) => `<a href="${h}" ${h === here ? 'aria-current="page"' : ""} ${h.startsWith("/") ? "" : "data-close-panel"}><em>${String(i + 1).padStart(2, "0")}</em><span><b>${esc(t)}${h.startsWith("/") ? " ↗" : ""}</b><small>${esc(d)}</small></span></a>`).join("")}</nav>`;
+    const theme = THEMES.find(t => t.id === S.theme()) || THEMES[0];
+    $("#menuBody").innerHTML = `<p class="m-theme"><i></i>${esc(theme.name)} theme</p><nav class="mlist" aria-label="Menu">${MENU.map(([h, t, d], i) => `<a href="${h}" ${h === here ? 'aria-current="page"' : ""} data-close-panel><em>${String(i + 1).padStart(2, "0")}</em><span><b>${esc(t)}</b><small>${esc(d)}</small></span></a>`).join("")}</nav>
+      <a class="m-join" href="#/account/membership" data-close-panel><span><small>Join The DO</small><b>₹49 once · lifetime DO ID</b></span><em>→</em></a>`;
     $("#menuFoot").innerHTML = user
       ? `<div class="m-user">${avatar(user, 36)}<div><b>${esc(user.name)}</b><span>${esc(user.email || "")}</span></div></div><button class="btn block" type="button" data-signout>Sign out</button>`
       : `<button class="btn solid block" type="button" data-signin>Sign in / Create DO ID</button>`;
@@ -561,22 +563,27 @@
       <nav class="acct-tabs" aria-label="Account sections">${tabs.map(([k, l]) => `<a href="#/account${k ? "/" + k : ""}" aria-current="${tab === k ? "page" : "false"}">${l}</a>`).join("")}</nav>
       <div id="acctBody"><div class="skeleton" style="height:240px"></div></div></div>`;
   }
-  function planCards(plans) {
-    const list = Object.entries(plans).filter(([, p]) => p.days > 0 && p.price > 0);
+  const LEVELS = { infinite: "Join The DO · Lifetime", m1: "1 Month", m6: "6 Months", m12: "12 Months", BASIC: "DO ID" };
+  const levelName = l => LEVELS[l] || String(l || "DO ID");
+  function planCards(plans, pick) {
+    const all = Object.entries(plans);
+    const list = all.filter(([, p]) => p.days > 0 && p.price > 0);
     const base = list.find(([k]) => k === "m1")?.[1];
     const perMonth = p => p.price / (p.days / 30.4);
     const best = list.reduce((b, x) => !b || perMonth(x[1]) < perMonth(b[1]) ? x : b, null)?.[0];
-    return list.map(([k, p]) => { const months = Math.round(p.days / 30.4); const save = base ? base.price * months - p.price : 0;
-      return `<div class="plan${k === best && list.length > 1 ? " best" : ""}">${k === best && list.length > 1 ? `<span class="plan-tag">Best value</span>` : ""}<span class="eyebrow">${esc(p.label)}</span><b>${S.inr(p.price)}</b><em>${months > 1 ? `≈ ${S.inr(Math.round(perMonth(p)))}/month` : p.days + " days"}</em>${save > 0 ? `<em class="save">Save ${S.inr(save)}</em>` : ""}</div>`; }).join("");
+    const life = all.filter(([, p]) => p.lifetime).map(([k, p]) => `<button type="button" class="plan join${k === pick ? " picked" : ""}" data-plan="${esc(k)}" aria-pressed="${k === pick}"><span class="plan-tag">Start here</span><span class="eyebrow">${esc(p.label)}</span><b>${S.inr(p.price)}</b><em>One-time · lifetime DO ID</em><em class="save">Bid on Unique DOs, member drops</em></button>`);
+    const timed = list.map(([k, p]) => { const months = Math.round(p.days / 30.4); const save = base ? base.price * months - p.price : 0;
+      return `<button type="button" class="plan${k === best && list.length > 1 ? " best" : ""}${k === pick ? " picked" : ""}" data-plan="${esc(k)}" aria-pressed="${k === pick}">${k === best && list.length > 1 ? `<span class="plan-tag">Best value</span>` : ""}<span class="eyebrow">${esc(p.label)}</span><b>${S.inr(p.price)}</b><em>${months > 1 ? `≈ ${S.inr(Math.round(perMonth(p)))}/month` : p.days + " days"}</em>${save > 0 ? `<em class="save">Save ${S.inr(save)}</em>` : ""}</button>`; });
+    return life.concat(timed).join("");
   }
   function idCard(m) {
     const memberId = m?.customer?.member_id || user.memberId || "DO ID pending";
-    const lvl = m?.membership?.level || "DO ID";
+    const lvl = levelName(m?.membership?.level);
     const active = m?.membership?.active_paid || m?.membership?.status === "ACTIVE";
     const since = fmtDate(m?.customer?.created_at || user.joined);
     const bars = Array.from(memberId.replace(/\W/g, "")).map((ch, i) => `<i style="height:${30 + (ch.charCodeAt(0) * 7 + i * 13) % 70}%"></i>`).join("");
     return `<div class="id-card">
-      <div class="idc-top"><b class="idc-logo">D<span>O</span></b><span class="pill ${active ? "ok" : "info"}">${esc(lvl)}${active ? " · Active" : ""}</span></div>
+      <div class="idc-top"><span class="logo-mark idc-logo" role="img" aria-label="DO"></span><span class="pill ${active ? "ok" : "info"}">${esc(lvl)}${active ? " · Active" : ""}</span></div>
       <div class="idc-name">${esc(user.name)}</div>
       <div class="idc-row"><div><span>Member ID</span><b>${esc(memberId)}</b></div><div><span>Since</span><b>${esc(since || "Today")}</b></div></div>
       <div class="idc-bars" aria-hidden="true">${bars}</div>
@@ -625,15 +632,34 @@
       return;
     }
     if (tab === "membership") {
-      const [m, plans] = await Promise.all([S.membership(), S.plans()]);
-      const cur = m?.membership;
-      body.innerHTML = `<div class="acct-grid">${idCard(m)}<div>
-        <h3 class="h3">${cur ? `You're a ${esc(cur.level)} member` : "Become a DO member"}</h3>
-        <p class="note" style="font-size:14px;margin:6px 0 18px">${cur ? (cur.expires_at ? "Active until " + fmtDate(cur.expires_at) + "." : "Your membership is active.") : "Members get early access to drops and can bid on Unique DOs."}${m?.pending_payments ? ` ${m.pending_payments} payment awaiting review.` : ""}</p>
-        <div class="plans">${planCards(plans)}</div>
-        <a class="btn solid" href="/classic/#membership" style="margin-top:18px">${cur ? "Renew or upgrade" : "Join with UPI"} →</a>
-        <p class="note" style="margin-top:8px">Payment uses the existing DO membership checkout, verified by the DO team.</p>
+      const [m, co] = await Promise.all([S.membership(), S.membershipCheckout()]);
+      const cur = m?.membership; const lifetime = cur?.lifetime || cur?.level === "infinite";
+      const paid = cur && cur.level !== "BASIC" && cur.active_paid;
+      let pick = null;
+      const draw = () => {
+        body.innerHTML = `<div class="acct-grid">${idCard(m)}<div>
+        <h3 class="h3">${lifetime ? "You're a lifetime DO member" : paid ? `You're a ${esc(levelName(cur.level))} member` : "Join The DO"}</h3>
+        <p class="note" style="font-size:14px;margin:6px 0 18px">${lifetime ? "Join The DO never expires. Thanks for being part of DO." : paid && cur.expires_at ? "Active until " + fmtDate(cur.expires_at) + ". Extend any time; time is added to your current plan." : "Start with Join The DO for ₹49 once, or pick a timed plan. Members get early drops and can bid on Unique DOs."}${m?.pending_payments ? ` <b>${m.pending_payments} payment awaiting review.</b>` : ""}</p>
+        ${lifetime ? "" : `<div class="plans">${planCards(co.plans, pick)}</div><div id="mPay"></div>`}
       </div></div>`;
+        $$("[data-plan]", body).forEach(b => b.addEventListener("click", () => { pick = b.dataset.plan; draw(); $("#mPay")?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }));
+        const box = $("#mPay"); if (!box || !pick) return;
+        const plan = co.plans[pick];
+        if (!co.upi_id) { box.innerHTML = `<p class="co-notice bad" style="margin-top:18px">UPI payment for memberships is paused for a moment. Please try again later.</p>`; return; }
+        const memberId = m?.customer?.member_id || user.memberId || "DO";
+        const link = `upi://pay?pa=${encodeURIComponent(co.upi_id)}&pn=${encodeURIComponent(co.payee || "DESI OFFICIALS")}&am=${Number(plan.price).toFixed(2)}&cu=INR&tn=${encodeURIComponent(memberId + " " + plan.label)}`;
+        box.innerHTML = `<div class="m-pay">
+          <div class="pay-qr-card">${isPhone() ? `<a class="btn solid block" href="${esc(link)}">Pay ${S.inr(plan.price)} in UPI app ↗</a>` : `<p class="note center">Scan to pay ${S.inr(plan.price)} for ${esc(plan.label)}</p>`}<div class="qr">${window.DOQR ? window.DOQR.svg(link, 200) : ""}</div><div class="upirow"><span>UPI ID</span><code>${esc(co.upi_id)}</code></div>${co.demo ? `<p class="note center">Preview: test UPI ID. Don't pay it.</p>` : ""}</div>
+          <form class="form" id="mPayForm" novalidate><p class="note">After paying, enter the 12-digit UTR / UPI reference from your payment app. The DO team approves it and your membership turns on.</p>
+            <div class="field"><label for="mUtr">12-digit UTR</label><input id="mUtr" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="e.g. 412345678901"><span class="err hint" id="mHint">Shown in your UPI transaction details.</span></div>
+            <button class="btn solid block" id="mBtn" disabled>Submit payment · ${esc(plan.label)}</button></form></div>`;
+        const inp = $("#mUtr"), btn = $("#mBtn"), hint = $("#mHint");
+        inp.addEventListener("input", () => { inp.value = inp.value.replace(/\D/g, "").slice(0, 12); btn.disabled = inp.value.length !== 12; hint.textContent = inp.value.length === 12 ? "Format looks right." : "Shown in your UPI transaction details."; });
+        $("#mPayForm").addEventListener("submit", async e => { e.preventDefault(); btn.disabled = true; btn.textContent = "Submitting…";
+          try { const d = await S.payMembership(pick, inp.value); toast(d.message || "Payment submitted"); accountBody("membership"); }
+          catch (err) { btn.disabled = false; btn.textContent = "Submit payment · " + plan.label; hint.textContent = err.message; inp.closest(".field").classList.add("invalid"); } });
+      };
+      draw();
       return;
     }
     if (tab === "details") {
@@ -701,6 +727,15 @@
   window.addEventListener("hashchange", () => { closePanels(); closeModal(); render(false); });
   setInterval(() => $$("[data-countdown]").forEach(el => el.textContent = timeLeft(el.dataset.countdown)), 30000);
 
+  /* Entry screen with the DO logo: once per visit, auto-enters when the store is ready. */
+  const splashStart = Date.now();
+  function closeSplash(now) {
+    const sp = $("#splash"); if (!sp || sp.hidden || sp.classList.contains("out")) return;
+    const wait = now ? 0 : Math.max(0, 1600 - (Date.now() - splashStart));
+    setTimeout(() => { sp.classList.add("out"); try { sessionStorage.setItem("do-entered", "1"); } catch { } setTimeout(() => { sp.hidden = true; }, 600); }, wait);
+  }
+  $("#splashEnter")?.addEventListener("click", () => closeSplash(true));
+  $("#splash")?.addEventListener("click", e => { if (e.target.id === "splash") closeSplash(true); });
   (async function boot() {
     updateCount(); renderAuthUI();
     app.innerHTML = `<div class="wrap" style="padding:48px var(--pad)">${skeletonGrid(4)}</div>`;
@@ -708,5 +743,6 @@
     try { [catalog, user] = await Promise.all([S.products(), S.me()]); } catch (e) { catalog = catalog || []; toast("Couldn't load products"); }
     if (mode === "demo") { const b = $("#modeBanner"); b.hidden = false; b.innerHTML = "<b>Preview mode</b> · products, sign-in and orders are saved on this device. On the live Worker this store uses your real D1 catalogue and Google sign-in."; }
     renderAuthUI(); updateCount(); updateSaved(); render(false);
+    closeSplash(false);
   })();
 })();

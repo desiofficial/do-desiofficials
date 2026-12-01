@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DO — Desi Officials | Beyond Fashion</title>
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="icon" href="/pwa-icon.svg" type="image/svg+xml">
+<link rel="icon" href="/img/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="/img/icon-180.png">
+<link rel="preload" href="img/do-mark-mask.png" as="image">
 <meta name="theme-color" content="#0a0a0a">
 <meta property="og:title" content="DO — Desi Officials">
 <meta property="og:description" content="Limited streetwear drops, one-of-one Unique DOs and the DO uniform, designed in India.">
@@ -19,6 +21,13 @@
 <script src="qr.js"></script>
 </head>
 <body>
+<div class="splash" id="splash" hidden>
+  <div class="splash-glow" aria-hidden="true"></div>
+  <div class="logo-full splash-logo" role="img" aria-label="DO — Desi Officials, distinctive by design"></div>
+  <div class="splash-bar" aria-hidden="true"><i></i></div>
+  <button class="btn solid splash-enter" type="button" id="splashEnter">Enter DO</button>
+</div>
+<script>try{if(!sessionStorage.getItem("do-entered"))document.getElementById("splash").hidden=false}catch(e){}</script>
 <a class="sr-only" href="#app">Skip to content</a>
 <div class="mode-banner" id="modeBanner" hidden></div>
 
@@ -27,7 +36,7 @@
     <button class="icon-btn menu-btn" id="menuBtn" aria-label="Open menu" aria-expanded="false">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
     </button>
-    <a class="wordmark" href="#/" aria-label="DO — Desi Officials home"><b>D<span>O</span></b><small>Desi Officials</small></a>
+    <a class="wordmark" href="#/" aria-label="DO — Desi Officials home"><span class="logo-mark" aria-hidden="true"></span><small>Desi Officials</small></a>
     <nav class="nav" id="nav" aria-label="Main">
       <a href="#/shop">Shop</a>
       <a href="#/shop?c=unique-do">Unique DO</a>
@@ -63,7 +72,7 @@
 <footer class="site-footer">
   <div class="wrap">
     <div>
-      <div class="big">D<span>O</span>.</div>
+      <div class="logo-full foot-logo" role="img" aria-label="DO — Desi Officials, distinctive by design"></div>
       <p class="eyebrow" style="margin-top:16px">Desi Officials — Till infinite</p>
     </div>
     <div>
@@ -72,15 +81,15 @@
     </div>
     <div>
       <h4>DO</h4>
-      <ul><li><a href="#/themes">Style &amp; themes</a></li><li><a href="#/account/membership">Membership</a></li><li><a href="/classic/">Classic DO store</a></li><li><a href="studio.html">Admin studio</a></li></ul>
+      <ul><li><a href="#/themes">Style &amp; themes</a></li><li><a href="#/account/membership">Membership</a></li><li><a href="studio.html">Admin studio</a></li></ul>
     </div>
-    <div class="foot-note"><span>© 2026 DO — Desi Officials. Made in India.</span><span>Jaipur · Since 2025 · <a href="/classic/">Classic DO store</a></span></div>
+    <div class="foot-note"><span>© 2026 DO — Desi Officials. Made in India.</span><span>Jaipur · Since 2025 · <a href="/classic/">Classic site</a></span></div>
   </div>
 </footer>
 
 <div class="scrim" id="scrim"></div>
 <aside class="drawer drawer-left" id="menuDrawer" aria-label="Menu" aria-hidden="true">
-  <div class="drawer-head"><h2>Menu</h2><button class="icon-btn" data-close-panel aria-label="Close menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <div class="drawer-head"><span class="logo-mark menu-logo" role="img" aria-label="DO"></span><button class="icon-btn" data-close-panel aria-label="Close menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <div class="drawer-body" id="menuBody"></div>
   <div class="drawer-foot" id="menuFoot"></div>
 </aside>
