@@ -2934,6 +2934,7 @@ function validateSellerProduct(body) {
     category: cleanText(body.category, 60),
     description: String(body.description || "").trim().slice(0, 4000),
     image_url: String(body.image_url || "").trim(),
+    back_image_url: String(body.back_image_url || "").trim(),
     price: Number(body.price),
     mrp: body.mrp === "" || body.mrp == null ? null : Number(body.mrp),
     stock_by_size: normalizeStockBySize(body.stock_by_size || {})
@@ -2944,6 +2945,7 @@ function validateSellerProduct(body) {
   if (!Number.isSafeInteger(data.price) || data.price < 49 || data.price > 200000) errors.price = "Price must be a whole number from ₹49 to ₹2,00,000.";
   if (data.mrp !== null && (!Number.isSafeInteger(data.mrp) || data.mrp < data.price)) errors.mrp = "MRP must be a whole number and not lower than the price.";
   if (!data.image_url || data.image_url.length > 2000 || !(/^https:\/\//i.test(data.image_url) || data.image_url.startsWith("/"))) errors.image_url = "Add an HTTPS image link (or a site path).";
+  if (data.back_image_url && (data.back_image_url.length > 2000 || !(/^https:\/\//i.test(data.back_image_url) || data.back_image_url.startsWith("/")))) errors.back_image_url = "Add a valid HTTPS image link or upload a back photo.";
   if (!data.stock_by_size) errors.stock = "Stock must be whole numbers from 0 to 9999.";
   return { data, errors };
 }
@@ -3233,9 +3235,9 @@ async function handleSellerRoute(request, env, path, method) {
       const slug = (slugify(data.name) || "item") + "-" + randomString(5).toLowerCase();
       await env.DB.batch([
         env.DB.prepare(`
-          INSERT INTO products (id, name, price, slug, description, category, image_url, starting_price, auction_start, auction_end, status)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft')
-        `).bind(id, data.name, data.price, slug, data.description, data.category, data.image_url, data.price, now.toISOString(), far.toISOString()),
+          INSERT INTO products (id, name, price, slug, description, category, image_url, back_image_url, starting_price, auction_start, auction_end, status)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft')
+        `).bind(id, data.name, data.price, slug, data.description, data.category, data.image_url, data.back_image_url || null, data.price, now.toISOString(), far.toISOString()),
         env.DB.prepare(`
           INSERT INTO seller_products (product_id, seller_id, review_status, mrp, submitted_at) VALUES (?, ?, 'review', ?, ?)
         `).bind(id, seller.id, data.mrp, now.toISOString())
@@ -3275,9 +3277,9 @@ async function handleSellerRoute(request, env, path, method) {
         if (Object.keys(errors).length) return json({ error: "Please fix the highlighted fields.", fields: errors }, 400);
         await env.DB.batch([
           env.DB.prepare(`
-            UPDATE products SET name = ?, price = ?, starting_price = ?, description = ?, category = ?, image_url = ?, status = 'draft'
+            UPDATE products SET name = ?, price = ?, starting_price = ?, description = ?, category = ?, image_url = ?, back_image_url = ?, status = 'draft'
             WHERE id = ?
-          `).bind(data.name, data.price, data.price, data.description, data.category, data.image_url, productId),
+          `).bind(data.name, data.price, data.price, data.description, data.category, data.image_url, data.back_image_url || null, productId),
           env.DB.prepare(`
             UPDATE seller_products SET review_status = 'review', review_note = NULL, mrp = ?, submitted_at = ?, decided_at = NULL
             WHERE product_id = ?
