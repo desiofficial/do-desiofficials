@@ -1016,3 +1016,32 @@ button.plan:hover { transform: translateY(-2px); border-color: var(--accent); }
 @media(prefers-reduced-motion:reduce) {
   .cover-slide,.cover-arrow,.cover-dots button span { transition:none!important; }
 }
+
+
+/* One coded DO cover system. Seven shades share the same geometry and inherit the active store theme. */
+.do-cover { background:var(--bg); }
+.cover-art { width:min(70%,1050px); pointer-events:none; background:
+  radial-gradient(ellipse at 58% 48%,color-mix(in srgb,var(--accent) 13%,transparent),transparent 58%),
+  linear-gradient(135deg,color-mix(in srgb,var(--bg) 88%,var(--text)),var(--bg) 62%); }
+.cover-art::before { content:""; position:absolute; width:min(65vw,720px); aspect-ratio:1; right:5%; top:50%; transform:translateY(-50%) rotate(-18deg); border:1px solid color-mix(in srgb,var(--accent) 48%,transparent); border-radius:50%; box-shadow:0 0 90px color-mix(in srgb,var(--accent) 18%,transparent),inset 0 0 90px color-mix(in srgb,var(--accent) 9%,transparent); }
+.cover-art::after { content:""; position:absolute; inset:0; background:linear-gradient(90deg,var(--bg) 0%,color-mix(in srgb,var(--bg) 48%,transparent) 34%,transparent 78%),linear-gradient(0deg,var(--bg) 0%,transparent 48%); }
+.cover-monogram { position:absolute; z-index:1; right:12%; top:50%; transform:translateY(-54%); color:color-mix(in srgb,var(--accent) 17%,var(--text)); font:900 clamp(180px,34vw,470px)/.8 var(--font-display); letter-spacing:-.12em; text-shadow:0 0 80px color-mix(in srgb,var(--accent) 30%,transparent); }
+.cover-orbit { position:absolute; z-index:1; right:14%; top:50%; width:min(50vw,560px); aspect-ratio:1; border:1px solid color-mix(in srgb,var(--accent) 34%,transparent); border-radius:50%; transform:translateY(-50%) rotate(28deg) scaleY(.34); }
+.orbit-two { transform:translateY(-50%) rotate(-34deg) scaleY(.34); border-style:dashed; opacity:.65; }
+.cover-gridline { position:absolute; z-index:1; inset:12% 8%; opacity:.14; background-image:linear-gradient(color-mix(in srgb,var(--accent) 35%,transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in srgb,var(--accent) 35%,transparent) 1px,transparent 1px); background-size:42px 42px; mask-image:linear-gradient(90deg,transparent,#000 45%,#000); }
+.cover-slide:nth-child(1) .cover-art { filter:none; }
+.cover-slide:nth-child(2) .cover-art { background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 16%,var(--bg)),var(--bg) 68%); }
+.cover-slide:nth-child(3) .cover-art { background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 28%,var(--bg)),var(--bg) 72%); }
+.cover-slide:nth-child(4) .cover-art { background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 40%,var(--bg)),var(--bg) 74%); }
+.cover-slide:nth-child(5) .cover-art { background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 52%,var(--bg)),var(--bg) 76%); }
+.cover-slide:nth-child(6) .cover-art { background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 64%,var(--bg)),var(--bg) 78%); }
+.cover-slide:nth-child(7) .cover-art { background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 76%,var(--bg)),var(--bg) 80%); }
+.cover-slide .cover-art::before { transition:border-color .35s,box-shadow .35s; }
+.cover-content h1 span { text-shadow:0 0 32px color-mix(in srgb,var(--accent) 22%,transparent); }
+@media(max-width:860px) {
+  .cover-art { width:100%; }
+  .cover-art::before { width:100vw; right:-18%; top:36%; }
+  .cover-monogram { right:3%; top:34%; font-size:clamp(180px,58vw,330px); }
+  .cover-orbit { width:76vw; right:4%; top:35%; }
+  .cover-gridline { inset:5% 0 38%; }
+}
