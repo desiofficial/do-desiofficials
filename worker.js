@@ -2784,6 +2784,7 @@ const DO_SCHEMA_SQL = [
     accepted_at TEXT NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS idx_terms_customer ON terms_acceptances(customer_id, terms_version)`,
+  `UPDATE sellers SET commission_pct = 5 WHERE commission_pct <> 5`,
   /* One-time backfill: give every existing customer DO2026-1, DO2026-2 ... in join order.
      The old ID is kept in member_id_history. Guarded so it only ever runs once. */
   `INSERT OR IGNORE INTO member_id_history (customer_id, old_member_id, new_member_id)
