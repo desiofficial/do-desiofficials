@@ -360,6 +360,9 @@ const mediaBinding = config.r2_buckets?.find(bucket => bucket.binding === "DO_ME
 assert.equal(mediaBinding?.bucket_name, "do-product-media", "Production seller media bucket must be explicit");
 assert.equal(mediaBinding?.preview_bucket_name, "do-product-media-test", "Preview seller media must use an isolated bucket");
 assert.ok(config.assets?.run_worker_first?.includes("/media/*"), "Seller media URLs must be served through the Worker");
+const previewWorkflow = readFileSync(".github/workflows/apply-preview-d1-migrations.yml", "utf8");
+assert.ok(previewWorkflow.includes("APPLY PREVIEW MIGRATIONS") && previewWorkflow.includes("do-improvements") && previewWorkflow.includes("wrangler.preview-migrations.jsonc") && previewWorkflow.includes("do-desiofficials-test"), "Manual migration workflow must be hard-gated to Preview D1");
+assert.ok(!existsSync(".github/workflows/apply-production-d1-migrations.yml"), "Stale migration workflow must not remain in the development branch");
 console.log("PASS Wrangler configs: isolated Preview D1 and migration target match");
 
 const migrations = readdirSync("migrations").filter(name => /^\d+_.+\.sql$/.test(name)).sort();
