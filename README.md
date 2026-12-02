@@ -9,7 +9,7 @@ The DO storefront is a Cloudflare Worker with static assets, a D1 database, Goog
 - `worker.js` — Worker API, authentication, product and order routes
 - `assets/images/` — product and brand imagery
 - `assets/css/` and `assets/js/` — storefront experience layers
-- `migrations/` — ordered D1 schema and payment migrations (0001–0005)
+- `migrations/` — ordered D1 schema and payment migrations (0001–0009)
 - `seed-preview.sql` — visibly labelled TEST catalogue data for Preview only
 - `wrangler.jsonc` — Worker configuration (production D1 and Preview binding)
 - `wrangler.preview-migrations.jsonc` — isolated Preview D1 migration target
@@ -36,7 +36,7 @@ npm run test:migrations
 npx wrangler deploy --dry-run
 ```
 
-The migration tests use temporary in-memory SQLite databases. They cover both a completely empty Preview database and an existing production base schema: 0001 creates the base on empty DB, is a schema/data no-op on an existing base, and 0002–0005 apply cleanly in both cases.
+The migration tests use temporary in-memory SQLite databases. They cover both a completely empty Preview database and an existing production base schema: 0001 creates the base on empty DB, is a schema/data no-op on an existing base, and 0002–0009 apply cleanly in both cases, including the five-percent seller commission update.
 
 ## Preview database: required order
 
@@ -49,7 +49,7 @@ npm run migrate:preview
 npm run seed:preview
 ```
 
-The migration command applies 0001–0005 to Preview. The seed command has a hard-coded safety gate: it verifies the Preview config database name and refuses the production `wrangler.jsonc` path. It inserts three clearly labelled TEST products with the fallback IDs `do-001`, `do-002`, and `do-003`, plus test stock for S, M, L, XL and XXL.
+The migration command applies 0001–0009 to Preview. The seed command has a hard-coded safety gate: it verifies the Preview config database name and refuses the production `wrangler.jsonc` path. It inserts three clearly labelled TEST products with the fallback IDs `do-001`, `do-002`, and `do-003`, plus test stock for S, M, L, XL and XXL.
 
 **Never run `seed-preview.sql` against production. Never point `wrangler.preview-migrations.jsonc` at the production database.** The seed data is test-only and should never be promoted to production.
 
