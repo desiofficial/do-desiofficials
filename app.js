@@ -426,10 +426,9 @@
           <span class="cover-index" aria-hidden="true">0${index + 1} <i>/ 07 · ${slide.name}</i></span>
         </article>`).join("")}
       </div>
-      </div>
       <div class="cover-controls" aria-label="Seven DO cover shades">
         <button type="button" class="cover-arrow" data-cover-prev aria-label="Previous shade">←</button>
-        <div class="cover-dots" role="group" aria-label="Choose a DO cover shade">${coverShades.map((shade, index) => `<button type="button" data-cover-dot="${index}" aria-label="Show ${shade} shade" aria-pressed="${index === 0}"><span></span></button>`).join("")}</div>
+        <div class="cover-dots" role="group" aria-label="Choose a DO cover shade">${coverSlides.map((slide, index) => `<button type="button" data-cover-dot="${index}" aria-label="Show ${slide.name} shade" aria-pressed="${index === 0}"><span></span></button>`).join("")}</div>
         <button type="button" class="cover-arrow" data-cover-next aria-label="Next shade">→</button>
         <span class="cover-count" data-cover-count>01 / 07</span>
       </div>
