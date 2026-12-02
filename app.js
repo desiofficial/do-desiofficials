@@ -20,6 +20,10 @@
     { id: "concrete", name: "Concrete", tag: "Brutalist", mood: "Raw cement grey, hard black lines and safety orange. Industrial and built for utility and cargo drops.", sw: ["#e2e0db", "#141414", "#ff5a1f", "#c9c6bf"], names: ["Cement", "Tar", "Safety", "Slab"] },
     { id: "nightmarket", name: "Night Market", tag: "After dark", mood: "Purple neon street-food glow with hot magenta and an electric-blue edge. For late-night launch parties.", sw: ["#120a24", "#f1eaff", "#ff3df0", "#4d7cff"], names: ["Violet", "Lilac", "Neon", "Electric"] }
   ];
+  const JACKET_HUES = { frequency: 0, studio: 0, jaipur: 325, chrome: 185, diwali: 32, monsoon: 115, holi: 285, concrete: 18, nightmarket: 245 };
+  function syncJacketTheme() { document.documentElement.style.setProperty("--do-jacket-hue", (JACKET_HUES[S.theme()] ?? 0) + "deg"); }
+  syncJacketTheme();
+
   /* ---------- Storefront experiences (layouts) ---------- */
   const LAYOUTS = [
     { id: "drop", name: "Drop", desc: "The default. Bold campaign hero, quick-add size buttons and a stock-aware grid.", wf: "hero" },
@@ -64,7 +68,7 @@
     if (e.target.closest("[data-signin]")) { e.preventDefault(); closePanels(); openSignIn(); }
     if (e.target.closest("[data-signout]")) { e.preventDefault(); doSignOut(); }
     const th = e.target.closest("[data-theme-set]");
-    if (th) { S.setTheme(th.dataset.themeSet); toast(THEMES.find(t => t.id === th.dataset.themeSet).name + " theme on"); refreshStyleViews(); }
+    if (th) { S.setTheme(th.dataset.themeSet); syncJacketTheme(); toast(THEMES.find(t => t.id === th.dataset.themeSet).name + " theme on"); refreshStyleViews(); }
     const ly = e.target.closest("[data-layout-set]");
     if (ly) { S.setLayout(ly.dataset.layoutSet); toast(LAYOUTS.find(l => l.id === ly.dataset.layoutSet).name + " layout on"); refreshStyleViews(); render(true); }
   });
@@ -408,7 +412,7 @@
     const related = catalog.filter(x => x.id !== p.id && !isAuction(x)).slice(0, 3);
     return `<div class="wrap"><p class="crumbs"><a href="#/shop">Shop</a> / <a href="#/shop?c=${slug(p.category)}">${esc(p.category)}</a> / ${esc(p.name)}</p>
     <div class="pdp">
-      <div class="pdp-media">${auction ? uniqueStage(p, "", true) : `<div class="main"><img src="${esc(p.image)}" alt="${esc(p.name)}"></div>`}</div>
+      <div class="pdp-media">${auction ? uniqueStage(p, "", true) : `<div class="main product-turn" id="productTurn"><img data-turn-image src="${esc(p.image)}" alt="${esc(p.name)} front view">${p.backImage ? `<div class="product-turn-controls"><button type="button" data-product-side="front" aria-pressed="true">Front</button><button type="button" data-product-side="back" aria-pressed="false">Back</button><small>Drag the photo or tap to switch views</small></div>` : ""}</div>`}</div>
       <div class="pdp-info">
         <p class="eyebrow">${esc(p.category)}${auction ? " · One of one" : ""}</p>
         <h1 class="display">${esc(p.name)}</h1>
@@ -437,6 +441,13 @@
   }
   function bindPdp(id) {
     const p = byId(id); if (!p) return; S.markViewed(p.id); bindStage(); if (isAuction(p)) { bindBid(p); return; }
+    if (p.backImage) {
+      const viewer = $("#productTurn"), image = $("[data-turn-image]", viewer); let side = "front", startX = null;
+      const showSide = next => { side = next; image.src = next === "back" ? p.backImage : p.image; image.alt = p.name + " " + next + " view"; $("[data-product-side]", viewer).forEach(b => b.setAttribute("aria-pressed", String(b.dataset.productSide === next))); };
+      $("[data-product-side]", viewer).forEach(b => b.addEventListener("click", () => showSide(b.dataset.productSide)));
+      viewer.addEventListener("pointerdown", e => { startX = e.clientX; });
+      viewer.addEventListener("pointerup", e => { if (startX !== null && Math.abs(e.clientX - startX) > 24) showSide(e.clientX < startX ? "back" : "front"); startX = null; });
+    }
     let size = null, qty = 1; const unit = S.priceInfo(p).amount;
     const add = $("#addBtn"), qv = $("#qv");
     const sync = () => {
