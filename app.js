@@ -363,26 +363,58 @@
     const viewed = S.viewed().map(byId).filter(Boolean).slice(0, 4);
     const lay = S.layout();
     const nextDrop = unique?.auctionEnd || new Date(Date.now() + 3 * 864e5).toISOString();
-    const coverShades = ["Signal", "Ice", "Pulse", "Heat", "Jade", "Violet", "Pearl"];
+    const coverSlides = [
+      { name:"NEON GREEN", color:"#baff24", dark:"#102000", planet:"VOLT WORLD", slogan:"MADE TO MOVE", cloth:"#f3f2ed" },
+      { name:"BLUE", color:"#27aaff", dark:"#001b38", planet:"BLUE NOVA", slogan:"NEVER ORDINARY", cloth:"#f4f7fb" },
+      { name:"RED", color:"#ff493f", dark:"#350707", planet:"RED GIANT", slogan:"OWN YOUR ORBIT", cloth:"#f5f1ee" },
+      { name:"PINK", color:"#ff62c5", dark:"#3b092c", planet:"PINK NEBULA", slogan:"FUTURE IN MOTION", cloth:"#f6f1f5" },
+      { name:"YELLOW", color:"#ffd43b", dark:"#332500", planet:"GOLDEN HOUR", slogan:"DRESS THE VIBE", cloth:"#f7f3e8" },
+      { name:"PURPLE", color:"#a879ff", dark:"#1d0b3d", planet:"VIOLET VOID", slogan:"BEYOND LIMITS", cloth:"#f2eff8" },
+      { name:"WHITE", color:"#f4f4f1", dark:"#171717", planet:"LUNAR ZERO", slogan:"MAKE IT YOURS", cloth:"#ffffff" }
+    ];
     return `
     <section class="hero do-cover" aria-label="DO signature cover">
       <div class="cover-slides" data-cover-slides>
-        ${coverShades.map((shade, index) => `<article class="cover-slide ${index === 0 ? "is-active" : ""}" data-cover-slide="${index}" aria-hidden="${index !== 0}" style="--cover-step:${index}">
+        ${coverSlides.map((slide, index) => `<article class="cover-slide ${index === 0 ? "is-active" : ""}" data-cover-slide="${index}" aria-hidden="${index !== 0}" style="--cover-step:${index};--scene-accent:${slide.color};--scene-dark:${slide.dark};--scene-cloth:${slide.cloth}">
           <div class="cover-art" aria-hidden="true">
-            <span class="cover-gridline"></span>
-            <svg class="cover-threads" viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid slice">
-              <defs><linearGradient id="do-thread-a"><stop stop-color="var(--accent)" stop-opacity="0"/><stop offset=".48" stop-color="var(--accent)"/><stop offset="1" stop-color="var(--text)" stop-opacity="0"/></linearGradient><linearGradient id="do-thread-b"><stop stop-color="var(--text)" stop-opacity="0"/><stop offset=".5" stop-color="var(--accent)"/><stop offset="1" stop-color="var(--text)" stop-opacity="0"/></linearGradient></defs>
-              <path class="thread thread-a" d="M-80 510 C120 80 300 760 510 340 S800 20 1080 250"/>
-              <path class="thread thread-b" d="M-60 170 C170 620 320 30 540 390 S820 690 1060 410"/>
-              <path class="thread thread-c" d="M-50 350 C160 20 350 170 500 520 S820 590 1060 80"/>
-              <path class="thread thread-d" d="M-40 620 C220 260 360 700 560 210 S850 130 1050 560"/>
+            <svg class="cover-scene" viewBox="0 0 900 700" role="presentation">
+              <defs>
+                <radialGradient id="planet-${index}" cx="35%" cy="28%" r="75%"><stop offset="0" stop-color="${slide.color}" stop-opacity=".95"/><stop offset=".38" stop-color="${slide.color}" stop-opacity=".48"/><stop offset="1" stop-color="${slide.dark}" stop-opacity=".98"/></radialGradient>
+                <linearGradient id="hoodie-${index}" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff"/><stop offset=".52" stop-color="${slide.cloth}"/><stop offset="1" stop-color="#92949b"/></linearGradient>
+                <linearGradient id="visor-${index}" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#050609"/><stop offset=".55" stop-color="#242a34"/><stop offset="1" stop-color="${slide.color}"/></linearGradient>
+                <filter id="glow-${index}" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="12" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+              </defs>
+              <g class="scene-stars" fill="${slide.color}">
+                <circle cx="90" cy="120" r="2"/><circle cx="260" cy="75" r="3"/><circle cx="410" cy="155" r="2"/><circle cx="760" cy="90" r="3"/><circle cx="835" cy="245" r="2"/><circle cx="130" cy="430" r="2"/><circle cx="710" cy="540" r="3"/><path d="M170 220v18m-9-9h18M760 360v20m-10-10h20" stroke="${slide.color}" stroke-width="2"/>
+              </g>
+              <circle class="scene-planet" cx="620" cy="292" r="235" fill="url(#planet-${index})" filter="url(#glow-${index})"/>
+              <path d="M400 300 Q610 160 845 310" fill="none" stroke="${slide.color}" stroke-opacity=".72" stroke-width="3"/>
+              <ellipse class="scene-ring" cx="620" cy="300" rx="330" ry="82" transform="rotate(-18 620 300)" fill="none" stroke="${slide.color}" stroke-width="9" stroke-opacity=".78"/>
+              <ellipse cx="620" cy="300" rx="330" ry="82" transform="rotate(-18 620 300)" fill="none" stroke="#fff" stroke-width="1.5" stroke-opacity=".5"/>
+              <path d="M390 525 Q570 420 900 485 L900 700H300Z" fill="${slide.dark}" opacity=".9"/>
+              <g class="scene-model" transform="translate(390 125)">
+                <path d="M128 176 Q65 180 39 260 L0 442 Q-8 485 38 496 L95 500 L112 367 L124 500 L312 500 L325 364 L350 496 L404 480 Q429 468 417 430 L365 260 Q340 182 278 174Z" fill="url(#hoodie-${index})" stroke="#555b65" stroke-width="4"/>
+                <path d="M130 180 Q101 125 120 69 Q145 8 210 8 Q280 9 300 75 Q318 129 275 184 L253 221 L157 221Z" fill="url(#hoodie-${index})" stroke="#747985" stroke-width="5"/>
+                <path d="M143 113 Q154 45 211 43 Q270 45 282 116 Q263 161 212 168 Q160 160 143 113Z" fill="url(#visor-${index})" stroke="${slide.color}" stroke-width="3"/>
+                <path d="M151 120 Q211 91 275 120" fill="none" stroke="${slide.color}" stroke-width="3" opacity=".8"/>
+                <path d="M142 205 Q211 250 280 205 L265 285 Q211 318 157 285Z" fill="#d8d9dc" stroke="#777" stroke-width="3"/>
+                <path d="M157 224 L266 224" stroke="#777" stroke-width="2"/>
+                <text x="211" y="269" text-anchor="middle" font-family="Arial,sans-serif" font-size="34" font-weight="900" fill="#101114" letter-spacing="-3">DO</text>
+                <text x="211" y="287" text-anchor="middle" font-family="Arial,sans-serif" font-size="7" font-weight="700" fill="#202126" letter-spacing="2">DESI OFFICIALS</text>
+                <path d="M56 288 Q95 300 116 280 L102 390 Q75 406 42 387Z" fill="#20232a" opacity=".8"/>
+                <text x="78" y="351" text-anchor="middle" font-family="Arial,sans-serif" font-size="17" font-weight="900" fill="${slide.color}" transform="rotate(-8 78 351)">DO</text>
+                <path d="M300 280 Q344 290 368 270 L393 390 Q364 405 334 390Z" fill="#20232a" opacity=".82"/>
+                <text x="350" y="350" text-anchor="middle" font-family="Arial,sans-serif" font-size="17" font-weight="900" fill="${slide.color}" transform="rotate(8 350 350)">DO</text>
+                <path d="M142 500 L140 545 M280 500 L282 545" stroke="${slide.color}" stroke-width="5"/>
+              </g>
+              <g class="scene-wordmark" fill="#fff" font-family="Arial,sans-serif" font-weight="900">
+                <text x="44" y="94" font-size="66" letter-spacing="-7">DO</text>
+                <text x="48" y="119" font-size="13" letter-spacing="5">DESI OFFICIALS</text>
+                <text x="48" y="570" font-size="15" letter-spacing="4" fill="${slide.color}">${slide.planet}</text>
+                <text x="48" y="625" font-size="42" letter-spacing="-1">${slide.slogan}</text>
+              </g>
             </svg>
-            <span class="cover-orbit orbit-one"></span><span class="cover-orbit orbit-two"></span>
-            <span class="cover-monogram">DO</span>
-            <span class="cover-brandmark brandmark-one">DESI<br>OFFICIALS</span><span class="cover-brandmark brandmark-two">DO®</span><span class="cover-brandmark brandmark-three">D · O</span>
-            <span class="cover-atom atom-one"><i></i><i></i><i></i><b></b></span><span class="cover-atom atom-two"><i></i><i></i><i></i><b></b></span>
-            <span class="cover-star star-one">✦</span><span class="cover-star star-two">✧</span><span class="cover-star star-three">✳</span><span class="cover-star star-four">✦</span><span class="cover-star star-five">✧</span>
-            <span class="cover-boom"></span>
+            <span class="cover-scanline"></span>
           </div>
           <div class="wrap cover-content">
             <p class="eyebrow">${user ? `Welcome back, ${esc(firstName())} · ${esc(user.memberId || "DO ID active")}` : "DESI OFFICIALS · THE NEW FORM"}</p>
@@ -391,8 +423,9 @@
             <div class="hero-actions"><a class="btn solid" href="#/shop">Explore the collection <span aria-hidden="true">↗</span></a>${user ? '<a class="btn" href="#/account">My DO ID</a>' : '<button class="btn" data-signin>Sign in / Create DO ID</button>'}</div>
             <div class="hero-meta"><div><b>${live.length}</b><span>Pieces live</span></div><div><b>${cats}</b><span>Collections</span></div><div><b>UPI</b><span>Fast checkout</span></div></div>
           </div>
-          <span class="cover-index" aria-hidden="true">0${index + 1} <i>/ 07 · ${shade}</i></span>
+          <span class="cover-index" aria-hidden="true">0${index + 1} <i>/ 07 · ${slide.name}</i></span>
         </article>`).join("")}
+      </div>
       </div>
       <div class="cover-controls" aria-label="Seven DO cover shades">
         <button type="button" class="cover-arrow" data-cover-prev aria-label="Previous shade">←</button>
@@ -450,7 +483,7 @@
       if (count) count.textContent = String(active + 1).padStart(2, "0") + " / 07";
     }
     function stop() { if (timer) clearInterval(timer); timer = null; }
-    function start() { stop(); if (!reduced && !document.hidden) timer = setInterval(() => show(active + 1), 6500); }
+    function start() { stop(); if (!reduced && !document.hidden) timer = setInterval(() => show(active + 1), 1000); }
     prev?.addEventListener("click", () => { show(active - 1); start(); });
     next?.addEventListener("click", () => { show(active + 1); start(); });
     dots.forEach(dot => dot.addEventListener("click", () => { show(Number(dot.dataset.coverDot)); start(); }));
