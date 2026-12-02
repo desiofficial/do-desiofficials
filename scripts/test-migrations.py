@@ -71,7 +71,7 @@ def run_existing_production_base():
     columns = {row[1] for row in db.execute("PRAGMA table_info(store_orders)")}
     assert {"payment_app", "payment_time", "payer_last4", "hold_minutes"} <= columns
     db.close()
-    print("PASS existing production base: 0001 is a no-op; 0002–0009 apply, preserve records and number DO IDs once")
+    print("PASS existing production base: 0001 is a no-op; 0002–0010 apply, preserve records and number DO IDs once")
 
 if __name__ == "__main__":
     for path in FILES:
