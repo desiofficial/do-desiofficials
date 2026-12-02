@@ -37,7 +37,7 @@
       price: isAuction ? (Number(p.starting_price) || Number(p.price) || 0) : (Number(p.price) || 0), startingBid: Number(p.starting_price) || 0,
       currentBid: p.current_bid ? Number(p.current_bid) : null,
       auctionEnd: isAuction ? p.auction_end : null,
-      image: p.image_url || guessImage(p.name), description: p.description || "",
+      image: p.image_url || guessImage(p.name), backImage: p.back_image_url || "", description: p.description || "",
       stock: stock && typeof stock === "object" ? stock : {},
       status: p.status === "closed" ? "soldout" : (p.status || "draft"),
       createdAt: p.created_at || "",
