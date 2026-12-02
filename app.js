@@ -363,17 +363,38 @@
     const viewed = S.viewed().map(byId).filter(Boolean).slice(0, 4);
     const lay = S.layout();
     const nextDrop = unique?.auctionEnd || new Date(Date.now() + 3 * 864e5).toISOString();
+    const fallbackImage = "img/hero-model.webp";
+    const slides = [
+      { kicker: "DESI OFFICIALS · THE NEW FORM", title: "Beyond <span>fashion.</span>", copy: "Don't follow the drop. Become it. Discover limited streetwear made to move differently.", image: fallbackImage, alt: "DO streetwear campaign", cta: "Explore the collection", href: "#/shop", mood: "frequency" },
+      { kicker: "01 / THE SIGNATURE", title: "Wear your <span>frequency.</span>", copy: "A new uniform for people who make their own direction.", image: fallbackImage, alt: "DO signature streetwear look", cta: "Shop the drop", href: "#/shop", mood: "signature" },
+      { kicker: "02 / ONE OF ONE", title: "Never <span>ordinary.</span>", copy: "Unique DO pieces. Individual design. A statement that belongs to one.", image: "img/unique-do.webp", alt: "Unique DO technical jacket", cta: "Discover Unique DO", href: "#/shop?c=unique-do", mood: "unique" },
+      { kicker: "03 / THE MOVEMENT", title: "Made to <span>move.</span>", copy: "Everyday pieces with a sharper point of view. Built around your pace.", image: "img/beyond.webp", alt: "Beyond Fashion campaign artwork", cta: "See the lookbook", href: "#/lookbook", mood: "movement" },
+      { kicker: "04 / THE DROP", title: "Your next <span>favourite.</span>", copy: "Explore the latest pieces from DO Originals and independent creators.", image: featured[0]?.image || fallbackImage, alt: "Featured DO collection piece", cta: "Shop new arrivals", href: "#/shop", mood: "drop" },
+      { kicker: "05 / YOUR IDENTITY", title: "Make it <span>yours.</span>", copy: "Choose your palette. Set your mood. Let the DO experience feel like you.", image: featured[1]?.image || "img/beyond.webp", alt: "DO style and collection preview", cta: "Change your style", href: "#/themes", mood: "identity" },
+      { kicker: "06 / TILL INFINITE", title: "The future is <span>in motion.</span>", copy: "One community. New ideas. A different way to wear what comes next.", image: featured[2]?.image || fallbackImage, alt: "DO campaign collection", cta: "Join the movement", href: "#/account/membership", mood: "future" }
+    ];
     return `
-    <section class="hero">
-      <div class="hero-media"><img src="img/hero-model.webp" alt="Model in the DO Frequency track jacket and joggers" fetchpriority="high"></div>
-      <div class="wrap">
-        <p class="eyebrow">${user ? `Welcome back, ${esc(firstName())} · ${esc(user.memberId || "DO ID active")}` : "Desi Officials · Drop 2026"}</p>
-        <h1 class="display">Beyond <span class="accent">fashion.</span></h1>
-        <p class="lede">Don't follow the drop. Become it. Limited streetwear, one-of-one Unique DOs and the everyday DO uniform.</p>
-        <div class="hero-actions"><a class="btn solid" href="#/shop">Shop the drop →</a>${user ? `<a class="btn" href="#/account">My DO ID</a>` : `<button class="btn" data-signin>Sign in / Create DO ID</button>`}</div>
-        <div class="hero-meta"><div><b>${live.length}</b><span>Pieces live</span></div><div><b>${cats}</b><span>Collections</span></div><div><b>UPI</b><span>Fast checkout</span></div></div>
+    <section class="hero do-cover" aria-label="DO featured campaigns">
+      <div class="cover-slides" data-cover-slides>
+        ${slides.map((slide, index) => `<article class="cover-slide cover-${slide.mood} ${index === 0 ? "is-active" : ""}" data-cover-slide="${index}" aria-hidden="${index !== 0}" style="--cover-image:url('${esc(slide.image)}')">
+          <div class="cover-art"><img src="${esc(slide.image)}" alt="${esc(slide.alt)}" ${index === 0 ? 'fetchpriority="high"' : 'loading="lazy"'}></div>
+          <div class="wrap cover-content">
+            <p class="eyebrow">${user && index === 0 ? `Welcome back, ${esc(firstName())} · ${esc(user.memberId || "DO ID active")}` : esc(slide.kicker)}</p>
+            <h1 class="display">${slide.title}</h1>
+            <p class="lede">${esc(slide.copy)}</p>
+            <div class="hero-actions"><a class="btn solid" href="${slide.href}">${esc(slide.cta)} <span aria-hidden="true">↗</span></a>${index === 0 && !user ? '<button class="btn" data-signin>Sign in / Create DO ID</button>' : ""}</div>
+            ${index === 0 ? `<div class="hero-meta"><div><b>${live.length}</b><span>Pieces live</span></div><div><b>${cats}</b><span>Collections</span></div><div><b>UPI</b><span>Fast checkout</span></div></div>` : ""}
+          </div>
+          <span class="cover-index" aria-hidden="true">0${index + 1} <i>/ 07</i></span>
+        </article>`).join("")}
       </div>
-    </section>
+      <div class="cover-controls" aria-label="Campaign slides">
+        <button type="button" class="cover-arrow" data-cover-prev aria-label="Previous slide">←</button>
+        <div class="cover-dots" role="group" aria-label="Choose a campaign slide">${slides.map((slide, index) => `<button type="button" data-cover-dot="${index}" aria-label="Go to slide ${index + 1}" aria-pressed="${index === 0}"><span></span></button>`).join("")}</div>
+        <button type="button" class="cover-arrow" data-cover-next aria-label="Next slide">→</button>
+        <span class="cover-count" data-cover-count>01 / 07</span>
+      </div>
+    </section>`;
     <div class="ticker" aria-hidden="true"><div class="ticker-track">${Array(2).fill(["Beyond fashion", "✳", "Limited drops", "✳", "Till infinite", "✳", "Made in India", "✳", "Enter the frequency", "✳"].map(t => `<span>${t}</span>`).join("")).join("")}</div></div>
     ${lay === "hype" ? `<div class="drop-timer"><div class="wrap"><span class="eyebrow">Unique DO auction closes in</span><b data-countdown="${nextDrop}">${timeLeft(nextDrop)}</b><a href="#/shop?c=unique-do" class="btn small solid">View</a></div></div>` : ""}
 
@@ -407,6 +428,35 @@
       <div class="reveal"><p class="eyebrow">04 · Make it yours</p><h2 class="display">Your store, your mood.</h2><p>${THEMES.length} colour themes and ${LAYOUTS.length} storefront layouts. Mix any palette with any layout, then see the Unique DO jacket preview respond to your colour choice.</p><div class="hero-actions"><button class="btn" data-open-style>Change the style</button><button class="btn ghost" data-surprise>Surprise me</button></div><p class="note" style="margin-top:12px">Tip: press <kbd>/</kbd> anywhere to search.</p></div>
       <img src="img/beyond.webp" alt="Beyond Fashion campaign artwork" loading="lazy" class="reveal">
     </div></section>`;
+  }
+
+  function bindHomeCarousel() {
+    const root = $("[data-cover-slides]"); if (!root) return;
+    const slides = $("[data-cover-slide]", root), dots = $("[data-cover-dot]");
+    const count = $("[data-cover-count]"), prev = $("[data-cover-prev]"), next = $("[data-cover-next]");
+    if (slides.length !== 7) return;
+    let active = 0, timer = null, startX = 0, pointerDown = false;
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    function show(index) {
+      active = (index + slides.length) % slides.length;
+      slides.forEach((slide, i) => { const on = i === active; slide.classList.toggle("is-active", on); slide.setAttribute("aria-hidden", String(!on)); });
+      dots.forEach((dot, i) => { dot.setAttribute("aria-pressed", String(i === active)); });
+      if (count) count.textContent = String(active + 1).padStart(2, "0") + " / 07";
+    }
+    function stop() { if (timer) clearInterval(timer); timer = null; }
+    function start() { stop(); if (!reduced && !document.hidden) timer = setInterval(() => show(active + 1), 6500); }
+    prev?.addEventListener("click", () => { show(active - 1); start(); });
+    next?.addEventListener("click", () => { show(active + 1); start(); });
+    dots.forEach(dot => dot.addEventListener("click", () => { show(Number(dot.dataset.coverDot)); start(); }));
+    root.addEventListener("mouseenter", stop);
+    root.addEventListener("mouseleave", start);
+    root.addEventListener("focusin", stop);
+    root.addEventListener("focusout", e => { if (!root.contains(e.relatedTarget)) start(); });
+    root.addEventListener("pointerdown", e => { pointerDown = true; startX = e.clientX; });
+    root.addEventListener("pointerup", e => { if (!pointerDown) return; pointerDown = false; const delta = e.clientX - startX; if (Math.abs(delta) > 45) show(active + (delta < 0 ? 1 : -1)); start(); });
+    root.addEventListener("pointercancel", () => { pointerDown = false; });
+    document.addEventListener("visibilitychange", () => document.hidden ? stop() : start(), { once: true });
+    show(0); start();
   }
 
   function shop(params) {
@@ -850,7 +900,7 @@
   function render(keepScroll) {
     const h = location.hash.slice(1) || "/"; const [path, qs] = h.split("?"); const params = new URLSearchParams(qs || ""); const parts = path.split("/").filter(Boolean);
     let html, bind = () => { }, title = "DO — Desi Officials";
-    if (!parts.length) html = home();
+    if (!parts.length) { html = home(); bind = bindHomeCarousel; }
     else if (parts[0] === "shop" && parts[1]) { const slug = decodeURIComponent(parts[1]); html = sellerShop(slug); bind = () => bindSellerShop(slug); title = "Shop on DO · DO"; }
     else if (parts[0] === "shop") { html = shop(params); bind = () => bindShop(params); title = "Shop · DO"; }
     else if (parts[0] === "p") { const id = decodeURIComponent(parts[1] || ""); html = pdp(id); bind = () => bindPdp(id); title = (byId(id)?.name || "Product") + " · DO"; }
