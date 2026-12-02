@@ -301,7 +301,7 @@ try {
 
   // Main DO storefront: exercise all 21 themes and layouts, including the animated jacket tint.
   await page.goto(baseUrl+"/#/themes",{waitUntil:"networkidle"});
-  await page.locator(".theme-card").first().waitFor({state:"visible"});
+  await page.waitForFunction(() => location.hash === "#/themes" && document.querySelectorAll("#app .theme-grid .theme-card").length === 21, { timeout: 45000 });
   assert.equal(await page.locator("[data-theme-set]").count(),21,"All 21 theme controls must render");
   assert.equal(await page.locator("[data-layout-set]").count(),21,"All 21 layout controls must render");
   for(const id of themeIdsForBrowser){
@@ -315,6 +315,9 @@ try {
   }
   await page.locator('[data-theme-set="rose"]').click();
   await page.goto(baseUrl+"/",{waitUntil:"networkidle"});
+  await page.waitForFunction(() => document.querySelectorAll("[data-cover-slide]").length === 7, { timeout: 45000 });
+  assert.equal(await page.locator("[data-cover-slide]").count(),7,"Homepage must render seven shades of the same coded DO cover");
+  assert.equal(await page.locator(".cover-art img").count(),0,"The reusable cover panel must be coded, not unrelated image slides");
   const jacket=page.locator("[data-do-jacket]");
   await jacket.waitFor({state:"visible"});
   assert.ok((await jacket.getAttribute("src")).endsWith("/assets/images/7.gif"),"Main Unique DO stage must use the animated GIF");
