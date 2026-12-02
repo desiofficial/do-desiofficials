@@ -1,10 +1,13 @@
 User-agent: *
 Allow: /
 
-# Keep private application endpoints out of search results.
+# Private application and administration routes are not public search pages.
 Disallow: /api/
 Disallow: /auth/
+Disallow: /admin
+Disallow: /admin.html
 Disallow: /store/admin
 Disallow: /studio
+Disallow: /studio.html
 
 Sitemap: https://desiofficials.com/sitemap.xml
