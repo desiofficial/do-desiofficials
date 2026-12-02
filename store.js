@@ -266,6 +266,20 @@
         }, 1500);
       });
     },
+    async recordVisit() {
+      await detect();
+      if (mode !== "live") return false;
+      try {
+        if (sessionStorage.getItem("do-visit-recorded") === "1") return false;
+        const response = await fetch("/api/visit", {
+          method: "POST", credentials: "same-origin",
+          headers: { "content-type": "application/json" }, body: "{}"
+        });
+        if (!response.ok) return false;
+        sessionStorage.setItem("do-visit-recorded", "1");
+        return true;
+      } catch { return false; }
+    },
     async signOut() {
       await detect();
       if (mode === "demo") localStorage.removeItem(KEY.user);
