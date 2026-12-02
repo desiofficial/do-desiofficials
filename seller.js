@@ -266,7 +266,7 @@
         ${stg === "ship" || stg === "shipped" ? `<div class="ship"><div><small>Ship to</small><p>${esc(o.customer_name)} · <a href="tel:${esc(o.customer_phone)}">${esc(o.customer_phone)}</a><br>${esc(o.delivery_address)}, ${esc(o.delivery_pincode)}</p></div>
           <form class="ship-form" data-ship="${esc(o.id)}"><input name="courier" placeholder="Courier (e.g. Delhivery)" value="${esc(o.courier)}" maxlength="60"><input name="tracking" placeholder="Tracking number" value="${esc(o.tracking)}" maxlength="60"><button class="sh-btn ghost sm" type="button" data-packed="${esc(o.id)}">Mark packed</button><button class="sh-btn sm" type="submit">${o.fulfil_status === "shipped" ? "Update tracking" : "Mark shipped"}</button></form></div>`
           : stg === "payment" ? `<p class="muted sm">The buyer's address appears here once DO verifies the UPI payment. Don't ship before that.</p>` : ""}
-        <footer><span>Your share after ${state.stats?.commission_pct ?? 10}% commission</span><b>${inr(Math.round(o.seller_total * (100 - (state.stats?.commission_pct ?? 10)) / 100))}</b></footer>
+        <footer><span>Your share after ${state.stats?.commission_pct ?? 5}% commission</span><b>${inr(Math.round(o.seller_total * (100 - (state.stats?.commission_pct ?? 5)) / 100))}</b></footer>
       </article>`; }).join("")}</div>` : `<div class="empty"><b>No orders here</b><p>${all.length ? "Try another tab." : "When a buyer orders one of your products, it shows up here."}</p></div>`}`;
   }
   function bindOrders() {
@@ -277,7 +277,7 @@
 
   /* ---------- Payments ---------- */
   function payments() {
-    const st = state.stats || {}, pct = st.commission_pct ?? 10;
+    const st = state.stats || {}, pct = st.commission_pct ?? 5;
     const paid = (state.orders || []).filter(o => o.payment_status === "paid" && o.order_status !== "cancelled");
     return `<div class="sh-head"><div><p class="eyebrow">Payments</p><h1 class="h1">Earnings &amp; payouts</h1></div></div>
       <div class="kpis">
@@ -305,7 +305,7 @@
           <li><b>DO × ${esc(state.seller?.shop_name || "your label")} collab theme</b><span>Your own template with the DO logo, colours, headline and tagline.</span></li>
           <li><b>Safe UPI payments</b><span>DO collects and verifies every payment; you see the address only after it's paid.</span></li>
           <li><b>Seller Hub tools</b><span>Orders, tracking, earnings statement and payouts to your UPI ID.</span></li>
-        </ul><p class="muted sm">${Number(state.seller?.commission_pct ?? 10)}% DO commission per paid order. Renewing adds 30 days to your current end date. If the plan ends, your listings are hidden until you renew.</p></section>
+        </ul><p class="muted sm">${Number(state.seller?.commission_pct ?? 5)}% DO commission per paid order. Renewing adds 30 days to your current end date. If the plan ends, your listings are hidden until you renew.</p></section>
         <section class="sh-card"><h2>${p.active ? "Renew for 30 more days" : "Pay by UPI"}</h2>
           ${p.pending_payments ? `<div class="note">You have a payment waiting for DO review. You can still renew again after it's approved.</div>` : ""}
           ${o.upi_id ? `<div class="payqr">${phone ? `<a class="sh-btn" href="${esc(link)}">Pay ${inr(plan.price)} in UPI app ↗</a>` : `<p class="muted sm center">Scan with GPay, PhonePe, Paytm or BHIM to pay ${inr(plan.price)}</p>`}<div class="qrbox">${window.DOQR ? window.DOQR.svg(link, 196) : ""}</div><p class="upi"><span>UPI ID</span><code>${esc(o.upi_id)}</code></p>
