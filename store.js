@@ -8,6 +8,8 @@
   const SIZES = ["XS", "S", "M", "L", "XL", "XXL", "One Size"];
   const KEY = { catalog: "do-pb-catalog-v3", user: "do-pb-user", layout: "do-pb-layout", viewed: "do-pb-viewed", cart: "do-pb-cart-v1", theme: "do-pb-theme", address: "do-pb-address", orders: "do-pb-orders", saved: "do-pb-saved" };
   const FAR_FUTURE_YEARS = 10;
+  const THEME_IDS = new Set(["frequency","studio","jaipur","chrome","diwali","monsoon","holi","concrete","nightmarket","rose","ocean","forest","lavender","ember","arctic","cobalt","cocoa","sand","cyber","ruby","jade"]);
+  const LAYOUT_IDS = new Set(["drop","editorial","hype","swipe","split","mosaic","catalog","gallery","minimal","brutal","soft","luxe","sport","mono","neon","archive","runway","story","compact","showcase","asym"]);
 
   // Seed catalogue copied from the existing storefront fallback (do-001..003) plus campaign pieces.
   const SEED = [
@@ -199,8 +201,13 @@
     },
 
     /* Theme */
-    theme() { return localStorage.getItem(KEY.theme) || "frequency"; },
-    setTheme(t) { localStorage.setItem(KEY.theme, t); document.documentElement.dataset.theme = t; document.dispatchEvent(new CustomEvent("theme:change", { detail: t })); },
+    theme() { const saved = localStorage.getItem(KEY.theme); return THEME_IDS.has(saved) ? saved : "frequency"; },
+    setTheme(t) {
+      if (!THEME_IDS.has(t)) throw new Error("Choose a supported DO colour theme.");
+      localStorage.setItem(KEY.theme, t);
+      document.documentElement.dataset.theme = t;
+      document.dispatchEvent(new CustomEvent("theme:change", { detail: t }));
+    },
 
     /* ONE price rule used by every screen (cards, product page, bag, admin list, admin preview).
        Buy now  -> the product price.
@@ -312,8 +319,13 @@
     },
 
     /* Layout (storefront experience) */
-    layout() { return localStorage.getItem(KEY.layout) || "drop"; },
-    setLayout(l) { localStorage.setItem(KEY.layout, l); document.documentElement.dataset.layout = l; document.dispatchEvent(new CustomEvent("layout:change", { detail: l })); },
+    layout() { const saved = localStorage.getItem(KEY.layout); return LAYOUT_IDS.has(saved) ? saved : "drop"; },
+    setLayout(l) {
+      if (!LAYOUT_IDS.has(l)) throw new Error("Choose a supported DO storefront layout.");
+      localStorage.setItem(KEY.layout, l);
+      document.documentElement.dataset.layout = l;
+      document.dispatchEvent(new CustomEvent("layout:change", { detail: l }));
+    },
 
     /* Saved (wishlist) */
     saved() { return read(KEY.saved, []); },
