@@ -368,7 +368,22 @@
     <section class="hero do-cover" aria-label="DO signature cover">
       <div class="cover-slides" data-cover-slides>
         ${coverShades.map((shade, index) => `<article class="cover-slide ${index === 0 ? "is-active" : ""}" data-cover-slide="${index}" aria-hidden="${index !== 0}" style="--cover-step:${index}">
-          <div class="cover-art" aria-hidden="true"><span class="cover-orbit orbit-one"></span><span class="cover-orbit orbit-two"></span><span class="cover-monogram">DO</span><span class="cover-gridline"></span></div>
+          <div class="cover-art" aria-hidden="true">
+            <span class="cover-gridline"></span>
+            <svg class="cover-threads" viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid slice">
+              <defs><linearGradient id="do-thread-a"><stop stop-color="var(--accent)" stop-opacity="0"/><stop offset=".48" stop-color="var(--accent)"/><stop offset="1" stop-color="var(--text)" stop-opacity="0"/></linearGradient><linearGradient id="do-thread-b"><stop stop-color="var(--text)" stop-opacity="0"/><stop offset=".5" stop-color="var(--accent)"/><stop offset="1" stop-color="var(--text)" stop-opacity="0"/></linearGradient></defs>
+              <path class="thread thread-a" d="M-80 510 C120 80 300 760 510 340 S800 20 1080 250"/>
+              <path class="thread thread-b" d="M-60 170 C170 620 320 30 540 390 S820 690 1060 410"/>
+              <path class="thread thread-c" d="M-50 350 C160 20 350 170 500 520 S820 590 1060 80"/>
+              <path class="thread thread-d" d="M-40 620 C220 260 360 700 560 210 S850 130 1050 560"/>
+            </svg>
+            <span class="cover-orbit orbit-one"></span><span class="cover-orbit orbit-two"></span>
+            <span class="cover-monogram">DO</span>
+            <span class="cover-brandmark brandmark-one">DESI<br>OFFICIALS</span><span class="cover-brandmark brandmark-two">DO®</span><span class="cover-brandmark brandmark-three">D · O</span>
+            <span class="cover-atom atom-one"><i></i><i></i><i></i><b></b></span><span class="cover-atom atom-two"><i></i><i></i><i></i><b></b></span>
+            <span class="cover-star star-one">✦</span><span class="cover-star star-two">✧</span><span class="cover-star star-three">✳</span><span class="cover-star star-four">✦</span><span class="cover-star star-five">✧</span>
+            <span class="cover-boom"></span>
+          </div>
           <div class="wrap cover-content">
             <p class="eyebrow">${user ? `Welcome back, ${esc(firstName())} · ${esc(user.memberId || "DO ID active")}` : "DESI OFFICIALS · THE NEW FORM"}</p>
             <h1 class="display">Beyond <span>fashion.</span></h1>
