@@ -3211,6 +3211,24 @@ async function handleSellerRoute(request, env, path, method) {
     const sellerPlan = await getSellerPlan(env, seller.id);
     const PLAN_REQUIRED = { error: "Activate the DO Seller plan (₹999 / month) to add and publish listings.", plan_required: true };
 
+    if (path === "/api/seller/media" && method === "POST") {
+      if (!sellerPlan.active) return json(PLAN_REQUIRED, 402);
+      if (!env.DO_MEDIA) return json({ error: "Image storage is not connected yet. You can paste an HTTPS image link for now." }, 503);
+      const form = await request.formData();
+      const file = form.get("image");
+      if (!(file instanceof File) || !file.size) return json({ error: "Choose an image to upload." }, 400);
+      if (file.size > 8 * 1024 * 1024) return json({ error: "Each photo must be 8 MB or smaller." }, 413);
+      const extensions = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif" };
+      const ext = extensions[file.type];
+      if (!ext) return json({ error: "Use a JPG, PNG, WebP or AVIF image." }, 415);
+      const key = "seller/" + seller.id + "/" + randomString(18) + "." + ext;
+      await env.DO_MEDIA.put(key, file.stream(), {
+        httpMetadata: { contentType: file.type, cacheControl: "public, max-age=31536000, immutable" },
+        customMetadata: { sellerId: seller.id }
+      });
+      return json({ success: true, url: "/media/" + key, size: file.size, type: file.type }, 201);
+    }
+
     if (path === "/api/seller/collab" && method === "POST") {
       if (!sellerPlan.active) return json({ ...PLAN_REQUIRED, error: "Activate the DO Seller plan (₹999 / month) to unlock your DO collab theme." }, 402);
       const body = await readJSON(request);
@@ -3422,10 +3440,27 @@ async function handleAdminSellerRoute(request, env, path, method, adminUser) {
    MAIN REQUEST ROUTER
 ========================================= */
 
+async function serveSellerMedia(request, env, path) {
+  if (request.method !== "GET" || !env.DO_MEDIA) return new Response("Not found", { status: 404 });
+  const key = path.slice("/media/".length);
+  if (!/^seller\/[A-Za-z0-9_-]{8,80}\/[A-Za-z0-9_-]{12,40}\.(?:jpg|png|webp|avif)$/.test(key)) return new Response("Not found", { status: 404 });
+  const object = await env.DO_MEDIA.get(key);
+  if (!object) return new Response("Not found", { status: 404 });
+  const headers = new Headers();
+  object.writeHttpMetadata(headers);
+  headers.set("Cache-Control", "public, max-age=31536000, immutable");
+  headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("Content-Disposition", "inline");
+  if (object.httpEtag) headers.set("ETag", object.httpEtag);
+  return new Response(object.body, { headers });
+}
+
 async function handleRequest(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
   const method = request.method.toUpperCase();
+
+  if (path.startsWith("/media/seller/")) return serveSellerMedia(request, env, path);
 
   /* Product studio and the old studio stub are for DO administrators only. */
   if (STUDIO_PATHS.has(path)) {
