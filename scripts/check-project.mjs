@@ -386,9 +386,9 @@ for (const p of ["/studio", "/studio.html", "/studio/", "/store/admin", "/store/
   assert.ok(config.assets?.run_worker_first?.includes(p), "Studio path must run through the Worker gate: " + p);
 }
 assert.ok(worker.includes("STUDIO_PATHS.has(path)") && worker.includes("return studioGate(request, env)") && worker.includes('"/admin/?next=studio"'), "Studio must be gated server-side for admins only");
-assert.ok(!front.includes("Admin studio") && !front.includes('href="/seller.html"'), "Customer footer must not expose the dormant Seller Hub");
-assert.ok(!frontApp.includes('"/seller.html"') && !frontApp.includes("seller-plan-card"), "Customer navigation and membership must not promote Seller Hub");
-assert.ok(readFileSync("seller.html","utf8").includes('<meta name="robots" content="noindex,nofollow">'), "Dormant Seller Hub must not be indexed");
+assert.ok(!front.includes("Admin studio") && front.includes('href="/seller.html"'), "Customer footer must expose the Seller Hub");
+assert.ok(frontApp.includes('"/seller.html"'), "Customer menu must expose Seller Hub");
+assert.ok(readFileSync("seller.html","utf8").includes('<meta name="robots" content="index,follow">'), "Seller Hub must be discoverable");
 assert.ok(readFileSync("studio.js","utf8").includes('location.replace("/admin/?next=studio")'), "Studio must also check admin role in the browser");
 assert.ok(worker.includes('MEMBER_ID_PREFIX = "DO2026-"') && worker.includes("do_sequences") && worker.includes("member_id_history"), "DO IDs must be sequential DO2026-N with history kept");
 for (const f of ["seller.html", "seller.js", "seller.css", "img/unique-do.webp", "img/unique-do-poster.webp", "migrations/0007_do_ids_and_sellers.sql", "migrations/0008_seller_plans_terms.sql", "terms.html", "img/do-upi-qr.webp"]) assert.ok(existsSync(f), "Missing " + f);
@@ -397,6 +397,8 @@ for (const f of ["seller.html", "seller.js", "seller.css", "img/unique-do.webp",
   assert.match(w, /function doUpiId\(env\)\s*\{\s*return String\(env\.UPI_ID \|\| ""\)\.trim\(\);\s*\}/, "UPI destination must come from the Cloudflare UPI_ID secret");
   assert.ok(!/DO_UPI_ID\s*=/.test(w), "A personal UPI address must never be hardcoded in Worker source");
   assert.match(w, /seller_m1: \{[^}]*price: 999/, "DO Seller plan must be ₹999");
+  assert.match(w, /const DEFAULT_SELLER_COMMISSION = 5;/, "Default seller commission must be 5 percent");
+  assert.ok(w.includes("UPDATE sellers SET commission_pct = 5"), "Existing seller commissions must be normalized to 5 percent");
   assert.ok(w.includes("api\\/shops") && w.includes("TERMS_REQUIRED_ERROR"), "Seller shops and terms enforcement must exist");
   for (const f of ["store.js", "membership.js", "seller.js"]) assert.ok(readFileSync(f, "utf8").includes("accept_terms"), f + " must send accept_terms");
   assert.ok(readFileSync("terms.html", "utf8").includes("Rakesh Kumar"), "Terms must name the owner");
@@ -404,4 +406,4 @@ for (const f of ["seller.html", "seller.js", "seller.css", "img/unique-do.webp",
 assert.ok(frontApp.includes("img/unique-do.webp") && frontApp.includes("/assets/images/7.gif") && readFileSync("store.js","utf8").includes('"/api/bids"'), "Unique DO bid stage must use 7.gif and place bids in-store");
 assert.ok(worker.includes('"/api/admin/sellers"') && adminSource.includes("loadSellers") && readFileSync("admin/index.html","utf8").includes("loadSellers"), "Admin panels must review sellers and listings");
 assert.ok(readFileSync("seller.html","utf8").includes('src="/seller.js"') || readFileSync("seller.html","utf8").includes('src="seller.js"'), "Seller hub must load seller.js");
-console.log("PASS brand direction: Seller Hub is unlinked/noindex, seller APIs remain isolated, DO2026 IDs and Unique DO 7.gif bid stage");
+console.log("PASS brand direction: Seller Hub is linked/indexable, 5% commission, DO2026 IDs and Unique DO 7.gif bid stage");
