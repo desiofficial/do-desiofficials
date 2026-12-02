@@ -45,8 +45,11 @@ def run_existing_production_base():
     after = db.execute("SELECT type,name,tbl_name,sql FROM sqlite_master WHERE type IN ('table','index') AND name NOT LIKE 'sqlite_%' ORDER BY type,name").fetchall()
     assert before == after, "0001 must be a schema no-op on an existing production base"
     assert db.execute("SELECT COUNT(*) FROM membership_payments WHERE id='keep-payment'").fetchone()[0] == 1
-    for path in FILES[1:]:
+    for path in FILES[1:-1]:
         apply(db, path)
+    db.execute("INSERT INTO sellers (id, customer_id, shop_name, shop_slug, phone, city, pincode, upi_id, commission_pct, created_at) VALUES ('seller-test', 'keep-customer', 'Test Shop', 'test-shop', '9876543210', 'Jaipur', '302001', 'seller@upi', 10, '2026-12-02')")
+    apply(db, FILES[-1])
+    assert db.execute("SELECT commission_pct FROM sellers WHERE id='seller-test'").fetchone()[0] == 5, "0009 must convert existing seller commission to 5 percent"
     tables = app_tables(db)
     assert len(tables) == 34, f"existing base + 0002–0009 expected 34 application tables, got {len(tables)}"
     ids = dict(db.execute("SELECT id, member_id FROM customers"))
