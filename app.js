@@ -18,10 +18,26 @@
     { id: "monsoon", name: "Monsoon", tag: "Seasonal", mood: "Wet-street green and rain-grey with a fresh mint flash. Calm, cool and made for the rainy-season drop.", sw: ["#0b1714", "#e3efe9", "#6ff0bf", "#1e332d"], names: ["Forest", "Mist", "Mint", "Moss"] },
     { id: "holi", name: "Holi", tag: "Playful", mood: "A bright day theme on warm cream, with gulaal magenta and turmeric yellow. Loud, happy and colourful.", sw: ["#fff7ec", "#1d1320", "#e0218a", "#ffc21a"], names: ["Cream", "Plum", "Gulaal", "Haldi"] },
     { id: "concrete", name: "Concrete", tag: "Brutalist", mood: "Raw cement grey, hard black lines and safety orange. Industrial and built for utility and cargo drops.", sw: ["#e2e0db", "#141414", "#ff5a1f", "#c9c6bf"], names: ["Cement", "Tar", "Safety", "Slab"] },
-    { id: "nightmarket", name: "Night Market", tag: "After dark", mood: "Purple neon street-food glow with hot magenta and an electric-blue edge. For late-night launch parties.", sw: ["#120a24", "#f1eaff", "#ff3df0", "#4d7cff"], names: ["Violet", "Lilac", "Neon", "Electric"] }
+    { id: "nightmarket", name: "Night Market", tag: "After dark", mood: "Purple neon street-food glow with hot magenta and an electric-blue edge. For late-night launch parties.", sw: ["#120a24", "#f1eaff", "#ff3df0", "#4d7cff"], names: ["Violet", "Lilac", "Neon", "Electric"] },
+    { id: "rose", name: "Rose Quartz", tag: "Soft luxe", mood: "Warm blush, rosewood and a polished pink accent.", sw: ["#24151b", "#fff0f2", "#f08aa8", "#70404f"], names: ["Rosewood", "Blush", "Quartz", "Berry"] },
+    { id: "ocean", name: "Deep Ocean", tag: "Cool blue", mood: "Midnight navy, sea-glass and bright aqua.", sw: ["#071b2b", "#e6f6ff", "#31c5e8", "#17445d"], names: ["Abyss", "Foam", "Aqua", "Tide"] },
+    { id: "forest", name: "Forest Club", tag: "Earthy", mood: "Pine green, warm linen and leaf green.", sw: ["#102019", "#edf4e9", "#91c96b", "#314b39"], names: ["Pine", "Linen", "Leaf", "Bark"] },
+    { id: "lavender", name: "Lavender Haze", tag: "Dream", mood: "Soft lilac with violet highlights and deep ink.", sw: ["#171326", "#f4efff", "#b69aff", "#45386b"], names: ["Ink", "Cloud", "Lilac", "Iris"] },
+    { id: "ember", name: "Ember", tag: "Warm energy", mood: "Charcoal, ember orange and warm copper.", sw: ["#1d100d", "#fff0e6", "#ff7548", "#643525"], names: ["Charcoal", "Ash", "Ember", "Copper"] },
+    { id: "arctic", name: "Arctic Ice", tag: "Clean", mood: "Ice-white surfaces with glacier blue and slate.", sw: ["#eaf3f7", "#14232d", "#2499c7", "#c5d9e3"], names: ["Ice", "Slate", "Glacier", "Frost"] },
+    { id: "cobalt", name: "Cobalt Club", tag: "Electric", mood: "Deep cobalt, clean white and sharp electric blue.", sw: ["#0c1230", "#f0f3ff", "#587bff", "#27376f"], names: ["Night", "Cloud", "Cobalt", "Denim"] },
+    { id: "cocoa", name: "Cocoa Atelier", tag: "Warm neutral", mood: "Espresso brown, oat milk and caramel.", sw: ["#211711", "#f6eee4", "#c88c54", "#594033"], names: ["Espresso", "Oat", "Caramel", "Walnut"] },
+    { id: "sand", name: "Desert Sand", tag: "Natural", mood: "Sandstone, chalk and terracotta.", sw: ["#eee3d2", "#2b2119", "#c36e43", "#c8b397"], names: ["Sand", "Ink", "Clay", "Dune"] },
+    { id: "cyber", name: "Cyber Lime", tag: "Future", mood: "Deep black, acid lime and laser teal.", sw: ["#090f0b", "#efffe9", "#b8ff00", "#1c4230"], names: ["Blackout", "Mist", "Laser", "Circuit"] },
+    { id: "ruby", name: "Ruby Velvet", tag: "Statement", mood: "Velvet burgundy with ruby red and soft pearl.", sw: ["#250c17", "#fff0f0", "#ef4567", "#64243b"], names: ["Burgundy", "Pearl", "Ruby", "Wine"] },
+    { id: "jade", name: "Jade Dynasty", tag: "Heritage", mood: "Deep jade, pale jade and antique gold.", sw: ["#0d211c", "#e9f5ed", "#63c6a2", "#b9954b"], names: ["Jade", "Porcelain", "Mint", "Antique gold"] }
   ];
-  const JACKET_HUES = { frequency: 0, studio: 0, jaipur: 325, chrome: 185, diwali: 32, monsoon: 115, holi: 285, concrete: 18, nightmarket: 245 };
-  function syncJacketTheme() { document.documentElement.style.setProperty("--do-jacket-hue", (JACKET_HUES[S.theme()] ?? 0) + "deg"); }
+  const JACKET_HUES = { frequency: 0, studio: 0, jaipur: 325, chrome: 185, diwali: 32, monsoon: 115, holi: 285, concrete: 18, nightmarket: 245, rose: 340, ocean: 190, forest: 105, lavender: 265, ember: 18, arctic: 195, cobalt: 225, cocoa: 28, sand: 24, cyber: 75, ruby: 345, jade: 145 };
+  function syncJacketTheme() {
+    const theme = S.theme();
+    document.documentElement.style.setProperty("--do-jacket-hue", (JACKET_HUES[theme] ?? 0) + "deg");
+    document.documentElement.dataset.jacketTheme = theme;
+  }
   syncJacketTheme();
 
   /* ---------- Storefront experiences (layouts) ---------- */
@@ -29,7 +45,24 @@
     { id: "drop", name: "Drop", desc: "The default. Bold campaign hero, quick-add size buttons and a stock-aware grid.", wf: "hero" },
     { id: "editorial", name: "Editorial", desc: "Magazine feel. Serif headlines, big images, no boxes. Best for lookbooks and new collections.", wf: "editorial" },
     { id: "hype", name: "Hype grid", desc: "Sneaker-drop style. Dense square grid, mono labels and a live drop timer. Shows more products at once.", wf: "dense" },
-    { id: "swipe", name: "Swipe", desc: "Thumb-first. Products sit in side-scrolling rails with big cards, like stories. Great on phones.", wf: "rail" }
+    { id: "swipe", name: "Swipe", desc: "Thumb-first. Products sit in side-scrolling rails with big cards, like stories. Great on phones.", wf: "rail" },
+    { id: "split", name: "Split Screen", desc: "Large campaign image beside a clean product column.", wf: "editorial" },
+    { id: "mosaic", name: "Mosaic", desc: "An editorial collage with varied product-card sizes.", wf: "dense" },
+    { id: "catalog", name: "Classic Catalog", desc: "Structured catalogue rows, clear prices and compact product details.", wf: "dense" },
+    { id: "gallery", name: "Gallery Wall", desc: "Large image-led cards with generous breathing room.", wf: "editorial" },
+    { id: "minimal", name: "Minimal", desc: "Quiet borders, restrained type and product-first whitespace.", wf: "editorial" },
+    { id: "brutal", name: "Brutalist", desc: "Hard edges, strong outlines and high-contrast typography.", wf: "dense" },
+    { id: "soft", name: "Soft Forms", desc: "Rounded cards, softer surfaces and friendly controls.", wf: "rail" },
+    { id: "luxe", name: "Luxury Maison", desc: "Serif headlines, fine rules and a premium editorial rhythm.", wf: "editorial" },
+    { id: "sport", name: "Sport Performance", desc: "Energetic typography, tight spacing and technical product cards.", wf: "dense" },
+    { id: "mono", name: "Mono Type", desc: "Monospaced labels and precise grid geometry.", wf: "dense" },
+    { id: "neon", name: "Neon Pulse", desc: "Dark panels, luminous accents and sharp product frames.", wf: "hero" },
+    { id: "archive", name: "Archive", desc: "Numbered collection labels, ruled dividers and a curated catalogue.", wf: "editorial" },
+    { id: "runway", name: "Runway", desc: "Oversized campaign moments and dramatic product photography.", wf: "editorial" },
+    { id: "story", name: "Story Rail", desc: "Horizontal, thumb-friendly product storytelling.", wf: "rail" },
+    { id: "compact", name: "Compact Grid", desc: "More products per screen with efficient card spacing.", wf: "dense" },
+    { id: "showcase", name: "Product Showcase", desc: "Tall product imagery and spacious product information.", wf: "hero" },
+    { id: "asym", name: "Asymmetric", desc: "An off-balance editorial grid for a distinctive storefront.", wf: "dense" }
   ];
 
   /* ---------- Shell ---------- */
@@ -277,7 +310,7 @@
   function uniqueStage(p, cls = "", withThumbs = false) {
     const live = p && p.auctionEnd && new Date(p.auctionEnd) > new Date();
     return `<figure class="u-stage ${cls}" data-stage>
-      <picture class="u-media"><source media="(prefers-reduced-motion: reduce)" srcset="img/unique-do-poster.webp"><source srcset="img/unique-do.webp" type="image/webp"><img src="/assets/images/7.gif" alt="Unique DO neon trim tech shell, rotating front to back" width="379" height="508" data-stage-main></picture>
+      <picture class="u-media"><source media="(prefers-reduced-motion: reduce)" srcset="img/unique-do-poster.webp"><img src="/assets/images/7.gif" alt="Unique DO neon trim tech shell, rotating front to back" width="379" height="508" data-stage-main data-do-jacket></picture>
       <span class="u-ring" aria-hidden="true"></span>
       <figcaption class="u-hud"><span class="u-live ${live ? "" : "off"}"><i></i>${live ? "Live bid" : p ? "Auction closed" : "Next drop"}</span>
         ${p ? `<span class="u-price"><small>${S.priceInfo(p).label}</small>${S.inr(S.priceInfo(p).amount)}</span>` : `<span class="u-price"><small>Unique DO</small>One of one</span>`}</figcaption>
@@ -302,10 +335,9 @@
   function bindStage() {
     $$("[data-stage]").forEach(st => st.addEventListener("click", e => {
       const b = e.target.closest("[data-view]"); if (!b) return;
-      const img = $("[data-stage-main]", st); const src = st.querySelector("source[type]");
-      $$("[data-view]", st).forEach(x => x.setAttribute("aria-pressed", String(x === b)));
-      if (b.dataset.view === "spin") { if (src) src.srcset = "img/unique-do.webp"; img.src = "/assets/images/7.gif"; }
-      else { if (src) src.srcset = b.dataset.view; img.src = b.dataset.view; }
+      const img = $("[data-stage-main]", st);
+      $("[data-view]", st).forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+      img.src = b.dataset.view === "spin" ? "/assets/images/7.gif" : b.dataset.view;
     }));
   }
   function bindBid(p) {
@@ -372,7 +404,7 @@
     </div></section>
 
     <section class="section"><div class="wrap split">
-      <div class="reveal"><p class="eyebrow">04 · Make it yours</p><h2 class="display">Your store, your mood.</h2><p>${THEMES.length} colour themes and ${LAYOUTS.length} store layouts. Try Pink City for a Jaipur night or Hype grid to see everything at once.</p><div class="hero-actions"><button class="btn" data-open-style>Change the style</button><button class="btn ghost" data-surprise>Surprise me</button></div><p class="note" style="margin-top:12px">Tip: press <kbd>/</kbd> anywhere to search.</p></div>
+      <div class="reveal"><p class="eyebrow">04 · Make it yours</p><h2 class="display">Your store, your mood.</h2><p>${THEMES.length} colour themes and ${LAYOUTS.length} storefront layouts. Mix any palette with any layout, then see the Unique DO jacket preview respond to your colour choice.</p><div class="hero-actions"><button class="btn" data-open-style>Change the style</button><button class="btn ghost" data-surprise>Surprise me</button></div><p class="note" style="margin-top:12px">Tip: press <kbd>/</kbd> anywhere to search.</p></div>
       <img src="img/beyond.webp" alt="Beyond Fashion campaign artwork" loading="lazy" class="reveal">
     </div></section>`;
   }
