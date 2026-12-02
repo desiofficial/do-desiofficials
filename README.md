@@ -9,7 +9,7 @@ The DO storefront is a Cloudflare Worker with static assets, a D1 database, Goog
 - `worker.js` — Worker API, authentication, product and order routes
 - `assets/images/` — product and brand imagery
 - `assets/css/` and `assets/js/` — storefront experience layers
-- `migrations/` — ordered D1 schema and payment migrations (0001–0009)
+- `migrations/` — ordered D1 schema and payment migrations (0001–0010)
 - `seed-preview.sql` — visibly labelled TEST catalogue data for Preview only
 - `wrangler.jsonc` — Worker configuration (production D1 and Preview binding)
 - `wrangler.preview-migrations.jsonc` — isolated Preview D1 migration target
@@ -36,7 +36,7 @@ npm run test:migrations
 npx wrangler deploy --dry-run
 ```
 
-The migration tests use temporary in-memory SQLite databases. They cover both a completely empty Preview database and an existing production base schema: 0001 creates the base on empty DB, is a schema/data no-op on an existing base, and 0002–0009 apply cleanly in both cases, including the five-percent seller commission update.
+The migration tests use temporary in-memory SQLite databases. They cover both a completely empty Preview database and an existing production base schema: 0001 creates the base on empty DB, is a schema/data no-op on an existing base, and 0002–0010 apply cleanly in both cases, including the five-percent seller commission update and optional product back-image field.
 
 ## Preview database: required order
 
@@ -49,11 +49,17 @@ npm run migrate:preview
 npm run seed:preview
 ```
 
-The migration command applies 0001–0009 to Preview. The seed command has a hard-coded safety gate: it verifies the Preview config database name and refuses the production `wrangler.jsonc` path. It inserts three clearly labelled TEST products with the fallback IDs `do-001`, `do-002`, and `do-003`, plus test stock for S, M, L, XL and XXL.
+The migration command applies 0001–0010 to Preview. The seed command has a hard-coded safety gate: it verifies the Preview config database name and refuses the production `wrangler.jsonc` path. It inserts three clearly labelled TEST products with the fallback IDs `do-001`, `do-002`, and `do-003`, plus test stock for S, M, L, XL and XXL.
 
 **Never run `seed-preview.sql` against production. Never point `wrangler.preview-migrations.jsonc` at the production database.** The seed data is test-only and should never be promoted to production.
 
 See `PREVIEW-TESTING.md` for the full Preview checkout/payment/admin/expiry verification sequence and the separate production migration command. Production migration is a later, explicit operation after Preview has passed; it is not run by these scripts.
+
+## Seller product photo storage
+
+Seller front/back image uploads use Cloudflare R2 through the `DO_MEDIA` binding. Before testing uploads in Preview, create two R2 buckets in the same Cloudflare account: `do-product-media-test` and `do-product-media`. The Wrangler configuration maps Preview to the test bucket and production to the production bucket. Do not copy production seller images into the Preview bucket. Uploads accept JPG, PNG, WebP or AVIF up to 8 MB each. Public image URLs are served by the Worker under `/media/seller/`; sellers must have an approved shop and active ₹999 plan to upload.
+
+Create the buckets from Cloudflare Dashboard → R2 Object Storage → Create bucket, or with `npx wrangler r2 bucket create do-product-media-test` and `npx wrangler r2 bucket create do-product-media` after selecting the correct account.
 
 ## Runtime configuration
 
