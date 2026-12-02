@@ -3084,7 +3084,11 @@ const COLLAB_TEMPLATES = {
   frequency: { label: "Frequency", bg: "#07090a", ink: "#f2f6ea" },
   studio: { label: "Studio White", bg: "#f4f2ee", ink: "#111111" },
   heritage: { label: "Desi Heritage", bg: "#2a0f12", ink: "#fbecd6" },
-  chrome: { label: "Midnight Chrome", bg: "#0d1020", ink: "#e8ecff" }
+  chrome: { label: "Midnight Chrome", bg: "#0d1020", ink: "#e8ecff" },
+  desert: { label: "Desert Modern", bg: "#261b13", ink: "#fff0d8" },
+  editorial: { label: "Editorial", bg: "#f7f4ed", ink: "#24201d" },
+  arcade: { label: "Arcade Neon", bg: "#160d25", ink: "#f6edff" },
+  botanical: { label: "Botanical", bg: "#10251c", ink: "#e6f4e8" }
 };
 
 function validateCollab(body) {
