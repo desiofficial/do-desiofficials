@@ -3410,12 +3410,10 @@ async function handleAdminSellerRoute(request, env, path, method, adminUser) {
       if (!next) return json({ error: "Unknown action." }, 400);
       const note = cleanText(body.note, 300) || null;
       if (next === "rejected" && !note) return json({ error: "Add a short reason so the seller knows what to fix." }, 400);
-      const pct = body.commission_pct === undefined ? null : Number(body.commission_pct);
-      if (pct !== null && (!Number.isInteger(pct) || pct < 0 || pct > 50)) return json({ error: "Commission must be 0–50%." }, 400);
       const result = await env.DB.prepare(`
-        UPDATE sellers SET status = ?, admin_note = ?, commission_pct = COALESCE(?, commission_pct), decided_at = ?, updated_at = ?
+        UPDATE sellers SET status = ?, admin_note = ?, commission_pct = 5, decided_at = ?, updated_at = ?
         WHERE id = ?
-      `).bind(next, note, pct, new Date().toISOString(), new Date().toISOString(), id).run();
+      `).bind(next, note, new Date().toISOString(), new Date().toISOString(), id).run();
       if (!result.meta?.changes) return json({ error: "Seller not found." }, 404);
       console.log("seller decision", { id, next, by: adminUser.email });
       return json({ success: true, status: next });
