@@ -385,7 +385,7 @@ console.log("PASS asset exclusions: build files and database migrations are not 
 
 // Regression suite updated for the public tracking test after the welcome gate.
 
-/* Admin-only studio, independent-brand navigation, DO2026 IDs and Unique DO 7.gif bid stage. */
+/* Admin-only studio, seller marketplace navigation, DO2026 IDs and Unique DO 7.gif bid stage. */
 for (const p of ["/studio", "/studio.html", "/studio/", "/store/admin", "/store/admin.html"]) {
   assert.ok(config.assets?.run_worker_first?.includes(p), "Studio path must run through the Worker gate: " + p);
 }
@@ -394,7 +394,9 @@ assert.ok(!front.includes("Admin studio") && front.includes('href="/seller.html"
 assert.ok(frontApp.includes('"/seller.html"'), "Customer menu must expose Seller Hub");
 assert.ok(readFileSync("seller.html","utf8").includes('<meta name="robots" content="index,follow">'), "Seller Hub must be discoverable");
 assert.ok(readFileSync("seller.js","utf8").includes('name="front_upload"') && readFileSync("seller.js","utf8").includes('name="back_upload"'), "Seller editor must offer front and back photo uploads");
-assert.ok(worker.includes('path === "/api/seller/media"') && worker.includes("file.size > 8 * 1024 * 1024") && worker.includes("env.DO_MEDIA.put"), "Seller media upload must enforce size/type limits and use R2");
+assert.ok(worker.includes('path === "/api/seller/media"') && worker.includes("file.size > 8 * 1024 * 1024") && worker.includes("env.DO_MEDIA.put") && worker.includes("isJpeg") && worker.includes("isAvif"), "Seller media upload must enforce size/type/content checks and use R2");
+assert.ok(["desert", "editorial", "arcade", "botanical"].every(id => readFileSync("seller.js", "utf8").includes(id) && worker.includes(id) && frontApp.includes(id)), "Eight seller storefront templates must be supported across editor, API and public shop");
+assert.ok(!readFileSync("admin.html", "utf8").includes("commission_pct??10") && readFileSync("admin.html", "utf8").includes("Approve · 5%"), "Admin seller approval must use the fixed five percent commission");
 assert.ok(readFileSync("studio.js","utf8").includes('location.replace("/admin/?next=studio")'), "Studio must also check admin role in the browser");
 assert.ok(worker.includes('MEMBER_ID_PREFIX = "DO2026-"') && worker.includes("do_sequences") && worker.includes("member_id_history"), "DO IDs must be sequential DO2026-N with history kept");
 for (const f of ["seller.html", "seller.js", "seller.css", "img/unique-do.webp", "img/unique-do-poster.webp", "migrations/0007_do_ids_and_sellers.sql", "migrations/0008_seller_plans_terms.sql", "migrations/0009_seller_commission_five_percent.sql", "migrations/0010_product_back_image.sql", "terms.html", "img/do-upi-qr.webp"]) assert.ok(existsSync(f), "Missing " + f);
