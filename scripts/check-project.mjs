@@ -496,6 +496,18 @@ assert.ok(robotsTxt.includes("Sitemap: https://desiofficials.com/sitemap.xml") &
 for (const url of ["https://desiofficials.com/", "https://desiofficials.com/seller.html", "https://desiofficials.com/terms.html", "https://desiofficials.com/classic/", "https://desiofficials.com/sitemap.html"]) assert.ok(sitemapXml.includes("<loc>" + url + "</loc>"), "XML sitemap must include " + url);
 assert.ok(htmlSitemap.includes('href="/classic/"') && htmlSitemap.includes('href="/seller.html"') && htmlSitemap.includes('href="/terms.html"'), "Human-readable sitemap must link to public site sections");
 assert.ok(sellMetaCheck(), "Seller Hub must declare its canonical URL");
+
+const uniqueDoPage = readFileSync("unique-do.html", "utf8");
+const workerConfig = readFileSync("wrangler.jsonc", "utf8");
+assert.ok(uniqueDoPage.includes('<link rel="canonical" href="https://desiofficials.com/unique-do.html">') && uniqueDoPage.includes("NOT MADE TO") && uniqueDoPage.includes("Unique DO"), "Unique DO must have its own canonical, crawlable brand-story page");
+assert.ok(htmlSitemap.includes('href="/unique-do.html"'), "Human-readable sitemap must link the Unique DO brand page");
+assert.ok(sitemapXml.includes("<loc>https://desiofficials.com/unique-do.html</loc>"), "Static XML sitemap must include the Unique DO brand page");
+assert.ok(workerConfig.includes('"\\/product\\/*"') || workerConfig.includes('"/product/*"'), "Cloudflare must route clean product URLs through the Worker");
+assert.ok(workerConfig.includes('"/sitemap.xml"'), "Cloudflare must route the dynamic sitemap through the Worker");
+assert.ok(worker.includes('path === "/sitemap.xml"') && worker.includes("function servePublicSitemap") && worker.includes("publicSeoProducts"), "Worker must generate a live product sitemap");
+assert.ok(worker.includes("function serveSeoProductPage") && worker.includes("const seoProductMatch = path.match(") && worker.includes('rel="canonical"'), "Published products must have server-rendered canonical SEO pages");
+assert.ok(worker.includes("p.status = 'live'") && worker.includes("julianday(p.auction_end)") && worker.includes("seller_plans"), "SEO discovery must exclude drafts, auction listings and inactive seller listings");
+
 function sellMetaCheck(){const s=readFileSync("seller.html","utf8");return s.includes('rel="canonical" href="https://desiofficials.com/seller.html"') && s.includes('property="og:url" content="https://desiofficials.com/seller.html"')}
 
 console.log("PASS SEO: canonical brand identity, structured data, robots and XML/HTML sitemaps");
