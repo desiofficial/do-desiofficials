@@ -184,7 +184,13 @@
   async function doSignOut() { closeAcctMenu(); await S.signOut(); toast("Signed out. See you soon."); if (location.hash.startsWith("#/account")) location.hash = "#/"; }
   document.addEventListener("auth:change", e => {
     const was = user; user = e.detail; renderAuthUI();
-    if (user && !was) { toast(`Welcome, ${firstName()}`); if (pendingAfterSignIn) { const go = pendingAfterSignIn; pendingAfterSignIn = null; location.hash = go; } }
+    if (user && !was) {
+      toast(`Welcome, ${firstName()}`);
+      if (pendingAfterSignIn) { const go = pendingAfterSignIn; pendingAfterSignIn = null; location.hash = go; }
+      S.recordVisit().then(async () => {
+        try { user = await S.me(); renderAuthUI(); render(true); } catch { /* retain the current profile */ }
+      });
+    }
     render(true);
   });
   let pendingAfterSignIn = null;
@@ -783,7 +789,8 @@
       const a = S.savedAddress() || {};
       body.innerHTML = `<div class="acct-grid"><div class="panel-box">
         <h3 class="h3">Profile</h3>
-        <dl class="dl"><dt>Name</dt><dd>${esc(user.name)}</dd><dt>Email</dt><dd>${esc(user.email || "—")}</dd><dt>Sign-in</dt><dd>Google</dd></dl>
+        <dl class="dl"><dt>DO ID</dt><dd>${esc(user.memberId || "—")}</dd><dt>Name</dt><dd>${esc(user.name)}</dd><dt>Email</dt><dd>${esc(user.email || "—")}</dd><dt>Sign-in</dt><dd>Google</dd><dt>Login count</dt><dd>${Number(user.loginCount || 0)}</dd><dt>Site visits</dt><dd>${Number(user.visitCount || 0)}</dd></dl>
+        <p class="note" style="margin-top:10px">Visit count records one visit per signed-in browser tab session. DO does not use this counter to track anonymous browsing.</p>
         <h3 class="h3" style="margin-top:24px">Saved address</h3>
         <form class="form" id="addrForm" style="margin-top:10px">
           <div class="two"><div class="field"><label for="an">Name</label><input id="an" name="name" value="${esc(a.name || user.name)}"></div><div class="field"><label for="ap">Mobile</label><input id="ap" name="phone" inputmode="numeric" maxlength="10" value="${esc(a.phone || "")}"></div></div>
@@ -885,6 +892,10 @@
     app.innerHTML = `<div class="wrap" style="padding:48px var(--pad)">${skeletonGrid(4)}</div>`;
     const mode = await S.init();
     try { [catalog, user] = await Promise.all([S.products(), S.me()]); } catch (e) { catalog = catalog || []; toast("Couldn't load products"); }
+    if (mode === "live" && user) {
+      await S.recordVisit();
+      try { user = await S.me(); } catch { /* retain the signed-in profile */ }
+    }
     if (mode === "demo") { const b = $("#modeBanner"); b.hidden = false; b.innerHTML = "<b>Preview mode</b> · products, sign-in and orders are saved on this device. On the live Worker this store uses your real D1 catalogue and Google sign-in."; }
     renderAuthUI(); updateCount(); updateSaved(); render(false);
     closeSplash(false);
