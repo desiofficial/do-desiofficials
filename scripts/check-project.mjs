@@ -462,6 +462,8 @@ for (const f of ["seller.html", "seller.js", "seller.css", "img/unique-do.webp",
   assert.ok(readFileSync("terms.html", "utf8").includes("Rakesh Kumar"), "Terms must name the owner");
 }
 assert.ok(frontApp.includes('img src="/assets/images/7.gif"') && frontApp.includes("data-do-jacket") && readFileSync("store.js","utf8").includes('"/api/bids"'), "Unique DO stage must render the themed 7.gif directly");
+assert.ok(frontApp.includes('data-cover-slide=') && (frontApp.match(/data-cover-slide=/g)||[]).length>=1 && frontApp.includes("function bindHomeCarousel") && frontApp.includes("setInterval(() => show(active + 1), 6500)"), "Home cover must include the seven-slide carousel with autoplay and controls");
+assert.ok(readFileSync("styles.css","utf8").includes(".do-cover") && readFileSync("styles.css","utf8").includes("@media(max-width:860px)") && readFileSync("styles.css","utf8").includes("var(--accent)"), "DO cover must be responsive and use the active theme accent");
 assert.ok(worker.includes('"/api/admin/sellers"') && adminSource.includes("loadSellers") && readFileSync("admin/index.html","utf8").includes("loadSellers"), "Admin panels must review sellers and listings");
 assert.ok(readFileSync("seller.html","utf8").includes('src="/seller.js"') || readFileSync("seller.html","utf8").includes('src="seller.js"'), "Seller hub must load seller.js");
 console.log("PASS brand direction: Seller Hub is linked/indexable, 5% commission, DO2026 IDs and Unique DO 7.gif bid stage");
