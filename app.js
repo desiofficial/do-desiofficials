@@ -701,11 +701,15 @@
     const lvl = levelName(m?.membership?.level);
     const active = m?.membership?.active_paid || m?.membership?.status === "ACTIVE";
     const since = fmtDate(m?.customer?.created_at || user.joined);
+    const email = user.email || m?.customer?.email || "Email unavailable";
+    const logins = Math.max(0, Number(user.loginCount ?? m?.customer?.login_count ?? 0) || 0);
+    const visits = Math.max(0, Number(user.visitCount ?? m?.customer?.visit_count ?? 0) || 0);
     const bars = Array.from(memberId.replace(/\W/g, "")).map((ch, i) => `<i style="height:${30 + (ch.charCodeAt(0) * 7 + i * 13) % 70}%"></i>`).join("");
     return `<div class="id-card">
       <div class="idc-top"><span class="logo-mark idc-logo" role="img" aria-label="DO"></span><span class="pill ${active ? "ok" : "info"}">${esc(lvl)}${active ? " · Active" : ""}</span></div>
-      <div class="idc-name">${esc(user.name)}</div>
+      <div class="idc-identity"><div class="idc-name">${esc(user.name || "DO Member")}</div><div class="idc-email" title="${esc(email)}">${esc(email)}</div></div>
       <div class="idc-row"><div><span>Member ID</span><b>${esc(memberId)}</b></div><div><span>Since</span><b>${esc(since || "Today")}</b></div></div>
+      <div class="idc-activity" aria-label="Account activity"><div><span>Logins</span><b>${logins.toLocaleString("en-IN")}</b></div><div><span>Site visits</span><b>${visits.toLocaleString("en-IN")}</b></div></div>
       <div class="idc-bars" aria-hidden="true">${bars}</div>
     </div>`;
   }
