@@ -15,8 +15,6 @@
     "run_worker_first": [
       "/api/*",
       "/auth/*",
-      "/product/*",
-      "/sitemap.xml",
       "/media/*",
       "/assets/images/unique1/*",
       "/studio",
