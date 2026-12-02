@@ -158,7 +158,7 @@ try {
       return route.fulfill({status:201,contentType:"application/json",body:JSON.stringify({id:"b".repeat(24),ts:new Date().toISOString(),total:1499,lines:[],status:"awaiting_payment",upi:{id:"test@example",name:"DO"}})});
     }
     if (url.pathname === "/api/products") return route.fulfill({ status:200, contentType:"application/json", body:JSON.stringify([
-      { id:"browser-test-tee", name:"Browser Test Tee", code:"DO-TEST-001", price:1499, desc:"Headless storefront test product", status:"live", sizes:["S","M","L"], stock_by_size:{S:3,M:2,L:1}, images:["assets/images/3.png"] },
+      { id:"browser-test-tee", name:"Browser Test Tee", code:"DO-TEST-001", price:1499, desc:"Headless storefront test product", status:"live", sizes:["S","M","L"], stock_by_size:{S:3,M:2,L:1}, image_url:"assets/images/3.png", back_image_url:"assets/images/4.png", images:["assets/images/3.png"] },
       { id:"do-001", name:"Full-Sleeve T-Shirt", code:"DO-001", price:4999, status:"live", sizes:["S","M","L","XL","XXL"], images:["assets/images/3.png"] },
       { id:"do-002", name:"Joggers", code:"DO-002", price:9999, status:"live", sizes:["S","M","L","XL","XXL"], images:["assets/images/4.png"] },
       { id:"do-003", name:"Signature Hoodie", code:"DO-003", price:11999, status:"live", sizes:["S","M","L","XL","XXL"], images:["assets/images/5.png"] }
@@ -179,6 +179,10 @@ try {
   await page.locator("#productGrid .card").first().waitFor({ state:"visible" });
   assert.equal(await page.locator("#productGrid .card").count(), 4, "Collection grid must render all API products");
   await page.locator("#productGrid .card").first().click();
+  assert.equal(await page.locator("#productTurn [data-product-side]").count(), 2, "Seller front/back images must render two-view product controls");
+  await page.locator("#productTurn [data-product-side=back]").click();
+  assert.ok((await page.locator("#productTurn [data-turn-image]").getAttribute("src")).endsWith("assets/images/4.png"), "Back-view control must switch to the seller back photo");
+  await page.locator("#productTurn [data-product-side=front]").click();
   const availableSize = page.locator("#pSizes button:not([disabled])").first();
   await availableSize.click();
   assert.equal(await availableSize.getAttribute("aria-pressed"), "true", "A size must become selected");
