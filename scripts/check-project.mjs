@@ -114,7 +114,7 @@ assert.ok(worker.includes("login_count = COALESCE(login_count, 0) + 1") && worke
 assert.ok(worker.includes('path === "/api/visit" && method === "POST"') && worker.includes("visit_count = COALESCE(visit_count, 0) + 1"), "Authenticated site visits must be counted by the Worker");
 assert.ok(worker.includes("loginCount: Number(user.loginCount || 0)") && worker.includes("visitCount: Number(user.visitCount || 0)"), "The signed-in profile API must return the member's own counters");
 assert.ok(frontApp.includes('class="idc-email"') && frontApp.includes('class="idc-activity"') && frontApp.includes("user.loginCount") && frontApp.includes("user.visitCount"), "DO ID card must show email and activity counters");
-assert.ok(frontCss.includes(".idc-email") && frontCss.includes(".idc-activity"), "DO ID card activity details must be styled");
+assert.ok(styleCss.includes(".idc-email") && styleCss.includes(".idc-activity"), "DO ID card activity details must be styled");
 assert.ok(sharedStore.includes('sessionStorage.getItem("do-visit-recorded")') && sharedStore.includes('sessionStorage.removeItem("do-visit-recorded")'), "Visits must be deduplicated per browser tab session and reset at sign-out");
 assert.ok(frontApp.includes("Login count") && frontApp.includes("Site visits") && frontApp.includes("DO does not use this counter to track anonymous browsing"), "The account profile must show counters and explain the tracking scope");
 
