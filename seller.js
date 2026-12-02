@@ -77,7 +77,7 @@
         <h1>Your label.<br><span>DO's crowd.</span></h1>
         <p class="lede">Open a shop on DO — Desi Officials with the same DO ID you shop with. List your streetwear, reach DO members across India and get paid by UPI.</p>
         <div class="row"><a class="sh-btn" href="/auth/google?mode=seller">Start selling · sign in with Google</a><a class="sh-btn ghost" href="#how">How it works</a></div>
-        <ul class="sh-perks"><li><b>₹999</b><span>DO Seller plan / month</span></li><li><b>10%</b><span>Commission per sale</span></li><li><b>UPI</b><span>Payouts to your UPI ID</span></li></ul>
+        <ul class="sh-perks"><li><b>₹999</b><span>DO Seller plan / month</span></li><li><b>5%</b><span>Commission per sale</span></li><li><b>UPI</b><span>Payouts to your UPI ID</span></li></ul>
       </div>
       <div class="sh-hero-art" aria-hidden="true"><div class="sh-mock"><div class="sh-mock-top"><i></i><i></i><i></i></div><div class="sh-mock-kpis"><span><small>Net earnings</small><b>₹48,320</b></span><span><small>To ship</small><b>6</b></span><span><small>Live</small><b>18</b></span></div><div class="sh-mock-bars">${[40, 62, 48, 80, 66, 92, 74].map(h => `<i style="height:${h}%"></i>`).join("")}</div><p>Sample dashboard</p></div></div>
     </section>
@@ -90,7 +90,7 @@
       </ol></section>
     <section class="sh-sec"><h2>Questions</h2><div class="sh-faq">
       <details><summary>Who can sell on DO?</summary><p>Anyone with a DO ID and original products: independent labels, print shops, thrift curators and makers. Copies of other brands are not allowed.</p></details>
-      <details><summary>What does it cost?</summary><p>The DO Seller plan is ₹999 for 30 days, paid by UPI. It lets you list products, opens your public shop page and unlocks your own DO × your-label collab theme. DO also keeps a commission on each paid order (10% by default, shown in your hub) and settles the rest to your UPI ID.</p></details>
+      <details><summary>What does it cost?</summary><p>The DO Seller plan is ₹999 for 30 days, paid by UPI. It lets you list products, opens your public shop page and unlocks your own DO × your-label collab theme. DO also keeps a commission on each paid order (5% commission on each paid sale) and settles the rest to your UPI ID.</p></details>
       <details><summary>What is a collab theme?</summary><p>A shop page design with the DO logo next to your label's name: pick a template, your accent colour, a headline and a tagline. The DO logo is licensed to you only inside your DO shop page while your plan is active (see the <a class="sh-link" href="/terms.html#collab">Terms</a>).</p></details>
       <details><summary>Who handles payments?</summary><p>Buyers pay DO through UPI and the DO team verifies each payment. You never have to chase a buyer for money.</p></details>
       <details><summary>Can I sell Unique DO auction pieces?</summary><p>Unique DO one-of-ones are DO's own drops. Sellers list regular buy-now products.</p></details>
@@ -224,7 +224,7 @@
           <label class="fld full"><span>Photo link</span><input name="image_url" value="${esc(v.image_url)}" required placeholder="https://…/front.jpg" inputmode="url"><small class="hint">Paste an HTTPS image link (square or 4:5 works best).</small><small class="err" data-err="image_url"></small></label>
           <label class="fld full"><span>Description</span><textarea name="description" rows="4" maxlength="4000" placeholder="Fabric, GSM, fit, wash care…">${esc(v.description)}</textarea></label>
           <fieldset class="fld full"><legend>Stock by size</legend><div class="sizes">${SIZES.map(sz => `<label><span>${sz}</span><input type="number" min="0" max="9999" step="1" name="stock_${sz.replace(" ", "_")}" value="${Number((v.stock_by_size || {})[sz] || 0)}"></label>`).join("")}</div><small class="err" data-err="stock"></small></fieldset>
-          <div class="full row"><button class="sh-btn" type="submit">${p ? "Save and send for review" : "Send for DO review"}</button><span class="muted sm">${(state.seller?.commission_pct ?? 10)}% DO commission · you earn <b id="earn">—</b> per piece</span></div>
+          <div class="full row"><button class="sh-btn" type="submit">${p ? "Save and send for review" : "Send for DO review"}</button><span class="muted sm">${(state.seller?.commission_pct ?? 5)}% DO commission · you earn <b id="earn">—</b> per piece</span></div>
         </form>
         <aside class="preview"><p class="eyebrow">Buyer preview</p><div class="pcard"><div class="pimg"><img id="pvImg" alt="" src="${esc(v.image_url)}" onerror="this.style.visibility='hidden'" onload="this.style.visibility='visible'"></div><div class="pbody"><small id="pvCat">${esc(v.category)}</small><b id="pvName">${esc(v.name || "Product name")}</b><span class="by">by ${esc(state.seller?.shop_name || "")}</span><span id="pvPrice" class="pprice"></span></div></div></aside>
       </div>`;
@@ -232,7 +232,7 @@
   function bindEditor(p) {
     const f = $("#prodForm"); if (!f) return;
     const sync = () => {
-      const price = Number(f.elements.price.value || 0), mrp = Number(f.elements.mrp.value || 0), pct = state.seller?.commission_pct ?? 10;
+      const price = Number(f.elements.price.value || 0), mrp = Number(f.elements.mrp.value || 0), pct = state.seller?.commission_pct ?? 5;
       $("#pvName").textContent = f.elements.name.value || "Product name"; $("#pvCat").textContent = f.elements.category.value;
       $("#pvPrice").innerHTML = price ? inr(price) + (mrp > price ? ` <s>${inr(mrp)}</s> <em>${Math.round((1 - price / mrp) * 100)}% off</em>` : "") : "₹ —";
       $("#earn").textContent = price ? inr(Math.round(price * (100 - pct) / 100)) : "—";
