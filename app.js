@@ -382,14 +382,12 @@
     const c = params.get("c") || "all"; const q = (params.get("q") || "").trim().toLowerCase(); const sort = params.get("s") || "new";
     const availability = params.get("availability") || "all";
     const source = params.get("source") || "all";
-    const kind = params.get("kind") || "all";
     const matchesQuery = p => !q || (p.name + " " + p.category + " " + p.description + " " + (p.sellerName || "")).toLowerCase().includes(q);
     let list = catalog.filter(p =>
       (c === "all" || slug(p.category) === c) &&
       matchesQuery(p) &&
       (availability !== "stock" || S.totalStock(p) > 0) &&
-      (source === "all" || (source === "do" ? !p.sellerName : !!p.sellerName)) &&
-      (kind === "all" || (kind === "auction" ? isAuction(p) : !isAuction(p))
+      (source === "all" || (source === "do" ? !p.sellerName : !!p.sellerName))
     );
     const pr = p => S.priceInfo(p).amount;
     const cmp = { new: (a, b) => String(b.createdAt).localeCompare(String(a.createdAt)), low: (a, b) => pr(a) - pr(b), high: (a, b) => pr(b) - pr(a), stock: (a, b) => S.totalStock(b) - S.totalStock(a) }[sort];
@@ -405,7 +403,6 @@
         <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr-only">Search</span><input id="q" type="search" placeholder="Search hoodies, joggers…" value="${esc(params.get("q") || "")}"></label>
         <label><span class="sr-only">Availability</span><select class="sort" id="availabilityFilter" aria-label="Availability"><option value="all" ${availability === "all" ? "selected" : ""}>All availability</option><option value="stock" ${availability === "stock" ? "selected" : ""}>In stock only</option></select></label>
         <label><span class="sr-only">Seller</span><select class="sort" id="sourceFilter" aria-label="Seller"><option value="all" ${source === "all" ? "selected" : ""}>All sellers</option><option value="do" ${source === "do" ? "selected" : ""}>DO originals</option><option value="sellers" ${source === "sellers" ? "selected" : ""}>Independent sellers</option></select></label>
-        <label><span class="sr-only">Product type</span><select class="sort" id="kindFilter" aria-label="Product type"><option value="all" ${kind === "all" ? "selected" : ""}>All types</option><option value="buy" ${kind === "buy" ? "selected" : ""}>Buy now</option><option value="auction" ${kind === "auction" ? "selected" : ""}>Unique DO auctions</option></select></label>
         <label><span class="sr-only">Sort</span><select class="sort" id="sort">
           <option value="new" ${sort === "new" ? "selected" : ""}>Newest</option><option value="low" ${sort === "low" ? "selected" : ""}>Price: low to high</option><option value="high" ${sort === "high" ? "selected" : ""}>Price: high to low</option><option value="stock" ${sort === "stock" ? "selected" : ""}>Most in stock</option></select></label>
       </div>
@@ -418,7 +415,6 @@
     const updateFilter = (key, value) => { const p = new URLSearchParams(params); value && value !== "all" ? p.set(key, value) : p.delete(key); location.hash = "#/shop?" + p; };
     $("#availabilityFilter")?.addEventListener("change", e => updateFilter("availability", e.target.value));
     $("#sourceFilter")?.addEventListener("change", e => updateFilter("source", e.target.value));
-    $("#kindFilter")?.addEventListener("change", e => updateFilter("kind", e.target.value));
     $("#sort")?.addEventListener("change", e => updateFilter("s", e.target.value));
   }
 
