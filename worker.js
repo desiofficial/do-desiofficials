@@ -3218,6 +3218,8 @@ async function handleSellerRoute(request, env, path, method) {
     if (path === "/api/seller/media" && method === "POST") {
       if (!sellerPlan.active) return json(PLAN_REQUIRED, 402);
       if (!env.DO_MEDIA) return json({ error: "Image storage is not connected yet. You can paste an HTTPS image link for now." }, 503);
+      const requestBytes = Number(request.headers.get("Content-Length") || 0);
+      if (requestBytes > 9 * 1024 * 1024) return json({ error: "Each photo must be 8 MB or smaller." }, 413);
       const form = await request.formData();
       const file = form.get("image");
       if (!(file instanceof File) || !file.size) return json({ error: "Choose an image to upload." }, 400);
@@ -3225,8 +3227,14 @@ async function handleSellerRoute(request, env, path, method) {
       const extensions = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif" };
       const ext = extensions[file.type];
       if (!ext) return json({ error: "Use a JPG, PNG, WebP or AVIF image." }, 415);
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const isJpeg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+      const isPng = bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+      const isWebp = String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" && String.fromCharCode(...bytes.slice(8, 12)) === "WEBP";
+      const isAvif = String.fromCharCode(...bytes.slice(4, 12)).includes("ftypavif") || String.fromCharCode(...bytes.slice(4, 12)).includes("ftypavis");
+      if (!(file.type === "image/jpeg" && isJpeg || file.type === "image/png" && isPng || file.type === "image/webp" && isWebp || file.type === "image/avif" && isAvif)) return json({ error: "The selected file does not match its image type." }, 415);
       const key = "seller/" + seller.id + "/" + randomString(18) + "." + ext;
-      await env.DO_MEDIA.put(key, file.stream(), {
+      await env.DO_MEDIA.put(key, bytes, {
         httpMetadata: { contentType: file.type, cacheControl: "public, max-age=31536000, immutable" },
         customMetadata: { sellerId: seller.id }
       });
