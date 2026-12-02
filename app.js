@@ -363,38 +363,29 @@
     const viewed = S.viewed().map(byId).filter(Boolean).slice(0, 4);
     const lay = S.layout();
     const nextDrop = unique?.auctionEnd || new Date(Date.now() + 3 * 864e5).toISOString();
-    const fallbackImage = "img/hero-model.webp";
-    const slides = [
-      { kicker: "DESI OFFICIALS · THE NEW FORM", title: "Beyond <span>fashion.</span>", copy: "Don't follow the drop. Become it. Discover limited streetwear made to move differently.", image: fallbackImage, alt: "DO streetwear campaign", cta: "Explore the collection", href: "#/shop", mood: "frequency" },
-      { kicker: "01 / THE SIGNATURE", title: "Wear your <span>frequency.</span>", copy: "A new uniform for people who make their own direction.", image: fallbackImage, alt: "DO signature streetwear look", cta: "Shop the drop", href: "#/shop", mood: "signature" },
-      { kicker: "02 / ONE OF ONE", title: "Never <span>ordinary.</span>", copy: "Unique DO pieces. Individual design. A statement that belongs to one.", image: "img/unique-do.webp", alt: "Unique DO technical jacket", cta: "Discover Unique DO", href: "#/shop?c=unique-do", mood: "unique" },
-      { kicker: "03 / THE MOVEMENT", title: "Made to <span>move.</span>", copy: "Everyday pieces with a sharper point of view. Built around your pace.", image: "img/beyond.webp", alt: "Beyond Fashion campaign artwork", cta: "See the lookbook", href: "#/lookbook", mood: "movement" },
-      { kicker: "04 / THE DROP", title: "Your next <span>favourite.</span>", copy: "Explore the latest pieces from DO Originals and independent creators.", image: featured[0]?.image || fallbackImage, alt: "Featured DO collection piece", cta: "Shop new arrivals", href: "#/shop", mood: "drop" },
-      { kicker: "05 / YOUR IDENTITY", title: "Make it <span>yours.</span>", copy: "Choose your palette. Set your mood. Let the DO experience feel like you.", image: featured[1]?.image || "img/beyond.webp", alt: "DO style and collection preview", cta: "Change your style", href: "#/themes", mood: "identity" },
-      { kicker: "06 / TILL INFINITE", title: "The future is <span>in motion.</span>", copy: "One community. New ideas. A different way to wear what comes next.", image: featured[2]?.image || fallbackImage, alt: "DO campaign collection", cta: "Join the movement", href: "#/account/membership", mood: "future" }
-    ];
+    const coverShades = ["Signal", "Ice", "Pulse", "Heat", "Jade", "Violet", "Pearl"];
     return `
-    <section class="hero do-cover" aria-label="DO featured campaigns">
+    <section class="hero do-cover" aria-label="DO signature cover">
       <div class="cover-slides" data-cover-slides>
-        ${slides.map((slide, index) => `<article class="cover-slide cover-${slide.mood} ${index === 0 ? "is-active" : ""}" data-cover-slide="${index}" aria-hidden="${index !== 0}" style="--cover-image:url('${esc(slide.image)}')">
-          <div class="cover-art"><img src="${esc(slide.image)}" alt="${esc(slide.alt)}" ${index === 0 ? 'fetchpriority="high"' : 'loading="lazy"'}></div>
+        ${coverShades.map((shade, index) => `<article class="cover-slide ${index === 0 ? "is-active" : ""}" data-cover-slide="${index}" aria-hidden="${index !== 0}" style="--cover-step:${index}">
+          <div class="cover-art" aria-hidden="true"><span class="cover-orbit orbit-one"></span><span class="cover-orbit orbit-two"></span><span class="cover-monogram">DO</span><span class="cover-gridline"></span></div>
           <div class="wrap cover-content">
-            <p class="eyebrow">${user && index === 0 ? `Welcome back, ${esc(firstName())} · ${esc(user.memberId || "DO ID active")}` : esc(slide.kicker)}</p>
-            <h1 class="display">${slide.title}</h1>
-            <p class="lede">${esc(slide.copy)}</p>
-            <div class="hero-actions"><a class="btn solid" href="${slide.href}">${esc(slide.cta)} <span aria-hidden="true">↗</span></a>${index === 0 && !user ? '<button class="btn" data-signin>Sign in / Create DO ID</button>' : ""}</div>
-            ${index === 0 ? `<div class="hero-meta"><div><b>${live.length}</b><span>Pieces live</span></div><div><b>${cats}</b><span>Collections</span></div><div><b>UPI</b><span>Fast checkout</span></div></div>` : ""}
+            <p class="eyebrow">${user ? `Welcome back, ${esc(firstName())} · ${esc(user.memberId || "DO ID active")}` : "DESI OFFICIALS · THE NEW FORM"}</p>
+            <h1 class="display">Beyond <span>fashion.</span></h1>
+            <p class="lede">Don't follow the drop. Become it. Limited streetwear, one-of-one designs and a new uniform for people who move differently.</p>
+            <div class="hero-actions"><a class="btn solid" href="#/shop">Explore the collection <span aria-hidden="true">↗</span></a>${user ? '<a class="btn" href="#/account">My DO ID</a>' : '<button class="btn" data-signin>Sign in / Create DO ID</button>'}</div>
+            <div class="hero-meta"><div><b>${live.length}</b><span>Pieces live</span></div><div><b>${cats}</b><span>Collections</span></div><div><b>UPI</b><span>Fast checkout</span></div></div>
           </div>
-          <span class="cover-index" aria-hidden="true">0${index + 1} <i>/ 07</i></span>
+          <span class="cover-index" aria-hidden="true">0${index + 1} <i>/ 07 · ${shade}</i></span>
         </article>`).join("")}
       </div>
-      <div class="cover-controls" aria-label="Campaign slides">
-        <button type="button" class="cover-arrow" data-cover-prev aria-label="Previous slide">←</button>
-        <div class="cover-dots" role="group" aria-label="Choose a campaign slide">${slides.map((slide, index) => `<button type="button" data-cover-dot="${index}" aria-label="Go to slide ${index + 1}" aria-pressed="${index === 0}"><span></span></button>`).join("")}</div>
-        <button type="button" class="cover-arrow" data-cover-next aria-label="Next slide">→</button>
+      <div class="cover-controls" aria-label="Seven DO cover shades">
+        <button type="button" class="cover-arrow" data-cover-prev aria-label="Previous shade">←</button>
+        <div class="cover-dots" role="group" aria-label="Choose a DO cover shade">${coverShades.map((shade, index) => `<button type="button" data-cover-dot="${index}" aria-label="Show ${shade} shade" aria-pressed="${index === 0}"><span></span></button>`).join("")}</div>
+        <button type="button" class="cover-arrow" data-cover-next aria-label="Next shade">→</button>
         <span class="cover-count" data-cover-count>01 / 07</span>
       </div>
-    </section>`;
+    </section>
     <div class="ticker" aria-hidden="true"><div class="ticker-track">${Array(2).fill(["Beyond fashion", "✳", "Limited drops", "✳", "Till infinite", "✳", "Made in India", "✳", "Enter the frequency", "✳"].map(t => `<span>${t}</span>`).join("")).join("")}</div></div>
     ${lay === "hype" ? `<div class="drop-timer"><div class="wrap"><span class="eyebrow">Unique DO auction closes in</span><b data-countdown="${nextDrop}">${timeLeft(nextDrop)}</b><a href="#/shop?c=unique-do" class="btn small solid">View</a></div></div>` : ""}
 
