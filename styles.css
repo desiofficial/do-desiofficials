@@ -958,3 +958,6 @@ button.plan:hover { transform: translateY(-2px); border-color: var(--accent); }
   [data-layout="asym"] .card:nth-child(4n+1) .card-media { aspect-ratio:3/4; }
   [data-layout="story"] .grid:not(.lookbook-grid) { grid-auto-columns:78%; }
 }
+
+/* Explicit default layout token: Drop is the reference storefront grid. */
+[data-layout="drop"] .grid { gap:18px; }
