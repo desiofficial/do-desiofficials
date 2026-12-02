@@ -3508,7 +3508,7 @@ async function publicSeoProducts(env) {
   const result = await env.DB.prepare(
     "SELECT p.slug FROM products p " +
     "WHERE p.status = 'live' " +
-    "AND (p.auction_start IS NULL OR p.auction_end IS NULL OR julianday(p.auction_end) - julianday(p.auction_start) >= 365) " +
+    "AND p.image_url IS NOT NULL AND TRIM(p.image_url) != '' AND (p.auction_start IS NULL OR p.auction_end IS NULL OR julianday(p.auction_end) - julianday(p.auction_start) >= 365) " +
     "AND NOT EXISTS (SELECT 1 FROM seller_products sp JOIN sellers s ON s.id = sp.seller_id " +
     "WHERE sp.product_id = p.id AND (s.status != 'approved' OR sp.review_status != 'approved' " +
     "OR NOT EXISTS (SELECT 1 FROM seller_plans pl WHERE pl.seller_id = s.id AND pl.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')))) " +
@@ -3535,7 +3535,7 @@ async function serveSeoProductPage(env, slug) {
   const product = await env.DB.prepare(
     "SELECT p.*, (SELECT s.shop_name FROM seller_products sp JOIN sellers s ON s.id = sp.seller_id WHERE sp.product_id = p.id) AS seller_name " +
     "FROM products p WHERE p.slug = ? AND p.status = 'live' " +
-    "AND (p.auction_start IS NULL OR p.auction_end IS NULL OR julianday(p.auction_end) - julianday(p.auction_start) >= 365) " +
+    "AND p.image_url IS NOT NULL AND TRIM(p.image_url) != '' AND (p.auction_start IS NULL OR p.auction_end IS NULL OR julianday(p.auction_end) - julianday(p.auction_start) >= 365) " +
     "AND NOT EXISTS (SELECT 1 FROM seller_products sp JOIN sellers s ON s.id = sp.seller_id " +
     "WHERE sp.product_id = p.id AND (s.status != 'approved' OR sp.review_status != 'approved' " +
     "OR NOT EXISTS (SELECT 1 FROM seller_plans pl WHERE pl.seller_id = s.id AND pl.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))))"
@@ -3575,6 +3575,7 @@ async function serveSeoProductPage(env, slug) {
     ? '<p class="seller">Independent DO seller · ' + seoEscape(p.seller_name) + '</p>'
     : '<p class="seller">A DESI OFFICIALS original</p>';
   const priceLine = "₹" + Math.max(0, Number(p.price) || 0).toLocaleString("en-IN");
+  const availabilityLine = stock > 0 ? '<p class="seller">Available in selected sizes</p>' : '<p class="seller">Currently unavailable</p>';
   const html = '<!doctype html><html lang="en-IN"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<title>' + seoEscape(title) + '</title><meta name="description" content="' + seoEscape(metaDescription) + '">' +
@@ -3600,6 +3601,7 @@ async function serveSeoProductPage(env, slug) {
     '<article class="product"><div class="visual"><img src="' + seoEscape(imageUrl) + '" alt="' + seoEscape(name) + '" loading="eager" fetchpriority="high"></div>' +
     '<div><p class="eyebrow">' + seoEscape(category) + '</p><h1>' + seoEscape(name) + '</h1>' + sellerLine +
     '<p class="desc">' + seoEscape(description) + '</p><p class="price">' + priceLine + '</p>' +
+    availabilityLine +
     '<a class="cta" href="/#/p/' + encodeURIComponent(String(p.id || "")) + '">EXPLORE IN DO STORE <span aria-hidden="true">↗</span></a>' +
     '<p class="note"><strong>DESI OFFICIALS — Till infinite.</strong><br>Independent Indian style, original ideas and a community built around distinctive design.</p></div></article></main>' +
     '<footer>DESI OFFICIALS · DO · DISTINCTIVE BY DESIGN</footer></body></html>';
