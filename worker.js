@@ -3241,7 +3241,7 @@ async function handleSellerRoute(request, env, path, method) {
         });
       } catch (error) {
         console.error("Seller media upload failed:", error);
-        return json({ error: "DO image storage is not ready. Create the Preview R2 bucket, then try again." }, 503);
+        return json({ error: "DO image storage is not ready. Check that the configured R2 bucket exists, then try again." }, 503);
       }
       return json({ success: true, url: "/media/" + key, size: file.size, type: file.type }, 201);
     }
