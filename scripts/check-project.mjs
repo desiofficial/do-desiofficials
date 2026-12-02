@@ -315,9 +315,11 @@ try {
   }
   await page.locator('[data-theme-set="rose"]').click();
   await page.goto(baseUrl+"/",{waitUntil:"networkidle"});
-  await page.waitForFunction(() => document.querySelectorAll("[data-cover-slide]").length === 7, { timeout: 45000 });
-  assert.equal(await page.locator("[data-cover-slide]").count(),7,"Homepage must render seven shades of the same coded DO cover");
-  assert.equal(await page.locator(".cover-art img").count(),0,"The reusable cover panel must be coded, not unrelated image slides");
+  const coverImage=page.locator(".do-cover .cover-art img");
+  await coverImage.waitFor({state:"visible"});
+  await page.waitForFunction(() => { const image=document.querySelector(".do-cover .cover-art img"); return !!image && image.complete && image.naturalWidth >= 1000; }, { timeout: 45000 });
+  assert.equal(await coverImage.count(),1,"Homepage must render exactly one DO cover image");
+  assert.ok((await coverImage.getAttribute("src")).endsWith("/assets/images/do-cover.png"),"Homepage cover must load the uploaded DO image");
   const jacket=page.locator("[data-do-jacket]");
   await jacket.waitFor({state:"visible"});
   assert.ok((await jacket.getAttribute("src")).endsWith("/assets/images/7.gif"),"Main Unique DO stage must use the animated GIF");
@@ -465,8 +467,9 @@ for (const f of ["seller.html", "seller.js", "seller.css", "img/unique-do.webp",
   assert.ok(readFileSync("terms.html", "utf8").includes("Rakesh Kumar"), "Terms must name the owner");
 }
 assert.ok(frontApp.includes('img src="/assets/images/7.gif"') && frontApp.includes("data-do-jacket") && readFileSync("store.js","utf8").includes('"/api/bids"'), "Unique DO stage must render the themed 7.gif directly");
-assert.ok(frontApp.includes('data-cover-slide=') && (frontApp.match(/data-cover-slide=/g)||[]).length>=1 && frontApp.includes("function bindHomeCarousel") && frontApp.includes("setInterval(() => show(active + 1), 1000)"), "Home cover must include the seven-slide carousel with autoplay and controls");
-assert.ok(readFileSync("styles.css","utf8").includes(".do-cover") && readFileSync("styles.css","utf8").includes("@media(max-width:860px)") && readFileSync("styles.css","utf8").includes("var(--accent)"), "DO cover must be responsive and use the active theme accent");
+assert.ok(frontApp.includes('src="/assets/images/do-cover.png"') && !frontApp.includes("data-cover-slide") && !frontApp.includes("bindHomeCarousel"), "Homepage must use one static DO cover image without the old carousel");
+assert.ok(existsSync("assets/images/do-cover.png"), "The single DO cover image must exist in the published assets");
+assert.ok(readFileSync("styles.css","utf8").includes(".do-cover .cover-art img") && readFileSync("styles.css","utf8").includes("aspect-ratio:16 / 9") && readFileSync("styles.css","utf8").includes("do-cover-drift"), "DO cover must be responsive with a subtle motion effect");
 assert.ok(worker.includes('"/api/admin/sellers"') && adminSource.includes("loadSellers") && readFileSync("admin/index.html","utf8").includes("loadSellers"), "Admin panels must review sellers and listings");
 assert.ok(readFileSync("seller.html","utf8").includes('src="/seller.js"') || readFileSync("seller.html","utf8").includes('src="seller.js"'), "Seller hub must load seller.js");
 console.log("PASS brand direction: Seller Hub is linked/indexable, 5% commission, DO2026 IDs and Unique DO 7.gif bid stage");
