@@ -328,8 +328,8 @@
     const lay = S.layout();
     const nextDrop = unique?.auctionEnd || new Date(Date.now() + 3 * 864e5).toISOString();
     return `
-    <section class="hero">
-      <div class="hero-media"><img src="img/hero-model.webp" alt="Model in the DO Frequency track jacket and joggers" fetchpriority="high"></div>
+    <section class="hero do-cover">
+      <div class="hero-media"><img src="/assets/images/do-cover.png" alt="DO streetwear campaign model in a neon-green-accented hoodie" fetchpriority="high" decoding="async"></div>
       <div class="wrap">
         <p class="eyebrow">${user ? `Welcome back, ${esc(firstName())} · ${esc(user.memberId || "DO ID active")}` : "Desi Officials · Drop 2026"}</p>
         <h1 class="display">Beyond <span class="accent">fashion.</span></h1>
