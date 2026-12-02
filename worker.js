@@ -3560,14 +3560,7 @@ async function serveSeoProductPage(env, slug) {
     "name": name, "description": description, "image": [imageUrl],
     "sku": String(p.id || slug), "category": category
   };
-  if (!p.seller_name) {
-    schema.brand = { "@type": "Brand", "name": "DESI OFFICIALS" };
-    schema.offers = {
-      "@type": "Offer", "url": canonical, "priceCurrency": "INR",
-      "price": String(Math.max(0, Number(p.price) || 0)),
-      "availability": stock > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock"
-    };
-  }
+  if (!p.seller_name) schema.brand = { "@type": "Brand", "name": "DESI OFFICIALS" };
   const jsonLd = JSON.stringify(schema).replace(/</g, "\\u003c");
   const title = name + " | DESI OFFICIALS (DO)";
   const metaDescription = (description.replace(/\s+/g, " ").trim() || "Discover independent Indian fashion from DESI OFFICIALS.").slice(0, 160);
