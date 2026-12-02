@@ -839,3 +839,13 @@ button.plan:hover { transform: translateY(-2px); border-color: var(--accent); }
 .collab-studio .collab-h { font-weight: 500; }
 .collab-heritage::before { background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--c-acc) 14%, transparent) 0 2px, transparent 2px 18px), radial-gradient(70% 90% at 0 100%, color-mix(in srgb, var(--c-acc) 30%, transparent), transparent 70%); }
 .collab-chrome::before { background: linear-gradient(135deg, color-mix(in srgb, var(--c-acc) 30%, transparent), transparent 45%, color-mix(in srgb, #ffffff 10%, transparent) 70%, transparent); }
+
+
+/* Seller-uploaded front/back product view and theme-linked Unique DO colour preview */
+.product-turn{position:relative;touch-action:pan-y}
+.product-turn img{display:block;width:100%;height:auto;object-fit:contain}
+.product-turn-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 0}
+.product-turn-controls button{border:1px solid var(--line);border-radius:999px;padding:8px 15px;background:transparent;color:var(--ink);font:inherit}
+.product-turn-controls button[aria-pressed=true]{background:var(--accent);color:#111;border-color:var(--accent)}
+.product-turn-controls small{color:var(--muted);font-size:11px}
+.u-media img[data-stage-main]{filter:hue-rotate(var(--do-jacket-hue,0deg)) saturate(1.18);transition:filter .35s ease}
