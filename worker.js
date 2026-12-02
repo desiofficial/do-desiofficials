@@ -3479,6 +3479,137 @@ async function handleAdminSellerRoute(request, env, path, method, adminUser) {
   }
 }
 
+
+/* =========================================
+   PUBLIC SEO PAGES · DO PRODUCT DISCOVERY
+   Only published fixed-price products are indexed here.
+   Unique DO auction listings remain in the DO storefront experience.
+========================================= */
+function seoEscape(value) {
+  return String(value ?? "").replace(/[&<>"']/g, ch => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
+  })[ch]);
+}
+function seoXmlEscape(value) {
+  return String(value ?? "").replace(/[&<>"']/g, ch => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&apos;"
+  })[ch]);
+}
+const SEO_STATIC_URLS = [
+  "https://desiofficials.com/",
+  "https://desiofficials.com/seller.html",
+  "https://desiofficials.com/terms.html",
+  "https://desiofficials.com/classic/",
+  "https://desiofficials.com/sitemap.html",
+  "https://desiofficials.com/unique-do.html"
+];
+async function publicSeoProducts(env) {
+  await ensureDOSchema(env);
+  const result = await env.DB.prepare(
+    "SELECT p.slug FROM products p " +
+    "WHERE p.status = 'live' " +
+    "AND (p.auction_start IS NULL OR p.auction_end IS NULL OR julianday(p.auction_end) - julianday(p.auction_start) >= 365) " +
+    "AND NOT EXISTS (SELECT 1 FROM seller_products sp JOIN sellers s ON s.id = sp.seller_id " +
+    "WHERE sp.product_id = p.id AND (s.status != 'approved' OR sp.review_status != 'approved' " +
+    "OR NOT EXISTS (SELECT 1 FROM seller_plans pl WHERE pl.seller_id = s.id AND pl.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')))) " +
+    "ORDER BY p.created_at DESC"
+  ).all();
+  return (result.results || []).filter(row => /^[a-z0-9-]{1,100}$/.test(String(row.slug || "")));
+}
+async function servePublicSitemap(env) {
+  const products = await publicSeoProducts(env);
+  const urls = SEO_STATIC_URLS.concat(products.map(p => "https://desiofficials.com/product/" + encodeURIComponent(p.slug)));
+  const xml = '<?xml version="1.0" encoding="UTF-8"?>\n' +
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
+    urls.map(url => "  <url><loc>" + seoXmlEscape(url) + "</loc></url>").join("\n") +
+    "\n</urlset>";
+  return new Response(xml, { headers: {
+    "Content-Type": "application/xml; charset=utf-8",
+    "Cache-Control": "public, max-age=300, s-maxage=300",
+    "X-Content-Type-Options": "nosniff"
+  }});
+}
+async function serveSeoProductPage(env, slug) {
+  if (!/^[a-z0-9-]{1,100}$/.test(slug)) return new Response("Not found", { status: 404 });
+  await ensureDOSchema(env);
+  const product = await env.DB.prepare(
+    "SELECT p.*, (SELECT s.shop_name FROM seller_products sp JOIN sellers s ON s.id = sp.seller_id WHERE sp.product_id = p.id) AS seller_name " +
+    "FROM products p WHERE p.slug = ? AND p.status = 'live' " +
+    "AND (p.auction_start IS NULL OR p.auction_end IS NULL OR julianday(p.auction_end) - julianday(p.auction_start) >= 365) " +
+    "AND NOT EXISTS (SELECT 1 FROM seller_products sp JOIN sellers s ON s.id = sp.seller_id " +
+    "WHERE sp.product_id = p.id AND (s.status != 'approved' OR sp.review_status != 'approved' " +
+    "OR NOT EXISTS (SELECT 1 FROM seller_plans pl WHERE pl.seller_id = s.id AND pl.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))))"
+  ).bind(slug).first();
+  if (!product) return new Response("Product not found", {
+    status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "X-Robots-Tag": "noindex" }
+  });
+  const p = (await attachProductInventory(env, [product]))[0];
+  const canonical = "https://desiofficials.com/product/" + encodeURIComponent(slug);
+  const name = String(p.name || "DO product");
+  const description = String(p.description || "Discover this piece from DESI OFFICIALS.").slice(0, 10000);
+  const category = String(p.category || "DO Collection");
+  const imageRaw = String(p.image_url || "/assets/images/do-cover.png");
+  let imageUrl = "https://desiofficials.com/assets/images/do-cover.png";
+  try {
+    if (imageRaw.startsWith("/")) imageUrl = new URL(imageRaw, canonical).toString();
+    else if (/^https:\/\//i.test(imageRaw)) imageUrl = new URL(imageRaw).toString();
+  } catch { /* use safe DO cover fallback */ }
+  const stock = Object.values(p.stock_by_size || {}).reduce((sum, v) => sum + (Number(v) > 0 ? Number(v) : 0), 0);
+  const schema = {
+    "@context": "https://schema.org", "@type": "Product",
+    "name": name, "description": description, "image": [imageUrl],
+    "sku": String(p.id || slug), "category": category
+  };
+  if (!p.seller_name) {
+    schema.brand = { "@type": "Brand", "name": "DESI OFFICIALS" };
+    schema.offers = {
+      "@type": "Offer", "url": canonical, "priceCurrency": "INR",
+      "price": String(Math.max(0, Number(p.price) || 0)),
+      "availability": stock > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock"
+    };
+  }
+  const jsonLd = JSON.stringify(schema).replace(/</g, "\\u003c");
+  const title = name + " | DESI OFFICIALS (DO)";
+  const metaDescription = (description.replace(/\s+/g, " ").trim() || "Discover independent Indian fashion from DESI OFFICIALS.").slice(0, 160);
+  const sellerLine = p.seller_name
+    ? '<p class="seller">Independent DO seller · ' + seoEscape(p.seller_name) + '</p>'
+    : '<p class="seller">A DESI OFFICIALS original</p>';
+  const priceLine = "₹" + Math.max(0, Number(p.price) || 0).toLocaleString("en-IN");
+  const html = '<!doctype html><html lang="en-IN"><head><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<title>' + seoEscape(title) + '</title><meta name="description" content="' + seoEscape(metaDescription) + '">' +
+    '<meta name="robots" content="index,follow,max-image-preview:large"><link rel="canonical" href="' + seoEscape(canonical) + '">' +
+    '<meta property="og:type" content="product"><meta property="og:site_name" content="DESI OFFICIALS">' +
+    '<meta property="og:title" content="' + seoEscape(title) + '"><meta property="og:description" content="' + seoEscape(metaDescription) + '">' +
+    '<meta property="og:url" content="' + seoEscape(canonical) + '"><meta property="og:image" content="' + seoEscape(imageUrl) + '">' +
+    '<meta name="twitter:card" content="summary_large_image"><script type="application/ld+json">' + jsonLd + '</script>' +
+    '<style>:root{color-scheme:dark;--bg:#090b09;--panel:#111611;--line:#263126;--text:#f4f7f1;--muted:#a1aa9e;--accent:#c6ff1a}' +
+    '*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 78% 12%,#233018 0,transparent 34%),var(--bg);color:var(--text);font:16px/1.6 system-ui,-apple-system,Segoe UI,sans-serif}' +
+    'a{color:inherit}.top{border-bottom:1px solid var(--line);padding:18px max(22px,calc((100% - 1160px)/2));display:flex;justify-content:space-between;align-items:center;gap:18px}' +
+    '.brand{font-weight:950;letter-spacing:.16em;text-decoration:none}.brand b{color:var(--accent)}.top small{color:var(--muted);letter-spacing:.12em;text-transform:uppercase}' +
+    'main{max-width:1160px;margin:auto;padding:clamp(28px,6vw,76px) 22px}.crumb{color:var(--muted);font-size:12px;letter-spacing:.16em;text-transform:uppercase;margin-bottom:24px}' +
+    '.product{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(280px,.9fr);gap:clamp(28px,6vw,76px);align-items:center}' +
+    '.visual{background:linear-gradient(145deg,#192119,#080a08);border:1px solid var(--line);padding:14px;position:relative;box-shadow:0 24px 80px #0009}.visual:after{content:"";position:absolute;inset:0;border:1px solid #c6ff1a22;pointer-events:none}' +
+    '.visual img{display:block;width:100%;height:auto;max-height:680px;object-fit:contain}.eyebrow{color:var(--accent);font-size:12px;font-weight:800;letter-spacing:.2em;text-transform:uppercase}' +
+    'h1{font-size:clamp(38px,6vw,76px);line-height:.98;letter-spacing:-.06em;margin:12px 0 18px}.desc{color:#c6cec2;white-space:pre-line}.price{font-size:clamp(28px,4vw,42px);font-weight:850;margin:26px 0 6px}.seller{color:var(--muted);font-size:13px}' +
+    '.cta{display:inline-flex;margin-top:24px;padding:15px 22px;background:var(--accent);color:#080b06;font-weight:900;text-decoration:none;letter-spacing:.04em;align-items:center;gap:18px}.cta:hover{filter:brightness(1.08)}' +
+    '.note{border-top:1px solid var(--line);margin-top:52px;padding-top:20px;color:var(--muted);font-size:13px}.note strong{color:var(--text)}footer{border-top:1px solid var(--line);padding:24px 22px;text-align:center;color:var(--muted);font-size:12px;letter-spacing:.12em}' +
+    '@media(max-width:720px){.product{grid-template-columns:1fr}.top{padding:16px 20px}.visual{padding:8px}h1{font-size:clamp(38px,12vw,58px)}.note{margin-top:34px}}</style></head><body>' +
+    '<header class="top"><a class="brand" href="/">D<b>O</b> / DESI OFFICIALS</a><small>Distinctive by design</small></header>' +
+    '<main><div class="crumb"><a href="/">DO</a> / <a href="/classic/">Store</a> / ' + seoEscape(category) + '</div>' +
+    '<article class="product"><div class="visual"><img src="' + seoEscape(imageUrl) + '" alt="' + seoEscape(name) + '" loading="eager" fetchpriority="high"></div>' +
+    '<div><p class="eyebrow">' + seoEscape(category) + '</p><h1>' + seoEscape(name) + '</h1>' + sellerLine +
+    '<p class="desc">' + seoEscape(description) + '</p><p class="price">' + priceLine + '</p>' +
+    '<a class="cta" href="/#/p/' + encodeURIComponent(String(p.id || "")) + '">EXPLORE IN DO STORE <span aria-hidden="true">↗</span></a>' +
+    '<p class="note"><strong>DESI OFFICIALS — Till infinite.</strong><br>Independent Indian style, original ideas and a community built around distinctive design.</p></div></article></main>' +
+    '<footer>DESI OFFICIALS · DO · DISTINCTIVE BY DESIGN</footer></body></html>';
+  return new Response(html, { headers: {
+    "Content-Type": "text/html; charset=utf-8",
+    "Cache-Control": "public, max-age=120, s-maxage=300",
+    "X-Content-Type-Options": "nosniff"
+  }});
+}
+
 /* =========================================
    MAIN REQUEST ROUTER
 ========================================= */
@@ -3502,6 +3633,17 @@ async function handleRequest(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
   const method = request.method.toUpperCase();
+
+  if (path === "/sitemap.xml" && method === "GET") return servePublicSitemap(env);
+
+  const seoProductMatch = path.match(/^\/product\/([^/]+)\/?$/);
+  if (seoProductMatch && method === "GET") {
+    let seoSlug;
+    try { seoSlug = decodeURIComponent(seoProductMatch[1]); }
+    catch { return new Response("Not found", { status: 404 }); }
+    try { return await serveSeoProductPage(env, seoSlug); }
+    catch (error) { console.error("Public SEO product page failed:", error); return new Response("Temporarily unavailable", { status: 503, headers: { "Retry-After": "60" } }); }
+  }
 
   if (path.startsWith("/media/seller/")) return serveSellerMedia(request, env, path);
 
