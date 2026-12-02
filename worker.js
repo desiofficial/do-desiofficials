@@ -16,10 +16,9 @@ const MEMBERSHIP_PLANS = {
 };
 const DAY_MS = 86400000;
 
-/* DO's UPI ID for every payment on the site (store orders, memberships, seller plans).
-   Taken from the owner's Google Pay QR. A Cloudflare UPI_ID secret is only used if this is emptied. */
-const DO_UPI_ID = "mrlast1997@okhdfcbank";
-function doUpiId(env) { return DO_UPI_ID || String(env.UPI_ID || "").trim(); }
+/* Payment destination is supplied only through the Cloudflare UPI_ID secret.
+   Never commit a personal UPI address or payment identifier to source control. */
+function doUpiId(env) { return String(env.UPI_ID || "").trim(); }
 
 /* Sell on DO: sellers need an active DO Seller plan to list and to keep listings visible. */
 const SELLER_PLANS = {
