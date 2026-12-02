@@ -282,6 +282,7 @@
     },
     async signOut() {
       await detect();
+      try { sessionStorage.removeItem("do-visit-recorded"); } catch { }
       if (mode === "demo") localStorage.removeItem(KEY.user);
       else { try { await fetch("/auth/logout", { method: "POST", credentials: "same-origin" }); } catch { } }
       document.dispatchEvent(new CustomEvent("auth:change", { detail: null }));
