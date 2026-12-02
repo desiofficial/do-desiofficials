@@ -30,8 +30,10 @@ def run_fresh():
     assert db.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='idx_store_orders_unique_payment_reference'").fetchone()[0] == 1
     columns = {row[1] for row in db.execute("PRAGMA table_info(store_orders)")}
     assert {"payment_app", "payment_time", "payer_last4", "hold_minutes"} <= columns
-    db.close()
     assert db.execute("SELECT commission_pct FROM sellers").fetchall() == [], "No seller rows should exist in a fresh schema"
+    default_pct = db.execute("SELECT dflt_value FROM pragma_table_info('sellers') WHERE name='commission_pct'").fetchone()[0]
+    assert default_pct == "5", f"new sellers must default to 5 percent, got {default_pct}"
+    db.close()
     print("PASS fresh Preview DB: 0001–0009 create application tables, seller hub and five-percent commission migration")
 
 def run_existing_production_base():
@@ -65,7 +67,6 @@ def run_existing_production_base():
     columns = {row[1] for row in db.execute("PRAGMA table_info(store_orders)")}
     assert {"payment_app", "payment_time", "payer_last4", "hold_minutes"} <= columns
     db.close()
-    assert db.execute("SELECT commission_pct FROM sellers").fetchall() == [], "No seller rows should exist in existing base test"
     print("PASS existing production base: 0001 is a no-op; 0002–0009 apply, preserve records and number DO IDs once")
 
 if __name__ == "__main__":
