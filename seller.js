@@ -259,7 +259,7 @@
       $("#pvPrice").innerHTML = price ? inr(price) + (mrp > price ? ` <s>${inr(mrp)}</s> <em>${Math.round((1 - price / mrp) * 100)}% off</em>` : "") : "₹ —";
       $("#earn").textContent = price ? inr(Math.round(price * (100 - pct) / 100)) : "—";
       const img = $("#pvImg"); if (img.getAttribute("src") !== f.elements.image_url.value) img.src = f.elements.image_url.value;
-      if (turnImage && !f.elements.back_image_url.value) $(`[data-turn-side="back"]`, f).disabled = true;
+      if (turnImage) { $(`[data-turn-side="back"]`, f).disabled = !f.elements.back_image_url.value; if (turnSide === "front" && f.elements.image_url.value) turnImage.src = f.elements.image_url.value; else if (turnSide === "back" && f.elements.back_image_url.value) turnImage.src = f.elements.back_image_url.value; }
     };
     f.addEventListener("input", sync); sync();
     f.addEventListener("submit", async e => {
