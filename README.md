@@ -21,6 +21,10 @@ The DO storefront is a Cloudflare Worker with static assets, a D1 database, Goog
 - `do-improvements` is the development/Preview branch.
 - Test Preview before promoting changes to `main`. Do not deploy production from the development branch.
 
+## Current product direction
+
+DO is being developed as an independent fashion and lifestyle brand, not as an open seller marketplace. The legacy Seller Hub and seller APIs remain in the repository for now, but are intentionally not linked from the customer storefront and are not part of the active product roadmap. Do not re-promote or expand seller subscriptions, seller commissions, or marketplace workflows without an explicit product decision.
+
 ## Tooling and local checks
 
 Node.js 20 or newer, Python 3 with its standard SQLite module, and the pinned Wrangler/Playwright dependencies are required.
