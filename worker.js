@@ -3234,10 +3234,15 @@ async function handleSellerRoute(request, env, path, method) {
       const isAvif = String.fromCharCode(...bytes.slice(4, 12)).includes("ftypavif") || String.fromCharCode(...bytes.slice(4, 12)).includes("ftypavis");
       if (!(file.type === "image/jpeg" && isJpeg || file.type === "image/png" && isPng || file.type === "image/webp" && isWebp || file.type === "image/avif" && isAvif)) return json({ error: "The selected file does not match its image type." }, 415);
       const key = "seller/" + seller.id + "/" + randomString(18) + "." + ext;
-      await env.DO_MEDIA.put(key, bytes, {
-        httpMetadata: { contentType: file.type, cacheControl: "public, max-age=31536000, immutable" },
-        customMetadata: { sellerId: seller.id }
-      });
+      try {
+        await env.DO_MEDIA.put(key, bytes, {
+          httpMetadata: { contentType: file.type, cacheControl: "public, max-age=31536000, immutable" },
+          customMetadata: { sellerId: seller.id }
+        });
+      } catch (error) {
+        console.error("Seller media upload failed:", error);
+        return json({ error: "DO image storage is not ready. Create the Preview R2 bucket, then try again." }, 503);
+      }
       return json({ success: true, url: "/media/" + key, size: file.size, type: file.type }, 201);
     }
 
