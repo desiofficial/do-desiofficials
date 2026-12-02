@@ -492,6 +492,7 @@ const htmlSitemap = readFileSync("sitemap.html", "utf8");
 assert.ok(homepageHtml.includes('<link rel="canonical" href="https://desiofficials.com/">'), "Homepage must use the chosen canonical domain");
 assert.ok(homepageHtml.includes('"@type": "Organization"') && homepageHtml.includes('"@type": "WebSite"') && homepageHtml.includes('"sameAs"'), "Homepage must describe the official brand and website with structured data");
 assert.ok(homepageHtml.includes("DESI OFFICIALS (DO)") && homepageHtml.includes('name="description"'), "Homepage must have a clear branded title and description");
+assert.ok(homepageHtml.includes('href="/unique-do.html"'), "Homepage footer must expose a crawlable link to the Unique DO story");
 assert.ok(robotsTxt.includes("Sitemap: https://desiofficials.com/sitemap.xml") && robotsTxt.includes("Disallow: /api/"), "Robots policy must publish the sitemap and exclude private API routes");
 for (const url of ["https://desiofficials.com/", "https://desiofficials.com/seller.html", "https://desiofficials.com/terms.html", "https://desiofficials.com/classic/", "https://desiofficials.com/sitemap.html"]) assert.ok(sitemapXml.includes("<loc>" + url + "</loc>"), "XML sitemap must include " + url);
 assert.ok(htmlSitemap.includes('href="/classic/"') && htmlSitemap.includes('href="/seller.html"') && htmlSitemap.includes('href="/terms.html"'), "Human-readable sitemap must link to public site sections");
@@ -507,6 +508,7 @@ assert.ok(workerConfig.includes('"/sitemap.xml"'), "Cloudflare must route the dy
 assert.ok(worker.includes('path === "/sitemap.xml"') && worker.includes("function servePublicSitemap") && worker.includes("publicSeoProducts"), "Worker must generate a live product sitemap");
 assert.ok(worker.includes("function serveSeoProductPage") && worker.includes("const seoProductMatch = path.match(") && worker.includes('rel="canonical"'), "Published products must have server-rendered canonical SEO pages");
 assert.ok(worker.includes("p.status = 'live'") && worker.includes("julianday(p.auction_end)") && worker.includes("seller_plans"), "SEO discovery must exclude drafts, auction listings and inactive seller listings");
+assert.ok(worker.includes("p.image_url IS NOT NULL") && worker.includes("availabilityLine"), "Product SEO pages must use real product imagery and show matching availability");
 
 function sellMetaCheck(){const s=readFileSync("seller.html","utf8");return s.includes('rel="canonical" href="https://desiofficials.com/seller.html"') && s.includes('property="og:url" content="https://desiofficials.com/seller.html"')}
 
