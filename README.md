@@ -23,7 +23,7 @@ The DO storefront is a Cloudflare Worker with static assets, a D1 database, Goog
 
 ## Current product direction
 
-DO is being developed as an independent fashion and lifestyle brand, not as an open seller marketplace. The legacy Seller Hub and seller APIs remain in the repository for now, but are intentionally not linked from the customer storefront and are not part of the active product roadmap. Do not re-promote or expand seller subscriptions, seller commissions, or marketplace workflows without an explicit product decision.
+DO combines its independent fashion and lifestyle brand with an open seller marketplace. Sellers can create a DO seller ID, build a branded storefront using paid themes and templates, and list products with no per-listing fee. Seller storefront access costs ₹999 per month and DO charges 5% commission on paid product sales. DO is not a delivery partner; sellers remain responsible for fulfilment and customer coordination under the seller policies.
 
 ## Tooling and local checks
 
