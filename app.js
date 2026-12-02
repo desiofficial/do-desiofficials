@@ -379,8 +379,18 @@
 
   function shop(params) {
     const cats = [...new Set(catalog.map(p => p.category))];
-    const c = params.get("c") || "all"; const q = (params.get("q") || "").toLowerCase(); const sort = params.get("s") || "new";
-    let list = catalog.filter(p => (c === "all" || slug(p.category) === c) && (!q || (p.name + " " + p.category + " " + p.description).toLowerCase().includes(q)));
+    const c = params.get("c") || "all"; const q = (params.get("q") || "").trim().toLowerCase(); const sort = params.get("s") || "new";
+    const availability = params.get("availability") || "all";
+    const source = params.get("source") || "all";
+    const kind = params.get("kind") || "all";
+    const matchesQuery = p => !q || (p.name + " " + p.category + " " + p.description + " " + (p.sellerName || "")).toLowerCase().includes(q);
+    let list = catalog.filter(p =>
+      (c === "all" || slug(p.category) === c) &&
+      matchesQuery(p) &&
+      (availability !== "stock" || S.totalStock(p) > 0) &&
+      (source === "all" || (source === "do" ? !p.sellerName : !!p.sellerName)) &&
+      (kind === "all" || (kind === "auction" ? isAuction(p) : !isAuction(p))
+    );
     const pr = p => S.priceInfo(p).amount;
     const cmp = { new: (a, b) => String(b.createdAt).localeCompare(String(a.createdAt)), low: (a, b) => pr(a) - pr(b), high: (a, b) => pr(b) - pr(a), stock: (a, b) => S.totalStock(b) - S.totalStock(a) }[sort];
     list.sort(cmp);
@@ -393,6 +403,9 @@
           ${cats.map(x => `<a class="chip" href="${link("c", slug(x))}" aria-pressed="${c === slug(x)}">${esc(x)}</a>`).join("")}
         </div>
         <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr-only">Search</span><input id="q" type="search" placeholder="Search hoodies, joggers…" value="${esc(params.get("q") || "")}"></label>
+        <label><span class="sr-only">Availability</span><select class="sort" id="availabilityFilter" aria-label="Availability"><option value="all" ${availability === "all" ? "selected" : ""}>All availability</option><option value="stock" ${availability === "stock" ? "selected" : ""}>In stock only</option></select></label>
+        <label><span class="sr-only">Seller</span><select class="sort" id="sourceFilter" aria-label="Seller"><option value="all" ${source === "all" ? "selected" : ""}>All sellers</option><option value="do" ${source === "do" ? "selected" : ""}>DO originals</option><option value="sellers" ${source === "sellers" ? "selected" : ""}>Independent sellers</option></select></label>
+        <label><span class="sr-only">Product type</span><select class="sort" id="kindFilter" aria-label="Product type"><option value="all" ${kind === "all" ? "selected" : ""}>All types</option><option value="buy" ${kind === "buy" ? "selected" : ""}>Buy now</option><option value="auction" ${kind === "auction" ? "selected" : ""}>Unique DO auctions</option></select></label>
         <label><span class="sr-only">Sort</span><select class="sort" id="sort">
           <option value="new" ${sort === "new" ? "selected" : ""}>Newest</option><option value="low" ${sort === "low" ? "selected" : ""}>Price: low to high</option><option value="high" ${sort === "high" ? "selected" : ""}>Price: high to low</option><option value="stock" ${sort === "stock" ? "selected" : ""}>Most in stock</option></select></label>
       </div>
@@ -402,14 +415,22 @@
   function bindShop(params) {
     const q = $("#q"); let t;
     q?.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => { const p = new URLSearchParams(params); q.value ? p.set("q", q.value) : p.delete("q"); history.replaceState(null, "", "#/shop?" + p); render(true); }, 220); });
-    $("#sort")?.addEventListener("change", e => { const p = new URLSearchParams(params); p.set("s", e.target.value); location.hash = "#/shop?" + p; });
+    const updateFilter = (key, value) => { const p = new URLSearchParams(params); value && value !== "all" ? p.set(key, value) : p.delete(key); location.hash = "#/shop?" + p; };
+    $("#availabilityFilter")?.addEventListener("change", e => updateFilter("availability", e.target.value));
+    $("#sourceFilter")?.addEventListener("change", e => updateFilter("source", e.target.value));
+    $("#kindFilter")?.addEventListener("change", e => updateFilter("kind", e.target.value));
+    $("#sort")?.addEventListener("change", e => updateFilter("s", e.target.value));
   }
 
   function pdp(id) {
     const p = byId(id);
     if (!p) return `<div class="wrap"><div class="empty" style="margin:80px 0"><b>That product isn't available</b><a class="accent" href="#/shop">Back to the shop</a></div></div>`;
     const sizes = S.sizesOf(p); const auction = isAuction(p); const pi = S.priceInfo(p);
-    const related = catalog.filter(x => x.id !== p.id && !isAuction(x)).slice(0, 3);
+    const related = catalog.filter(x => x.id !== p.id && !isAuction(x))
+      .sort((a, b) => {
+        const aSame = a.category === p.category ? 0 : 1, bSame = b.category === p.category ? 0 : 1;
+        return aSame - bSame || Math.abs(S.priceInfo(a).amount - S.priceInfo(p).amount) - Math.abs(S.priceInfo(b).amount - S.priceInfo(p).amount);
+      }).slice(0, 3);
     return `<div class="wrap"><p class="crumbs"><a href="#/shop">Shop</a> / <a href="#/shop?c=${slug(p.category)}">${esc(p.category)}</a> / ${esc(p.name)}</p>
     <div class="pdp">
       <div class="pdp-media">${auction ? uniqueStage(p, "", true) : `<div class="main product-turn" id="productTurn"><img data-turn-image src="${esc(p.image)}" alt="${esc(p.name)} front view">${p.backImage ? `<div class="product-turn-controls"><button type="button" data-product-side="front" aria-pressed="true">Front</button><button type="button" data-product-side="back" aria-pressed="false">Back</button><small>Drag the photo or tap to switch views</small></div>` : ""}</div>`}</div>
