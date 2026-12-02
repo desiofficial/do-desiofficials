@@ -325,7 +325,33 @@ async function requireAdmin(request, env) {
    CUSTOMER DATABASE
 ========================================= */
 
+/* Customer activity counters: aggregate totals only; no IP, device fingerprint, or page history. */
+let customerMetricsReady = null;
+async function ensureCustomerMetricsSchema(env) {
+  if (!env.DB) return;
+  if (!customerMetricsReady) {
+    customerMetricsReady = (async () => {
+      const info = await env.DB.prepare("PRAGMA table_info(customers)").all();
+      const columns = new Set((info.results || []).map(column => column.name));
+      for (const [name, definition] of [
+        ["login_count", "INTEGER NOT NULL DEFAULT 0"],
+        ["visit_count", "INTEGER NOT NULL DEFAULT 0"],
+        ["last_visit_at", "TEXT"]
+      ]) {
+        if (columns.has(name)) continue;
+        try {
+          await env.DB.prepare(`ALTER TABLE customers ADD COLUMN ${name} ${definition}`).run();
+        } catch (error) {
+          if (!String(error.message || "").toLowerCase().includes("duplicate column")) throw error;
+        }
+      }
+    })().catch(error => { customerMetricsReady = null; throw error; });
+  }
+  return customerMetricsReady;
+}
+
 async function saveGoogleCustomer(env, googleUser) {
+  await ensureCustomerMetricsSchema(env);
   const email = String(
     googleUser.email || ""
   ).toLowerCase();
@@ -376,7 +402,8 @@ async function saveGoogleCustomer(env, googleUser) {
         email = ?,
         email_verified = 1,
         profile_photo_url = ?,
-        last_login_at = CURRENT_TIMESTAMP
+        last_login_at = CURRENT_TIMESTAMP,
+        login_count = COALESCE(login_count, 0) + 1
       WHERE id = ?
     `).bind(
       collectorId,
@@ -409,11 +436,12 @@ async function saveGoogleCustomer(env, googleUser) {
       account_status,
       created_at,
       profile_photo_url,
-      last_login_at
+      last_login_at,
+      login_count
     )
     VALUES (
       ?, ?, ?, ?, 1, 'active',
-      CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP
+      CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP, 1
     )
   `).bind(
     customerId,
@@ -3533,6 +3561,7 @@ async function handleRequest(request, env) {
   /* CURRENT USER */
 
   if (path === "/api/me" && method === "GET") {
+    await ensureCustomerMetricsSchema(env);
     const user = await getCurrentUser(request, env);
 
     if (!user) {
@@ -3543,8 +3572,12 @@ async function handleRequest(request, env) {
 
     let memberId = null;
     try {
-      const row = await env.DB.prepare("SELECT member_id FROM customers WHERE id = ?").bind(user.customerId).first();
+      const row = await env.DB.prepare("SELECT member_id, full_name, email, login_count, visit_count FROM customers WHERE id = ?").bind(user.customerId).first();
       memberId = row?.member_id || null;
+      user.name = row?.full_name || user.name;
+      user.email = row?.email || user.email;
+      user.loginCount = Number(row?.login_count || 0);
+      user.visitCount = Number(row?.visit_count || 0);
     } catch { /* member ID is optional in this response */ }
 
     return json({
@@ -3555,11 +3588,25 @@ async function handleRequest(request, env) {
         name: user.name,
         picture: user.picture,
         memberId,
+        loginCount: Number(user.loginCount || 0),
+        visitCount: Number(user.visitCount || 0),
         role: env.ADMIN_EMAILS && isAdmin(user.email, env)
           ? "admin"
           : "customer"
       }
     });
+  }
+
+  /* One count per authenticated browser tab session. */
+  if (path === "/api/visit" && method === "POST") {
+    if (!checkOrigin(request)) return json({ error: "Invalid request origin." }, 403);
+    const auth = await requireCustomer(request, env);
+    if (auth.error) return auth.error;
+    await ensureCustomerMetricsSchema(env);
+    await env.DB.prepare(
+      "UPDATE customers SET visit_count = COALESCE(visit_count, 0) + 1, last_visit_at = CURRENT_TIMESTAMP WHERE id = ?"
+    ).bind(auth.user.customerId).run();
+    return json({ success: true });
   }
 
   /* LOGOUT */
