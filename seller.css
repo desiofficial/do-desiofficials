@@ -274,3 +274,9 @@ ul.perks span { color: var(--muted); font-size: 13.5px; }
 .turn-controls button{flex:1;border:1px solid var(--line,#555);background:transparent;color:inherit;border-radius:999px;padding:9px 12px}
 .turn-controls button[aria-pressed=true]{background:var(--accent,#c6ff1a);color:#111;border-color:transparent}
 .turn-controls button:disabled{opacity:.4}
+
+
+.collab-desert::before{background:radial-gradient(80% 90% at 100% 100%,color-mix(in srgb,var(--c-acc) 30%,transparent),transparent 70%),repeating-linear-gradient(0deg,transparent 0 22px,color-mix(in srgb,var(--c-acc) 7%,transparent) 22px 23px)}
+.collab-editorial{border-radius:4px}.collab-editorial .collab-h{font-family:Georgia,serif;font-weight:500;letter-spacing:-.04em;text-transform:none}.collab-editorial::before{background:linear-gradient(120deg,transparent 45%,color-mix(in srgb,var(--c-acc) 18%,transparent))}
+.collab-arcade::before{background:linear-gradient(135deg,color-mix(in srgb,var(--c-acc) 28%,transparent),transparent 55%),repeating-linear-gradient(90deg,transparent 0 34px,color-mix(in srgb,var(--c-acc) 8%,transparent) 34px 35px)}
+.collab-botanical::before{background:radial-gradient(70% 90% at 0 100%,color-mix(in srgb,var(--c-acc) 30%,transparent),transparent 70%),radial-gradient(60% 70% at 100% 0,rgba(255,255,255,.08),transparent 65%)}
