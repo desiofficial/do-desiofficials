@@ -212,7 +212,7 @@
 
   /* ---------- Add / edit listing ---------- */
   function editor(p) {
-    const v = p || { name: "", category: CATEGORIES[0], price: "", mrp: "", image_url: "", description: "", stock_by_size: {} };
+    const v = p || { name: "", category: CATEGORIES[0], price: "", mrp: "", image_url: "", back_image_url: "", description: "", stock_by_size: {} };
     return `<div class="sh-head"><div><p class="eyebrow">${p ? "Edit listing" : "Add listing"}</p><h1 class="h1">${p ? esc(p.name) : "New product"}</h1></div><a class="sh-btn ghost" href="#/listings">Cancel</a></div>
       ${p && p.review_status === "approved" ? `<div class="note">Saving changes to name, price, photo or description sends the listing back to DO review and hides it until approved. To change only stock, use <b>Stock</b> on the listings page.</div>` : ""}
       <div class="editor">
@@ -221,27 +221,49 @@
           <label class="fld"><span>Category</span><select name="category">${CATEGORIES.map(c => `<option ${c === v.category ? "selected" : ""}>${c}</option>`).join("")}</select><small class="err" data-err="category"></small></label>
           ${field("price", "Selling price (₹)", v.price, 'required type="number" min="49" max="200000" step="1" inputmode="numeric"', "What the buyer pays.")}
           ${field("mrp", "MRP (₹, optional)", v.mrp || "", 'type="number" min="49" step="1" inputmode="numeric"', "Shows a strike-through and % off.")}
-          <label class="fld full"><span>Photo link</span><input name="image_url" value="${esc(v.image_url)}" required placeholder="https://…/front.jpg" inputmode="url"><small class="hint">Paste an HTTPS image link (square or 4:5 works best).</small><small class="err" data-err="image_url"></small></label>
+          <label class="fld full"><span>Front photo · required</span><input name="image_url" value="${esc(v.image_url)}" required placeholder="Paste HTTPS link or upload a front photo" inputmode="url"><input class="file-input" type="file" name="front_upload" accept="image/jpeg,image/png,image/webp,image/avif"><small class="hint" data-upload-status="front">Choose a JPG, PNG, WebP or AVIF photo (max 8 MB), or paste an HTTPS image link.</small><small class="err" data-err="image_url"></small></label>
+          <label class="fld full"><span>Back photo · optional, recommended for spin preview</span><input name="back_image_url" value="${esc(v.back_image_url || "")}" placeholder="Paste HTTPS link or upload a back photo" inputmode="url"><input class="file-input" type="file" name="back_upload" accept="image/jpeg,image/png,image/webp,image/avif"><small class="hint" data-upload-status="back">A back photo lets buyers switch between front and back views.</small><small class="err" data-err="back_image_url"></small></label>
           <label class="fld full"><span>Description</span><textarea name="description" rows="4" maxlength="4000" placeholder="Fabric, GSM, fit, wash care…">${esc(v.description)}</textarea></label>
           <fieldset class="fld full"><legend>Stock by size</legend><div class="sizes">${SIZES.map(sz => `<label><span>${sz}</span><input type="number" min="0" max="9999" step="1" name="stock_${sz.replace(" ", "_")}" value="${Number((v.stock_by_size || {})[sz] || 0)}"></label>`).join("")}</div><small class="err" data-err="stock"></small></fieldset>
           <div class="full row"><button class="sh-btn" type="submit">${p ? "Save and send for review" : "Send for DO review"}</button><span class="muted sm">${(state.seller?.commission_pct ?? 5)}% DO commission · you earn <b id="earn">—</b> per piece</span></div>
         </form>
-        <aside class="preview"><p class="eyebrow">Buyer preview</p><div class="pcard"><div class="pimg"><img id="pvImg" alt="" src="${esc(v.image_url)}" onerror="this.style.visibility='hidden'" onload="this.style.visibility='visible'"></div><div class="pbody"><small id="pvCat">${esc(v.category)}</small><b id="pvName">${esc(v.name || "Product name")}</b><span class="by">by ${esc(state.seller?.shop_name || "")}</span><span id="pvPrice" class="pprice"></span></div></div></aside>
+        <aside class="preview"><p class="eyebrow">Buyer preview</p><div class="turn-preview" id="sellerTurn"><img id="turnPreviewImage" src="${esc(v.image_url)}" alt="Front view preview"><div class="turn-controls"><button type="button" data-turn-side="front" aria-pressed="true">Front</button><button type="button" data-turn-side="back" aria-pressed="false" ${v.back_image_url ? "" : "disabled"}>Back</button></div><small>Two-view preview · upload more angles later for a smoother spin</small></div><div class="pcard"><div class="pimg"><img id="pvImg" alt="" src="${esc(v.image_url)}" onerror="this.style.visibility='hidden'" onload="this.style.visibility='visible'"></div><div class="pbody"><small id="pvCat">${esc(v.category)}</small><b id="pvName">${esc(v.name || "Product name")}</b><span class="by">by ${esc(state.seller?.shop_name || "")}</span><span id="pvPrice" class="pprice"></span></div></div></aside>
       </div>`;
   }
   function bindEditor(p) {
     const f = $("#prodForm"); if (!f) return;
+    const turnImage = $("#turnPreviewImage");
+    const setTurnSide = side => { const src = side === "back" ? f.elements.back_image_url.value : f.elements.image_url.value; if (src) turnImage.src = src; $("[data-turn-side]", f).forEach(b => b.setAttribute("aria-pressed", String(b.dataset.turnSide === side))); };
+    $("[data-turn-side]", f).forEach(b => b.addEventListener("click", () => setTurnSide(b.dataset.turnSide)));
+    const upload = async (file, side) => {
+      if (!file) return;
+      if (file.size > 8 * 1024 * 1024) { toast("Each photo must be 8 MB or smaller.", true); return; }
+      const status = $(`[data-upload-status="${side}"]`, f); status.textContent = "Uploading photo…";
+      const data = new FormData(); data.append("image", file);
+      try {
+        const response = await fetch("/api/seller/media", { method: "POST", credentials: "same-origin", body: data });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || "Photo upload failed.");
+        f.elements[side === "front" ? "image_url" : "back_image_url"].value = result.url;
+        status.textContent = "Uploaded and saved to your DO media library.";
+        if (side === "front") setTurnSide("front"); else { $(`[data-turn-side="back"]`, f).disabled = false; setTurnSide("back"); }
+        sync();
+      } catch (error) { status.textContent = error.message; toast(error.message, true); }
+    };
+    f.elements.front_upload.addEventListener("change", () => upload(f.elements.front_upload.files[0], "front"));
+    f.elements.back_upload.addEventListener("change", () => upload(f.elements.back_upload.files[0], "back"));
     const sync = () => {
       const price = Number(f.elements.price.value || 0), mrp = Number(f.elements.mrp.value || 0), pct = state.seller?.commission_pct ?? 5;
       $("#pvName").textContent = f.elements.name.value || "Product name"; $("#pvCat").textContent = f.elements.category.value;
       $("#pvPrice").innerHTML = price ? inr(price) + (mrp > price ? ` <s>${inr(mrp)}</s> <em>${Math.round((1 - price / mrp) * 100)}% off</em>` : "") : "₹ —";
       $("#earn").textContent = price ? inr(Math.round(price * (100 - pct) / 100)) : "—";
       const img = $("#pvImg"); if (img.getAttribute("src") !== f.elements.image_url.value) img.src = f.elements.image_url.value;
+      if (turnImage && !f.elements.back_image_url.value) $(`[data-turn-side="back"]`, f).disabled = true;
     };
     f.addEventListener("input", sync); sync();
     f.addEventListener("submit", async e => {
       e.preventDefault(); showErrors(f);
-      const fd = Object.fromEntries(new FormData(f)); const stock = {};
+      const fd = Object.fromEntries(new FormData(f)); delete fd.front_upload; delete fd.back_upload; const stock = {};
       SIZES.forEach(sz => { const k = "stock_" + sz.replace(" ", "_"); stock[sz] = Number(fd[k] || 0); delete fd[k]; });
       const body = { ...fd, price: Number(fd.price), mrp: fd.mrp ? Number(fd.mrp) : null, stock_by_size: stock };
       const btn = $("button[type=submit]", f); btn.disabled = true;
