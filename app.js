@@ -36,7 +36,7 @@
   const initials = n => String(n || "DO").split(/\s+/).map(x => x[0]).join("").slice(0, 2).toUpperCase();
 
   /* Full menu (all screen sizes). 09 = the classic DO store. */
-  const MENU = [["#/shop", "Shop all", "Every live piece"], ["#/shop?c=unique-do", "Unique DO", "One-of-one pieces, bid with your DO ID"], ["#/lookbook", "Lookbook", "The campaigns"], ["#/account/orders", "Orders & tracking", "Pay by UPI, track status"], ["#/account/saved", "Saved", "Pieces you hearted"], ["#/themes", "Style & themes", "Colour themes and layouts"], ["#/account", "My DO ID", "Account, bids and settings"], ["#/account/membership", "Membership plans", "From ₹49 · lifetime or timed"], ["/seller.html", "Sell on DO", "Open your shop with your DO ID"]];
+  const MENU = [["#/shop", "Shop all", "Every live piece"], ["#/shop?c=unique-do", "Unique DO", "One-of-one pieces, bid with your DO ID"], ["#/lookbook", "Lookbook", "The campaigns"], ["#/account/orders", "Orders & tracking", "Pay by UPI, track status"], ["#/account/saved", "Saved", "Pieces you hearted"], ["#/themes", "Style & themes", "Colour themes and layouts"], ["#/account", "My DO ID", "Account, bids and settings"], ["#/account/membership", "Membership plans", "From ₹49 · lifetime or timed"]];
   function renderMenu() {
     const here = location.hash || "#/";
     const theme = THEMES.find(t => t.id === S.theme()) || THEMES[0];
@@ -693,7 +693,6 @@
         <h3 class="h3">${lifetime ? "You're a lifetime DO member" : paid ? `You're a ${esc(levelName(cur.level))} member` : "Join The DO"}</h3>
         <p class="note" style="font-size:14px;margin:6px 0 18px">${lifetime ? "Join The DO never expires. Thanks for being part of DO." : paid && cur.expires_at ? "Active until " + fmtDate(cur.expires_at) + ". Extend any time; time is added to your current plan." : "Start with Join The DO for ₹49 once, or pick a timed plan. Members get early drops and can bid on Unique DOs."}${m?.pending_payments ? ` <b>${m.pending_payments} payment awaiting review.</b>` : ""}</p>
         ${lifetime ? "" : `<div class="plans">${planCards(co.plans, pick)}</div><div id="mPay"></div>`}
-        <a class="seller-plan-card" href="/seller.html#/plan"><span><small>Sell on DO</small><b>DO Seller plan · ₹999 / month</b><em>Open your shop, list products and build a DO × your-label collab theme.</em></span><i>→</i></a>
       </div></div>`;
         $$("[data-plan]", body).forEach(b => b.addEventListener("click", () => { pick = b.dataset.plan; draw(); $("#mPay")?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }));
         const box = $("#mPay"); if (!box || !pick) return;
