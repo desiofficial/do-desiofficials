@@ -75,9 +75,9 @@
     return `<section class="sh-hero"><div>
         <p class="eyebrow">Sell on DO</p>
         <h1>Your label.<br><span>DO's crowd.</span></h1>
-        <p class="lede">Open a shop on DO — Desi Officials with the same DO ID you shop with. List your streetwear, reach DO members across India and get paid by UPI.</p>
+        <p class="lede">Open a shop on DO — Desi Officials with the same DO ID you shop with. List your streetwear with ₹0 listing fees, build a branded store and reach shoppers across India. The store plan is ₹999 per 30 days plus 5% commission on paid sales.</p>
         <div class="row"><a class="sh-btn" href="/auth/google?mode=seller">Start selling · sign in with Google</a><a class="sh-btn ghost" href="#how">How it works</a></div>
-        <ul class="sh-perks"><li><b>₹999</b><span>DO Seller plan / month</span></li><li><b>5%</b><span>Commission per sale</span></li><li><b>UPI</b><span>Payouts to your UPI ID</span></li></ul>
+        <ul class="sh-perks"><li><b>₹0</b><span>Listing fee</span></li><li><b>₹999</b><span>Store plan / 30 days</span></li><li><b>5%</b><span>Commission per paid sale</span></li><li><b>UPI</b><span>Verified payments</span></li></ul>
       </div>
       <div class="sh-hero-art" aria-hidden="true"><div class="sh-mock"><div class="sh-mock-top"><i></i><i></i><i></i></div><div class="sh-mock-kpis"><span><small>Net earnings</small><b>₹48,320</b></span><span><small>To ship</small><b>6</b></span><span><small>Live</small><b>18</b></span></div><div class="sh-mock-bars">${[40, 62, 48, 80, 66, 92, 74].map(h => `<i style="height:${h}%"></i>`).join("")}</div><p>Sample dashboard</p></div></div>
     </section>
@@ -85,12 +85,12 @@
       <ol class="sh-steps">
         <li><b>Sign in with your DO ID</b><span>Use Google sign-in. Every DO account gets a member number like DO2026-1.</span></li>
         <li><b>Apply and activate</b><span>Shop name, pickup city, phone and payout UPI ID. Accept the DO Terms and buy the ₹999 DO Seller plan.</span></li>
-        <li><b>List your products</b><span>Add photos, price, MRP and stock by size. The DO team checks each listing before it goes live.</span></li>
+        <li><b>List your products</b><span>Add front and back photos, price, MRP and stock by size. Listing fee is ₹0. The DO team checks each listing before it goes live.</span></li>
         <li><b>Ship and get paid</b><span>Buyers pay DO by UPI. Once DO verifies the payment you see the address, ship it and DO settles your earnings.</span></li>
       </ol></section>
     <section class="sh-sec"><h2>Questions</h2><div class="sh-faq">
       <details><summary>Who can sell on DO?</summary><p>Anyone with a DO ID and original products: independent labels, print shops, thrift curators and makers. Copies of other brands are not allowed.</p></details>
-      <details><summary>What does it cost?</summary><p>The DO Seller plan is ₹999 for 30 days, paid by UPI. It lets you list products, opens your public shop page and unlocks your own DO × your-label collab theme. DO also keeps a commission on each paid order (5% commission on each paid sale) and settles the rest to your UPI ID.</p></details>
+      <details><summary>What does it cost?</summary><p>Product listing fee is ₹0. The DO Seller plan costs ₹999 for 30 days and unlocks your public shop page, templates and seller tools. DO charges 5% commission on each paid product sale.</p></details>
       <details><summary>What is a collab theme?</summary><p>A shop page design with the DO logo next to your label's name: pick a template, your accent colour, a headline and a tagline. The DO logo is licensed to you only inside your DO shop page while your plan is active (see the <a class="sh-link" href="/terms.html#collab">Terms</a>).</p></details>
       <details><summary>Who handles payments?</summary><p>Buyers pay DO through UPI and the DO team verifies each payment. You never have to chase a buyer for money.</p></details>
       <details><summary>Can I sell Unique DO auction pieces?</summary><p>Unique DO one-of-ones are DO's own drops. Sellers list regular buy-now products.</p></details>
@@ -215,6 +215,7 @@
     const v = p || { name: "", category: CATEGORIES[0], price: "", mrp: "", image_url: "", back_image_url: "", description: "", stock_by_size: {} };
     return `<div class="sh-head"><div><p class="eyebrow">${p ? "Edit listing" : "Add listing"}</p><h1 class="h1">${p ? esc(p.name) : "New product"}</h1></div><a class="sh-btn ghost" href="#/listings">Cancel</a></div>
       ${p && p.review_status === "approved" ? `<div class="note">Saving changes to name, price, photo or description sends the listing back to DO review and hides it until approved. To change only stock, use <b>Stock</b> on the listings page.</div>` : ""}
+      <p class="note">No per-product listing fee. The ₹999 / 30-day store plan unlocks seller tools and themes; DO commission is 5% of each paid sale.</p>
       <div class="editor">
         <form id="prodForm" class="sh-card grid2" novalidate>
           ${field("name", "Product name", v.name, 'required maxlength="120" placeholder="Oversized acid-wash tee"')}
