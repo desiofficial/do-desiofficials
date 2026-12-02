@@ -106,6 +106,22 @@ assert.ok(storefront.includes('data-sample="/assets/images/6.jpg"') && storefron
 function scanJs(dir){let out=[];for(const entry of readdirSync(dir,{withFileTypes:true})){const p=join(dir,entry.name);if(entry.isDirectory())out=out.concat(scanJs(p));else if(entry.isFile()&&p.endsWith(".js"))out.push(p)}return out}
 for(const path of ["classic/index.html","membership.js",...scanJs("assets/js")]){const source=readFileSync(path,"utf8");assert.ok(!/(?<!\$)\$\([^)]*\)\s*\.forEach\s*\(/.test(source),path+" has no direct $().forEach");const re=/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*\$\([^)]*\)[\s\S]{0,1200}?\b\1\s*\.forEach\s*\(/;assert.ok(!re.test(source),path+" has no assigned $().forEach")}
 const front=readFileSync("index.html","utf8"), frontApp=readFileSync("app.js","utf8");
+const styleCss=readFileSync("styles.css","utf8"), sharedStore=readFileSync("store.js","utf8");
+const themeBlock=frontApp.match(/const THEMES = \[([\s\S]*?)\n  \];/)?.[1] || "";
+const layoutBlock=frontApp.match(/const LAYOUTS = \[([\s\S]*?)\n  \];/)?.[1] || "";
+const themeIds=[...themeBlock.matchAll(/id: "([^"]+)"/g)].map(x=>x[1]);
+const layoutIds=[...layoutBlock.matchAll(/id: "([^"]+)"/g)].map(x=>x[1]);
+assert.equal(themeIds.length,21,"The customer storefront must offer at least 21 distinct colour themes");
+assert.equal(new Set(themeIds).size,21,"Colour theme IDs must be unique");
+assert.equal(layoutIds.length,21,"The customer storefront must offer at least 21 distinct layouts");
+assert.equal(new Set(layoutIds).size,21,"Store layout IDs must be unique");
+for(const id of themeIds) assert.ok(styleCss.includes('[data-theme="'+id+'"]'),"Missing CSS palette for theme "+id);
+for(const id of layoutIds) assert.ok(styleCss.includes('[data-layout="'+id+'"]'),"Missing active CSS layout for "+id);
+assert.ok(themeIds.every(id=>frontApp.includes(id+":")||frontApp.includes(id+",")||frontApp.includes(id+" }")),"Every theme must have a jacket hue mapping");
+assert.ok(sharedStore.includes("THEME_IDS")&&sharedStore.includes("LAYOUT_IDS")&&sharedStore.includes("Choose a supported DO colour theme.")&&sharedStore.includes("Choose a supported DO storefront layout."),"Saved theme and layout values must be validated");
+assert.ok(frontApp.includes('img src="/assets/images/7.gif"')&&!frontApp.includes('<source srcset="img/unique-do.webp" type="image/webp">'),"Unique DO must load the animated GIF directly instead of letting the WebP source replace it");
+assert.ok(styleCss.includes('filter:hue-rotate(var(--do-jacket-hue,0deg)) saturate(1.18)'),"Unique DO GIF must respond to the selected theme hue");
+
 assert.ok(front.includes('src="store.js"') && front.includes('src="app.js"') && front.includes('src="qr.js"'), "Homepage must be the new DO store front");
 assert.ok(!frontApp.includes('"/classic/", "Classic DO store"') && /const MENU = \[[^\n]*"#\/account\/membership"/.test(frontApp), "Main menu must not list the classic store and must offer membership");
 assert.ok(front.includes('class="logo-mark"') && front.includes('id="splash"') && readFileSync("styles.css","utf8").includes("img/do-logo-mask.png") && existsSync("img/do-logo-mask.png") && existsSync("img/do-mark-mask.png"), "Header, entry screen and footer must use the uploaded DO logo");
@@ -167,6 +183,10 @@ try {
     return route.fulfill({ status:200, contentType:"application/json", body:JSON.stringify({authenticated:false,user:null}) });
   });
   await page.goto("http://127.0.0.1:" + server.address().port + "/classic/", { waitUntil:"networkidle" });
+  const baseUrl="http://127.0.0.1:"+server.address().port;
+  const themeIdsForBrowser=["frequency","studio","jaipur","chrome","diwali","monsoon","holi","concrete","nightmarket","rose","ocean","forest","lavender","ember","arctic","cobalt","cocoa","sand","cyber","ruby","jade"];
+  const layoutIdsForBrowser=["drop","editorial","hype","swipe","split","mosaic","catalog","gallery","minimal","brutal","soft","luxe","sport","mono","neon","archive","runway","story","compact","showcase","asym"];
+
   await page.evaluate(()=>{CONFIG.WHATSAPP="919000000000"});
   await page.locator("#enter").click();
   await page.locator("#gate").waitFor({ state:"hidden" });
@@ -278,6 +298,29 @@ try {
   await page.waitForFunction(()=>document.querySelector("#toast")?.textContent.includes("NOT placed"));
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("do-orders")||"[]").some(o=>o.offline)),false,"Offline fallback must not save a fake manual order");
   assert.deepEqual(pageErrors, [], "The storefront must not raise uncaught page errors");
+
+  // Main DO storefront: exercise all 21 themes and layouts, including the animated jacket tint.
+  await page.goto(baseUrl+"/#/themes",{waitUntil:"networkidle"});
+  await page.locator(".theme-card").first().waitFor({state:"visible"});
+  assert.equal(await page.locator("[data-theme-set]").count(),21,"All 21 theme controls must render");
+  assert.equal(await page.locator("[data-layout-set]").count(),21,"All 21 layout controls must render");
+  for(const id of themeIdsForBrowser){
+    await page.locator('[data-theme-set="'+id+'"]').click();
+    assert.equal(await page.locator("html").getAttribute("data-theme"),id,"Theme selection must apply "+id);
+    assert.ok(await page.locator("html").evaluate(el=>getComputedStyle(el).getPropertyValue("--accent").trim()),"Theme "+id+" must provide an accent token");
+  }
+  for(const id of layoutIdsForBrowser){
+    await page.locator('[data-layout-set="'+id+'"]').click();
+    assert.equal(await page.locator("html").getAttribute("data-layout"),id,"Layout selection must apply "+id);
+  }
+  await page.locator('[data-theme-set="rose"]').click();
+  await page.goto(baseUrl+"/",{waitUntil:"networkidle"});
+  const jacket=page.locator("[data-do-jacket]");
+  await jacket.waitFor({state:"visible"});
+  assert.ok((await jacket.getAttribute("src")).endsWith("/assets/images/7.gif"),"Main Unique DO stage must use the animated GIF");
+  assert.match(await jacket.evaluate(el=>getComputedStyle(el).filter),/hue-rotate\(340deg\)/,"Changing theme must tint the jacket GIF with the selected theme colour");
+  assert.equal(await page.locator("html").getAttribute("data-theme"),"rose","Theme choice must persist after navigation");
+
   assert.deepEqual(consoleErrors, [], "The storefront must not write browser console errors");
   console.log("PASS headless storefront: products, size selection, cart, header/dock controls, account and dialog close controls, Unique DO fallback and samples, no page or console errors");
 } finally {
