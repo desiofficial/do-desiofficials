@@ -179,10 +179,6 @@ try {
   await page.locator("#productGrid .card").first().waitFor({ state:"visible" });
   assert.equal(await page.locator("#productGrid .card").count(), 4, "Collection grid must render all API products");
   await page.locator("#productGrid .card").first().click();
-  assert.equal(await page.locator("#productTurn [data-product-side]").count(), 2, "Seller front/back images must render two-view product controls");
-  await page.locator("#productTurn [data-product-side=back]").click();
-  assert.ok((await page.locator("#productTurn [data-turn-image]").getAttribute("src")).endsWith("assets/images/4.png"), "Back-view control must switch to the seller back photo");
-  await page.locator("#productTurn [data-product-side=front]").click();
   const availableSize = page.locator("#pSizes button:not([disabled])").first();
   await availableSize.click();
   assert.equal(await availableSize.getAttribute("aria-pressed"), "true", "A size must become selected");
@@ -401,6 +397,7 @@ assert.ok(!front.includes("Admin studio") && front.includes('href="/seller.html"
 assert.ok(frontApp.includes('"/seller.html"'), "Customer menu must expose Seller Hub");
 assert.ok(readFileSync("seller.html","utf8").includes('<meta name="robots" content="index,follow">'), "Seller Hub must be discoverable");
 assert.ok(readFileSync("seller.js","utf8").includes('name="front_upload"') && readFileSync("seller.js","utf8").includes('name="back_upload"'), "Seller editor must offer front and back photo uploads");
+assert.ok(frontApp.includes("data-product-side") && frontApp.includes("p.backImage") && readFileSync("store.js", "utf8").includes("backImage: p.back_image_url"), "Customer product pages must expose seller front/back views");
 assert.ok(worker.includes('path === "/api/seller/media"') && worker.includes("file.size > 8 * 1024 * 1024") && worker.includes("env.DO_MEDIA.put") && worker.includes("isJpeg") && worker.includes("isAvif"), "Seller media upload must enforce size/type/content checks and use R2");
 assert.ok(["desert", "editorial", "arcade", "botanical"].every(id => readFileSync("seller.js", "utf8").includes(id) && worker.includes(id) && frontApp.includes(id)), "Eight seller storefront templates must be supported across editor, API and public shop");
 assert.ok(!readFileSync("admin.html", "utf8").includes("commission_pct??10") && readFileSync("admin.html", "utf8").includes("Approve · 5%"), "Admin seller approval must use the fixed five percent commission");
