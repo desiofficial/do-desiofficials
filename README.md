@@ -53,7 +53,7 @@ The migration command applies 0001–0010 to Preview. The seed command has a har
 
 **Never run `seed-preview.sql` against production. Never point `wrangler.preview-migrations.jsonc` at the production database.** The seed data is test-only and should never be promoted to production.
 
-See `PREVIEW-TESTING.md` for the full Preview checkout/payment/admin/expiry verification sequence and the separate production migration command. Production migration is a later, explicit operation after Preview has passed; it is not run by these scripts.
+See `PREVIEW-TESTING.md` for the full Preview checkout/payment/admin/expiry verification sequence. For Android-friendly Preview schema updates, use Actions → Apply Preview D1 migrations → Run workflow on `do-improvements`, enter `APPLY PREVIEW MIGRATIONS`, and run only after the quality checks pass. The workflow is hard-gated to `do-desiofficials-test`; it never applies migrations to production. Production migration remains a separate, explicit operation and is not run by this workflow.
 
 ## Seller product photo storage
 
