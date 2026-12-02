@@ -855,3 +855,12 @@ button.plan:hover { transform: translateY(-2px); border-color: var(--accent); }
 .collab-editorial{border-radius:4px}.collab-editorial .collab-h{font-family:Georgia,serif;font-weight:500;letter-spacing:-.04em;text-transform:none}.collab-editorial::before{background:linear-gradient(120deg,transparent 45%,color-mix(in srgb,var(--c-acc) 18%,transparent))}
 .collab-arcade::before{background:linear-gradient(135deg,color-mix(in srgb,var(--c-acc) 28%,transparent),transparent 55%),repeating-linear-gradient(90deg,transparent 0 34px,color-mix(in srgb,var(--c-acc) 8%,transparent) 34px 35px)}
 .collab-botanical::before{background:radial-gradient(70% 90% at 0 100%,color-mix(in srgb,var(--c-acc) 30%,transparent),transparent 70%),radial-gradient(60% 70% at 100% 0,rgba(255,255,255,.08),transparent 65%)}
+
+
+/* Marketplace refinements: keep all discovery controls usable on narrow phones. */
+.toolbar select.sort { max-width: 100%; }
+@media (max-width: 640px) {
+  .toolbar > label { flex: 1 1 calc(50% - 8px); min-width: 0; }
+  .toolbar > label select.sort { width: 100%; }
+  .toolbar .chips { width: 100%; }
+}
