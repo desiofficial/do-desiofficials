@@ -107,6 +107,15 @@ function scanJs(dir){let out=[];for(const entry of readdirSync(dir,{withFileType
 for(const path of ["classic/index.html","membership.js",...scanJs("assets/js")]){const source=readFileSync(path,"utf8");assert.ok(!/(?<!\$)\$\([^)]*\)\s*\.forEach\s*\(/.test(source),path+" has no direct $().forEach");const re=/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*\$\([^)]*\)[\s\S]{0,1200}?\b\1\s*\.forEach\s*\(/;assert.ok(!re.test(source),path+" has no assigned $().forEach")}
 const front=readFileSync("index.html","utf8"), frontApp=readFileSync("app.js","utf8");
 const styleCss=readFileSync("styles.css","utf8"), sharedStore=readFileSync("store.js","utf8");
+
+/* DO ID activity counters: authenticated aggregate metrics only. */
+assert.ok(worker.includes("ensureCustomerMetricsSchema") && worker.includes('PRAGMA table_info(customers)'), "Customer activity counters must add their D1 columns safely");
+assert.ok(worker.includes("login_count = COALESCE(login_count, 0) + 1") && worker.includes("CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP, 1"), "Each successful Google login must increment the member login count, including first sign-in");
+assert.ok(worker.includes('path === "/api/visit" && method === "POST"') && worker.includes("visit_count = COALESCE(visit_count, 0) + 1"), "Authenticated site visits must be counted by the Worker");
+assert.ok(worker.includes("loginCount: Number(user.loginCount || 0)") && worker.includes("visitCount: Number(user.visitCount || 0)"), "The signed-in profile API must return the member's own counters");
+assert.ok(sharedStore.includes('sessionStorage.getItem("do-visit-recorded")') && sharedStore.includes('sessionStorage.removeItem("do-visit-recorded")'), "Visits must be deduplicated per browser tab session and reset at sign-out");
+assert.ok(frontApp.includes("Login count") && frontApp.includes("Site visits") && frontApp.includes("DO does not use this counter to track anonymous browsing"), "The account profile must show counters and explain the tracking scope");
+
 const themeBlock=frontApp.match(/const THEMES = \[([\s\S]*?)\n  \];/)?.[1] || "";
 const layoutBlock=frontApp.match(/const LAYOUTS = \[([\s\S]*?)\n  \];/)?.[1] || "";
 const themeIds=[...themeBlock.matchAll(/id: "([^"]+)"/g)].map(x=>x[1]);
