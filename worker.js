@@ -2708,7 +2708,7 @@ async function decideStoreOrder(request, env, id, adminEmail) {
 
 const MEMBER_ID_PREFIX = "DO2026-";
 const SELLER_SIZES = ["XS", "S", "M", "L", "XL", "XXL", "One Size"];
-const DEFAULT_SELLER_COMMISSION = 10;
+const DEFAULT_SELLER_COMMISSION = 5;
 const STUDIO_PATHS = new Set(["/studio", "/studio.html", "/studio/", "/store/admin", "/store/admin.html"]);
 
 const DO_SCHEMA_SQL = [
@@ -2736,7 +2736,7 @@ const DO_SCHEMA_SQL = [
     about TEXT,
     status TEXT NOT NULL DEFAULT 'pending',
     admin_note TEXT,
-    commission_pct INTEGER NOT NULL DEFAULT 10,
+    commission_pct INTEGER NOT NULL DEFAULT 5,
     created_at TEXT NOT NULL,
     updated_at TEXT,
     decided_at TEXT
