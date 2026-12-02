@@ -771,7 +771,7 @@
   function lum(hex) { const n = parseInt(hex.slice(1), 16); return ((n >> 16) * .299 + (n >> 8 & 255) * .587 + (n & 255) * .114) / 255; }
 
   /* ---------- Seller shop page with DO × collab theme ---------- */
-  const COLLAB = { frequency: { bg: "#07090a", ink: "#f2f6ea" }, studio: { bg: "#f4f2ee", ink: "#111111" }, heritage: { bg: "#2a0f12", ink: "#fbecd6" }, chrome: { bg: "#0d1020", ink: "#e8ecff" } };
+  const COLLAB = { frequency: { bg: "#07090a", ink: "#f2f6ea" }, studio: { bg: "#f4f2ee", ink: "#111111" }, heritage: { bg: "#2a0f12", ink: "#fbecd6" }, chrome: { bg: "#0d1020", ink: "#e8ecff" }, desert: { bg: "#261b13", ink: "#fff0d8" }, editorial: { bg: "#f7f4ed", ink: "#24201d" }, arcade: { bg: "#160d25", ink: "#f6edff" }, botanical: { bg: "#10251c", ink: "#e6f4e8" } };
   function sellerShop(slug) {
     return `<div class="wrap"><div id="shopView" data-slug="${esc(slug)}"><div class="skeleton" style="height:280px;border-radius:var(--radius);margin-top:24px"></div></div></div>`;
   }
