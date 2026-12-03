@@ -1511,10 +1511,12 @@ async function verifyRazorpayPayment(request, env) {
   const id = String(body.id || "").trim(), paymentId = String(body.razorpay_payment_id || "").trim();
   const razorpayOrderId = String(body.razorpay_order_id || "").trim(), signature = String(body.razorpay_signature || "").trim();
   if (!/^[a-f0-9]{24}$/i.test(id) || !/^order_[A-Za-z0-9]+$/.test(razorpayOrderId) || !/^pay_[A-Za-z0-9]+$/.test(paymentId) || !/^[a-f0-9]{64}$/i.test(signature)) return json({ error: "Payment verification details are incomplete." }, 400);
-  const order = await env.DB.prepare("SELECT id, total_amount, order_status, payment_status, payment_reference, razorpay_order_id FROM store_orders WHERE id = ? LIMIT 1").bind(id).first();
+  const order = await env.DB.prepare("SELECT id, total_amount, order_status, payment_status, payment_reference, razorpay_order_id, created_at, hold_minutes FROM store_orders WHERE id = ? LIMIT 1").bind(id).first();
   if (!order) return json({ error: "Order not found." }, 404);
   if (order.payment_status === "paid") return json({ success: true, status: "processing", already_paid: true });
   if (order.order_status === "cancelled" || order.payment_reference || order.razorpay_order_id !== razorpayOrderId) return json({ error: "Payment does not match this active DO order." }, 409);
+  const expiresAt = new Date(order.created_at).getTime() + (Number(order.hold_minutes) || 1440) * 60000;
+  if (Number.isFinite(expiresAt) && Date.now() >= expiresAt) return json({ error: "The order reservation has expired. Contact DO with your Razorpay payment ID before taking any further action." }, 409);
   const key = await crypto.subtle.importKey("raw", encoder.encode(String(env.RAZORPAY_KEY_SECRET)), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
   const signatureBytes = Uint8Array.from(signature.match(/.{2}/g).map(x => parseInt(x, 16)));
   if (!await crypto.subtle.verify("HMAC", key, signatureBytes, encoder.encode(razorpayOrderId + "|" + paymentId))) return json({ error: "Payment signature could not be verified." }, 400);
