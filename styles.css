@@ -1042,3 +1042,55 @@ button.plan:hover { transform: translateY(-2px); border-color: var(--accent); }
   .mobile-shop-dock small { font-size:10px; letter-spacing:.04em; }
   .site-footer { padding-bottom:28px; }
 }
+
+
+/* ---------- DO header refinement: clearer hierarchy across desktop + Android ---------- */
+.site-header { isolation: isolate; }
+.site-header .wrap {
+  min-height: 68px;
+  height: auto;
+  gap: clamp(12px, 1.8vw, 24px);
+}
+.site-header .wordmark { flex: 0 0 auto; gap: 9px; white-space: nowrap; }
+.site-header .wordmark .logo-mark { width: 58px; height: 25px; }
+.site-header .wordmark small { font-size: 9px; letter-spacing: .2em; }
+.site-header .nav {
+  flex: 1 1 auto;
+  min-width: 0;
+  justify-content: center;
+  align-items: center;
+  gap: clamp(12px, 1.55vw, 22px);
+  margin-left: 0;
+}
+.site-header .nav a { white-space: nowrap; font-size: 13px; }
+.site-header .header-actions { flex: 0 0 auto; gap: 3px; }
+.site-header .icon-btn { flex: 0 0 40px; }
+.site-header .menu-btn { display: none; }
+
+@media (max-width: 1080px) {
+  .site-header .wrap { gap: 12px; }
+  .site-header .nav { display: none; }
+  .site-header .menu-btn { display: grid; }
+  .site-header .wordmark { margin-right: auto; }
+}
+@media (max-width: 600px) {
+  .site-header .wrap {
+    min-height: 58px;
+    padding-left: max(var(--pad), env(safe-area-inset-left));
+    padding-right: max(var(--pad), env(safe-area-inset-right));
+    gap: 7px;
+  }
+  .site-header .wordmark { gap: 5px; }
+  .site-header .wordmark .logo-mark { width: 48px; height: 22px; }
+  .site-header .wordmark small { display: none; }
+  .site-header .header-actions { gap: 0; }
+  .site-header .icon-btn { width: 36px; height: 40px; flex-basis: 36px; }
+  .site-header .icon-btn svg { width: 19px; height: 19px; }
+  .site-header .menu-btn { width: 36px; flex-basis: 36px; }
+  .site-header .header-actions .hide-sm { display: none; }
+  .site-header .bag-count { top: 1px; right: -1px; }
+}
+@media (min-width: 1081px) {
+  .site-header .nav { display: flex; }
+  .site-header .menu-btn { display: none; }
+}
