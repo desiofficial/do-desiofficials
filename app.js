@@ -577,7 +577,7 @@
     const st = o.status || "awaiting_payment";
     const expires = o.expires_at ? new Date(o.expires_at) : new Date(new Date(o.ts || Date.now()).getTime() + (Number(o.hold_minutes) || 120) * 60000);
     const lines = (o.lines || []).map(l => `<div class="pay-line"><span>${esc(l.name)} <em>· ${esc(l.size)} × ${l.qty}</em></span><b>${S.inr((l.price || 0) * l.qty)}</b></div>`).join("");
-    const head = `<p class="steps"><span>Bag</span>·<span>Delivery</span>·<span ${st === "awaiting_payment" ? 'aria-current="step"' : ""}>UPI payment</span>·<span ${st !== "awaiting_payment" ? 'aria-current="step"' : ""}>Verified</span></p>
+    const head = `<p class="steps"><span>Bag</span>·<span>Delivery</span>·<span ${st === "awaiting_payment" ? 'aria-current="step"' : ""}>Payment</span>·<span ${st !== "awaiting_payment" ? 'aria-current="step"' : ""}>Verified</span></p>
       <div class="pay-head"><div><p class="eyebrow">Order</p><div class="order-id">${esc(o.id)}</div></div><div class="pay-amt"><span>Amount</span><b>${S.inr(o.total || 0)}</b></div></div>`;
     const summary = lines ? `<details class="pay-sum"><summary>${(o.lines || []).length} item${(o.lines || []).length > 1 ? "s" : ""} in this order</summary>${lines}</details>` : "";
     if (st !== "awaiting_payment") {
