@@ -115,7 +115,7 @@ assert.ok(existsSync("store/index.html") && readFileSync("store/index.html","utf
 console.log("PASS store front: homepage, themed menu without classic store, DO logo, ₹49 Join The DO plan, UPI payment API, /store/ redirect");
 console.log("PASS selector regression across storefront, membership and asset scripts");
 const mimeTypes = { ".css":"text/css", ".gif":"image/gif", ".html":"text/html", ".jpg":"image/jpeg", ".js":"text/javascript", ".png":"image/png", ".svg":"image/svg+xml", ".webp":"image/webp" };
-const testCsp = readFileSync("_headers", "utf8").split(/\\r?\\n/).find(line => line.includes("Content-Security-Policy:"))?.replace(/^\\s*Content-Security-Policy:\\s*/, "").trim();
+const testCsp = readFileSync("_headers", "utf8").split("\n").find(line => line.includes("Content-Security-Policy:"))?.replace("  Content-Security-Policy:", "").trim();
 assert.ok(testCsp, "Static test server must load the deployed CSP from _headers");
 const root = resolve(".");
 const frameDir=mkdtempSync(join(tmpdir(),"do-unique-frames-"));
@@ -304,8 +304,8 @@ try {
   await payPage.route("**/api/**", async route => {
     const url = new URL(route.request().url());
     if (url.pathname === "/api/products") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ products: [] }) });
-    if (url.pathname === "/api/checkout-config") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ razorpay_enabled: true, razorpay_key_id: "rzp_public_test_stub", upi_ready: true, payee: "DO", order_hold_minutes: 120 }) });
-    if (url.pathname === "/api/order/razorpay/create") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ key_id: "rzp_public_test_stub", razorpay_order_id: "order_stub", amount: 149900, currency: "INR", name: "DO", description: "Store order", prefill: {}, theme: { color: "#b8ff24" } }) });
+    if (url.pathname === "/api/checkout-config") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ razorpay_enabled: true, razorpay_key_id: "public_key_stub", upi_ready: true, payee: "DO", order_hold_minutes: 120 }) });
+    if (url.pathname === "/api/order/razorpay/create") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ key_id: "public_key_stub", razorpay_order_id: "order_stub", amount: 149900, currency: "INR", name: "DO", description: "Store order", prefill: {}, theme: { color: "#b8ff24" } }) });
     if (url.pathname === "/api/order/razorpay/verify") {
       razorpayVerifyCalled = true;
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, status: "processing", payment_status: "paid" }) });
@@ -389,9 +389,9 @@ assert.ok(readFileSync("classic/index.html","utf8").includes("PAY SECURELY · UP
 const storefrontApp = readFileSync("app.js", "utf8");
 const staticHeaders = readFileSync("_headers", "utf8");
 assert.ok(storefrontApp.includes("S.razorpayCreate(o.id)") && storefrontApp.includes("/api/order/razorpay/verify"), "New storefront must use the Razorpay create and verify API through the store adapter");
-assert.match(staticHeaders, /script-src[^\\n]*https:\\/\\/checkout\\.razorpay\\.com/, "Static CSP script-src must allow Razorpay Checkout");
-const trackedPaths = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" }).split("\\0").filter(Boolean);
-assert.ok(!trackedPaths.some(path => /(^|\\/)\\.env(?:\\.|$)|(^|\\/)\\.dev\\.vars(?:\\.|$)/.test(path)), "No .env or .dev.vars file may be tracked");
+const cspLine = staticHeaders.split("\n").find(line => line.includes("Content-Security-Policy:")) || ""; assert.ok(cspLine.includes("script-src") && cspLine.includes("https://checkout.razorpay.com"), "Static CSP script-src must allow Razorpay Checkout");
+const trackedPaths = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" }).split("\0").filter(Boolean);
+assert.ok(!trackedPaths.some(path => path.split("/").some(part => part === ".env" || part.startsWith(".env.") || part === ".dev.vars" || part.startsWith(".dev.vars."))), "No .env or .dev.vars file may be tracked");
 const testKeyMarker = "rzp" + "_test_";
 const secretFieldMarker = ["key", "_secret"].join("");
 for (const path of trackedPaths) {
@@ -402,7 +402,7 @@ for (const path of trackedPaths) {
   const secretAssignment = new RegExp("(?:RAZORPAY_KEY_SECRET|" + secretFieldMarker + ")\\\\s*[:=]\\\\s*[\"']+[^\"']+[\"']", "i");
   assert.ok(!secretAssignment.test(source), "Razorpay secret values must never be committed: " + path);
 }
-assert.ok(readFileSync(".gitignore", "utf8").split(/\\r?\\n/).includes(".env") && readFileSync(".gitignore", "utf8").split(/\\r?\\n/).includes(".dev.vars"), "Local environment files must be ignored");
+assert.ok(readFileSync(".gitignore", "utf8").includes(".env\n") && readFileSync(".gitignore", "utf8").includes(".dev.vars\n"), "Local environment files must be ignored");
 
 
 const config = parseJsonc(readFileSync("wrangler.jsonc", "utf8"), "wrangler.jsonc");
