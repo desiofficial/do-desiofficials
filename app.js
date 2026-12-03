@@ -603,7 +603,7 @@
           ${upiAvailable ? `<details class="manual-upi" style="margin-top:18px"><summary><b>Manual UPI fallback</b> · verified by the DO team</summary>
             <p class="note">Use this only if secure Razorpay Checkout is unavailable. UPI payments are not confirmed automatically; submit the 12-digit UTR below for manual verification.</p>
             ${phone ? `<a class="btn ghost block" href="${esc(link)}">Pay ${S.inr(o.total)} in UPI app ↗</a><p class="note center">Or scan from another phone</p>` : `<p class="note center">Scan with any UPI app: GPay, PhonePe, Paytm or BHIM</p>`}
-            <div class="qr"><img src="/img/do-upi-qr.webp" width="823" height="915" alt="DO manual UPI QR fallback"></div>
+            <div class="qr" aria-label="Manual UPI payment QR">${window.DOQR ? window.DOQR.svg(link, 220) : ""}</div>
             <div class="upirow"><span>Manual UPI ID</span><code>${esc(o.upi.id)}</code><button class="btn small" type="button" id="copyUpi">Copy</button></div>
             <p class="note center">Pay exactly ${S.inr(o.total)} and submit the 12-digit UTR below.</p>
           </details>` : `<p class="note center">Manual UPI fallback is not configured.</p>`}
