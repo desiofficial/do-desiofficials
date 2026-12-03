@@ -114,7 +114,9 @@ assert.ok(frontApp.includes('"/api/order/pay"')||readFileSync("store.js","utf8")
 assert.ok(existsSync("store/index.html") && readFileSync("store/index.html","utf8").includes('location.replace("/"'), "Old /store/ links must redirect to the homepage");
 console.log("PASS store front: homepage, themed menu without classic store, DO logo, ₹49 Join The DO plan, UPI payment API, /store/ redirect");
 console.log("PASS selector regression across storefront, membership and asset scripts");
-const mimeTypes = { ".css":"text/css", ".gif":"image/gif", ".html":"text/html", ".jpg":"image/jpeg", ".js":"text/javascript", ".png":"image/png", ".svg":"image/svg+xml" };
+const mimeTypes = { ".css":"text/css", ".gif":"image/gif", ".html":"text/html", ".jpg":"image/jpeg", ".js":"text/javascript", ".png":"image/png", ".svg":"image/svg+xml", ".webp":"image/webp" };
+const testCsp = readFileSync("_headers", "utf8").split(/\\r?\\n/).find(line => line.includes("Content-Security-Policy:"))?.replace(/^\\s*Content-Security-Policy:\\s*/, "").trim();
+assert.ok(testCsp, "Static test server must load the deployed CSP from _headers");
 const root = resolve(".");
 const frameDir=mkdtempSync(join(tmpdir(),"do-unique-frames-"));
 const testFrame=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l2sAAAAASUVORK5CYII=","base64");
@@ -136,7 +138,7 @@ const server = createServer((request, response) => {
   if (target !== root && !target.startsWith(root + sep)) { response.writeHead(403).end("Forbidden"); return; }
   const file = target === root || pathname.endsWith("/") ? resolve(target, "index.html") : target;
   if (!existsSync(file)) { response.writeHead(404).end("Not found"); return; }
-  response.writeHead(200, { "Content-Type": mimeTypes[extname(file)] || "application/octet-stream" });
+  response.writeHead(200, { "Content-Type": mimeTypes[extname(file)] || "application/octet-stream", "Content-Security-Policy": testCsp });
   response.end(request.method==="HEAD"?undefined:readFileSync(file));
 });
 
@@ -280,6 +282,51 @@ try {
   assert.deepEqual(pageErrors, [], "The storefront must not raise uncaught page errors");
   assert.deepEqual(consoleErrors, [], "The storefront must not write browser console errors");
   console.log("PASS headless storefront: products, size selection, cart, header/dock controls, account and dialog close controls, Unique DO fallback and samples, no page or console errors");
+
+  // Razorpay storefront regression: all API calls and the provider script are route-stubbed.
+  const payPage = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const payConsoleErrors = [];
+  let razorpayVerifyCalled = false;
+  payPage.on("console", message => { if (message.type() === "error") payConsoleErrors.push(message.text()); });
+  payPage.on("pageerror", error => payConsoleErrors.push(error.message));
+  await payPage.addInitScript(() => {
+    localStorage.setItem("do-orders", JSON.stringify([{
+      id: "rzp-ui-order", ts: new Date().toISOString(), total: 1499, lines: [],
+      status: "awaiting_payment", hold_minutes: 120,
+      upi: { id: "test-placeholder", name: "DO" }, live: true
+    }]));
+    location.hash = "#/order/rzp-ui-order";
+  });
+  await payPage.route("https://checkout.razorpay.com/**", route => route.fulfill({
+    status: 200, contentType: "application/javascript",
+    body: "window.Razorpay = function(options) { this.on = function() {}; this.open = function() { Promise.resolve().then(function() { options.handler({ razorpay_order_id: 'order_stub', razorpay_payment_id: 'pay_stub', razorpay_signature: 'sig_stub' }); }); }; };"
+  }));
+  await payPage.route("**/api/**", async route => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/api/products") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ products: [] }) });
+    if (url.pathname === "/api/checkout-config") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ razorpay_enabled: true, razorpay_key_id: "rzp_public_test_stub", upi_ready: true, payee: "DO", order_hold_minutes: 120 }) });
+    if (url.pathname === "/api/order/razorpay/create") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ key_id: "rzp_public_test_stub", razorpay_order_id: "order_stub", amount: 149900, currency: "INR", name: "DO", description: "Store order", prefill: {}, theme: { color: "#b8ff24" } }) });
+    if (url.pathname === "/api/order/razorpay/verify") {
+      razorpayVerifyCalled = true;
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, status: "processing", payment_status: "paid" }) });
+    }
+    if (url.pathname === "/api/order/rzp-ui-order") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id: "rzp-ui-order", status: "processing", payment_status: "paid", hold_minutes: 120 }) });
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ authenticated: false, user: null }) });
+  });
+  await payPage.goto("http://127.0.0.1:" + server.address().port + "/", { waitUntil: "networkidle" });
+  await payPage.locator("#rzpBtn").waitFor({ state: "visible" });
+  const qrImage = payPage.locator(".pay-qr-card .qr img");
+  await qrImage.waitFor({ state: "visible" });
+  await qrImage.evaluate(img => img.decode());
+  assert.ok(await qrImage.evaluate(img => img.naturalWidth > 0), "Uploaded DO payment QR image must load");
+  assert.equal(await payPage.locator('a[href="https://razorpay.me/@dodesiofficials"]').count(), 1, "Hosted Razorpay payment page link must be present");
+  await payPage.locator("#rzpBtn").click();
+  await payPage.getByText("Paid · processing", { exact: true }).waitFor({ state: "visible" });
+  assert.equal(razorpayVerifyCalled, true, "Razorpay checkout handler must call server-side payment verification");
+  assert.equal(payConsoleErrors.filter(message => /content security policy|refused to load/i.test(message)).length, 0, "Razorpay storefront must not emit CSP console errors");
+  await payPage.close();
+  console.log("PASS Razorpay storefront: secure button, QR image, hosted link, server verification, processing status and CSP");
+
 } finally {
   if (browser) await browser.close();
   if (server.listening) await new Promise(resolveClose => server.close(resolveClose));
@@ -338,6 +385,25 @@ assert.ok(worker.includes("async function createRazorpayOrder") && worker.includ
 assert.ok(worker.includes("crypto.subtle.verify") && worker.includes("payment?.status !== \"captured\"") && worker.includes("payment?.order_id !== razorpayOrderId"), "Razorpay HMAC, captured status and order association must be verified server-side");
 assert.ok(worker.includes("RAZORPAY_KEY_SECRET") && worker.includes("/api/order/razorpay/create") && worker.includes("/api/order/razorpay/verify"), "Razorpay secrets and routes must remain server-side");
 assert.ok(readFileSync("classic/index.html","utf8").includes("PAY SECURELY · UPI / CARD / NETBANKING") && readFileSync("classic/index.html","utf8").includes("loadRazorpay"), "Store checkout must offer Razorpay Standard Checkout");
+
+const storefrontApp = readFileSync("app.js", "utf8");
+const staticHeaders = readFileSync("_headers", "utf8");
+assert.ok(storefrontApp.includes("S.razorpayCreate(o.id)") && storefrontApp.includes("/api/order/razorpay/verify"), "New storefront must use the Razorpay create and verify API through the store adapter");
+assert.match(staticHeaders, /script-src[^\\n]*https:\\/\\/checkout\\.razorpay\\.com/, "Static CSP script-src must allow Razorpay Checkout");
+const trackedPaths = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" }).split("\\0").filter(Boolean);
+assert.ok(!trackedPaths.some(path => /(^|\\/)\\.env(?:\\.|$)|(^|\\/)\\.dev\\.vars(?:\\.|$)/.test(path)), "No .env or .dev.vars file may be tracked");
+const testKeyMarker = "rzp" + "_test_";
+const secretFieldMarker = ["key", "_secret"].join("");
+for (const path of trackedPaths) {
+  const bytes = readFileSync(path);
+  if (bytes.includes(0)) continue;
+  const source = bytes.toString("utf8");
+  assert.ok(!source.includes(testKeyMarker), "Razorpay test keys must never be committed: " + path);
+  const secretAssignment = new RegExp("(?:RAZORPAY_KEY_SECRET|" + secretFieldMarker + ")\\\\s*[:=]\\\\s*[\"']+[^\"']+[\"']", "i");
+  assert.ok(!secretAssignment.test(source), "Razorpay secret values must never be committed: " + path);
+}
+assert.ok(readFileSync(".gitignore", "utf8").split(/\\r?\\n/).includes(".env") && readFileSync(".gitignore", "utf8").split(/\\r?\\n/).includes(".dev.vars"), "Local environment files must be ignored");
+
 
 const config = parseJsonc(readFileSync("wrangler.jsonc", "utf8"), "wrangler.jsonc");
 assert.ok(worker.includes("X-DO-Frame-Present") && worker.includes("env.ASSETS.fetch(request)"), "Worker must probe frame assets without browser-side 404s");
