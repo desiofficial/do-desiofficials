@@ -393,14 +393,26 @@ const cspLine = staticHeaders.split("\n").find(line => line.includes("Content-Se
 const trackedPaths = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" }).split("\0").filter(Boolean);
 assert.ok(!trackedPaths.some(path => path.split("/").some(part => part === ".env" || part.startsWith(".env.") || part === ".dev.vars" || part.startsWith(".dev.vars."))), "No .env or .dev.vars file may be tracked");
 const testKeyMarker = "rzp" + "_test_";
-const secretFieldMarker = ["key", "_secret"].join("");
+const secretFieldMarkers = ["RAZORPAY_KEY_SECRET", ["key", "_secret"].join("")];
+function hasAssignedSecret(source, marker) {
+  let offset = 0;
+  while (true) {
+    const index = source.toLowerCase().indexOf(marker.toLowerCase(), offset);
+    if (index < 0) return false;
+    let tail = source.slice(index + marker.length).trimStart();
+    if (tail.startsWith(":") || tail.startsWith("=")) {
+      tail = tail.slice(1).trimStart();
+      if ((tail[0] === "'" || tail[0] === '"') && tail.indexOf(tail[0], 1) > 1) return true;
+    }
+    offset = index + marker.length;
+  }
+}
 for (const path of trackedPaths) {
   const bytes = readFileSync(path);
   if (bytes.includes(0)) continue;
   const source = bytes.toString("utf8");
   assert.ok(!source.includes(testKeyMarker), "Razorpay test keys must never be committed: " + path);
-  const secretAssignment = new RegExp("(?:RAZORPAY_KEY_SECRET|" + secretFieldMarker + ")\\\\s*[:=]\\\\s*[\"']+[^\"']+[\"']", "i");
-  assert.ok(!secretAssignment.test(source), "Razorpay secret values must never be committed: " + path);
+  assert.ok(!secretFieldMarkers.some(marker => hasAssignedSecret(source, marker)), "Razorpay secret values must never be committed: " + path);
 }
 assert.ok(readFileSync(".gitignore", "utf8").includes(".env\n") && readFileSync(".gitignore", "utf8").includes(".dev.vars\n"), "Local environment files must be ignored");
 
