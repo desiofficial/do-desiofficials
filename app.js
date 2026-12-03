@@ -561,8 +561,8 @@
   /* ---------- Order + UPI payment ---------- */
   let holdTimer = null;
   const upiLink = (o) => `upi://pay?pa=${encodeURIComponent(o.upi.id)}&pn=${encodeURIComponent(o.upi.name || "DO DESI OFFICIALS")}&am=${Number(o.total).toFixed(2)}&cu=INR&tn=${encodeURIComponent("DO ORDER " + o.id)}`;
-  /* DO's own Google Pay QR (owner's UPI). Shown as a backup if the amount QR won't scan. */
-  const staticQR = amount => `<details class="alt-qr"><summary>QR not scanning? Use DO's Google Pay QR</summary><img src="/img/do-upi-qr.webp" width="320" height="400" loading="lazy" alt="DO Google Pay QR for UPI ID mrlast1997@okhdfcbank"><p class="note center">Enter exactly ${S.inr(amount)} yourself, then submit the 12-digit UTR here.</p></details>`;
+  const RZP_ME = "https://razorpay.me/@dodesiofficials";
+  const loadRazorpay = () => window.Razorpay ? Promise.resolve() : new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://checkout.razorpay.com/v1/checkout.js"; s.onload = res; s.onerror = () => rej(new Error("Could not load secure checkout. Check your connection or pay by UPI.")); document.head.appendChild(s); });
   const termsCheck = (id, extra = "") => `<label class="terms-check" for="${id}"><input type="checkbox" id="${id}" required> <span>I accept the <a href="/terms.html" target="_blank" rel="noopener">DO Terms &amp; Conditions</a>${extra}: the DO name, logo, designs and site data belong to Desi Officials and its owner Rakesh Kumar, and misuse can lead to legal action.</span></label>`;
   const isPhone = () => matchMedia("(pointer: coarse)").matches || /Android|iPhone|iPad/i.test(navigator.userAgent);
   function order(id) {
@@ -580,7 +580,7 @@
     const head = `<p class="steps"><span>Bag</span>·<span>Delivery</span>·<span ${st === "awaiting_payment" ? 'aria-current="step"' : ""}>UPI payment</span>·<span ${st !== "awaiting_payment" ? 'aria-current="step"' : ""}>Verified</span></p>
       <div class="pay-head"><div><p class="eyebrow">Order</p><div class="order-id">${esc(o.id)}</div></div><div class="pay-amt"><span>Amount</span><b>${S.inr(o.total || 0)}</b></div></div>`;
     const summary = lines ? `<details class="pay-sum"><summary>${(o.lines || []).length} item${(o.lines || []).length > 1 ? "s" : ""} in this order</summary>${lines}</details>` : "";
-    if (st !== "awaiting_payment" || !o.upi?.id) {
+    if (st !== "awaiting_payment") {
       const msg = st === "payment_submitted" ? "Payment reference received. The DO team is matching it with the credited amount; you'll see the status change here and in your account."
         : st === "awaiting_payment" ? "UPI details aren't available for this order on this device. Open it from the device you placed it on, or message DO with the order ID."
         : "Here's the latest status of your order.";
@@ -588,15 +588,26 @@
         <div class="hero-actions"><a class="btn solid" href="#/account/orders">${user ? "Track in my account" : "My orders"}</a><a class="btn ghost" href="#/shop">Keep shopping</a></div>`;
       return;
     }
-    const link = upiLink(o); const phone = isPhone();
+    const cfg = await S.checkoutConfig().catch(() => ({}));
+    if (!v.isConnected) return;
+    const razorpayEnabled = !!cfg.razorpay_enabled && S.mode !== "demo";
+    const upiAvailable = !!o.upi?.id && cfg.upi_ready !== false && S.mode !== "demo";
+    const link = upiAvailable ? upiLink(o) : "";
+    const phone = isPhone();
     v.innerHTML = `${head}
       <p class="hold" id="holdLine" role="status"></p>
       <div class="pay-grid">
         <div class="pay-qr-card">
-          ${phone ? `<a class="btn solid block" href="${esc(link)}">Pay ${S.inr(o.total)} in UPI app ↗</a><p class="note center">Or scan from another phone</p>` : `<p class="note center">Scan with any UPI app: GPay, PhonePe, Paytm, BHIM</p>`}
-          <div class="qr">${window.DOQR ? window.DOQR.svg(link, 220) : ""}</div>
-          <div class="upirow"><span>UPI ID</span><code>${esc(o.upi.id)}</code><button class="btn small" type="button" id="copyUpi">Copy</button></div>
-          ${S.mode === "demo" ? `<p class="note center">Preview: this QR uses a test UPI ID. Don't pay it.</p>` : staticQR(o.total)}
+          ${razorpayEnabled ? `<button class="btn solid block" type="button" id="rzpBtn">Pay ${S.inr(o.total)} · UPI / Card / Netbanking ↗</button><p class="note center" id="rzpMsg" role="status">Secure checkout by Razorpay. Payment is confirmed by the DO server.</p>` : `<p class="note center">${S.mode === "demo" ? "Preview: payments are disabled. Don't pay." : "Secure checkout is temporarily unavailable."}</p>`}
+          <a class="btn ghost block" href="${RZP_ME}" target="_blank" rel="noopener noreferrer">Pay via Razorpay.me ↗</a>
+          <p class="note center">Alternative payment page · enter the exact order amount and contact DO with your payment ID. This option requires manual confirmation.</p>
+          ${upiAvailable ? `<details class="manual-upi" style="margin-top:18px"><summary><b>Manual UPI fallback</b> · verified by the DO team</summary>
+            <p class="note">Use this only if secure Razorpay Checkout is unavailable. UPI payments are not confirmed automatically; submit the 12-digit UTR below for manual verification.</p>
+            ${phone ? `<a class="btn ghost block" href="${esc(link)}">Pay ${S.inr(o.total)} in UPI app ↗</a><p class="note center">Or scan from another phone</p>` : `<p class="note center">Scan with any UPI app: GPay, PhonePe, Paytm or BHIM</p>`}
+            <div class="qr"><img src="/img/do-upi-qr.webp" width="823" height="915" alt="DO manual UPI QR fallback"></div>
+            <div class="upirow"><span>Manual UPI ID</span><code>${esc(o.upi.id)}</code><button class="btn small" type="button" id="copyUpi">Copy</button></div>
+            <p class="note center">Pay exactly ${S.inr(o.total)} and submit the 12-digit UTR below.</p>
+          </details>` : `<p class="note center">Manual UPI fallback is not configured.</p>`}
         </div>
         <div>
           <ol class="pay-steps">
@@ -604,28 +615,53 @@
             <li>Open the payment in your UPI app's history and find the <b>UTR / UPI Ref No.</b> (12 digits).</li>
             <li>Enter it below. DO checks it against the credited amount, then confirms your order.</li>
           </ol>
-          <form class="form" id="payForm" novalidate>
+          ${upiAvailable ? `<form class="form" id="payForm" novalidate>
+            <p class="eyebrow">Manual UPI verification</p><p class="note">After paying through the manual fallback, enter your UTR. DO checks the actual credit before confirming.</p>
             <div class="field"><label for="utr">12-digit UTR / UPI reference</label><input id="utr" name="utr" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="e.g. 4123 5678 9012"><span class="err hint" id="utrHint">Shown in your UPI transaction details.</span></div>
             <div class="two"><div class="field"><label for="papp">UPI app (optional)</label><select id="papp" name="payment_app"><option value="">Select</option><option value="gpay">Google Pay</option><option value="phonepe">PhonePe</option><option value="paytm">Paytm</option><option value="bhim">BHIM</option><option value="other">Other</option></select></div>
             <div class="field"><label for="plast">Payer last 4 digits (optional)</label><input id="plast" name="payer_last4" inputmode="numeric" maxlength="4" autocomplete="off"></div></div>
-            <button class="btn solid block" type="submit" id="payBtn" disabled>I've paid · confirm</button>
-          </form>
+            <button class="btn solid block" type="submit" id="payBtn" disabled>I've paid · submit UTR</button>
+          </form>` : `<p class="note">No manual UPI form is available for this order.</p>`}
         </div>
       </div>${summary}`;
     const holdLine = $("#holdLine");
     const tick = () => { if (!holdLine.isConnected) { clearInterval(holdTimer); return; } const ms = expires - Date.now(); if (ms <= 0) { holdLine.className = "hold bad"; holdLine.textContent = "The stock hold has ended. If you've already paid, still submit your UTR; otherwise place the order again."; return; } const p = n => String(n).padStart(2, "0"); holdLine.className = "hold"; holdLine.innerHTML = `Your pieces are reserved for <b>${p(Math.floor(ms / 3600000))}:${p(Math.floor(ms % 3600000 / 60000))}:${p(Math.floor(ms % 60000 / 1000))}</b>`; };
     clearInterval(holdTimer); tick(); holdTimer = setInterval(tick, 1000);
-    $("#copyUpi").addEventListener("click", async () => { try { await navigator.clipboard.writeText(o.upi.id); toast("UPI ID copied"); } catch { toast("Select and copy the UPI ID"); } });
-    const utr = $("#utr"), payBtn = $("#payBtn"), hint = $("#utrHint");
-    utr.addEventListener("input", () => { utr.value = utr.value.replace(/\D/g, "").slice(0, 12); const ok = utr.value.length === 12; payBtn.disabled = !ok; hint.textContent = ok ? "Format looks right. DO will verify it." : utr.value ? `${12 - utr.value.length} more digit${12 - utr.value.length === 1 ? "" : "s"}` : "Shown in your UPI transaction details."; utr.closest(".field").classList.toggle("ok", ok); utr.closest(".field").classList.remove("invalid"); });
-    $("#plast").addEventListener("input", e => { e.target.value = e.target.value.replace(/\D/g, "").slice(0, 4); });
-    $("#payForm").addEventListener("submit", async e => {
-      e.preventDefault(); if (utr.value.length !== 12) return;
-      payBtn.disabled = true; payBtn.textContent = "Submitting…";
-      const data = { utr: utr.value, payment_app: $("#papp").value, payer_last4: $("#plast").value };
-      try { await S.submitPayment(o.id, data); toast("Payment reference submitted"); clearInterval(holdTimer); window.scrollTo({ top: 0, behavior: "smooth" }); bindOrder(o.id); }
-      catch (err) { payBtn.disabled = false; payBtn.textContent = "I've paid · confirm"; hint.textContent = err.message; utr.closest(".field").classList.add("invalid"); toast(err.message); }
+    const rzpBtn = $("#rzpBtn");
+    if (rzpBtn) rzpBtn.addEventListener("click", async () => {
+      const msg = $("#rzpMsg"); const say = t => { if (msg) msg.textContent = t; };
+      rzpBtn.disabled = true; say("Opening secure checkout…");
+      const done = () => { rzpBtn.disabled = false; };
+      try {
+        const [created] = await Promise.all([S.razorpayCreate(o.id), loadRazorpay()]);
+        const checkout = new window.Razorpay({
+          key: created.key_id, amount: created.amount, currency: created.currency, name: created.name, description: created.description, order_id: created.razorpay_order_id,
+          prefill: created.prefill || {}, theme: created.theme || { color: "#b8ff24" }, notes: { do_order_id: o.id },
+          handler: async resp => {
+            say("Confirming your payment…");
+            try { await S.razorpayVerify(o.id, resp); toast("Payment received"); bindOrder(id); }
+            catch (e) { say(e.message); rzpBtn.disabled = false; }
+          },
+          modal: { ondismiss: () => { say("Payment window closed. You can try again or pay by UPI."); done(); } }
+        });
+        checkout.on("payment.failed", f => { say((f && f.error && f.error.description) || "Payment failed. Please try again or use UPI."); done(); });
+        checkout.open();
+      } catch (e) { say(e.message); done(); }
     });
+    if (upiAvailable) {
+      $("#copyUpi").addEventListener("click", async () => { try { await navigator.clipboard.writeText(o.upi.id); toast("UPI ID copied"); } catch { toast("Select and copy the UPI ID"); } });
+      const utr = $("#utr"), payBtn = $("#payBtn"), hint = $("#utrHint");
+      utr.addEventListener("input", () => { utr.value = utr.value.replace(/\D/g, "").slice(0, 12); const ok = utr.value.length === 12; payBtn.disabled = !ok; hint.textContent = ok ? "Format looks right. DO will verify it." : utr.value ? `${12 - utr.value.length} more digit${12 - utr.value.length === 1 ? "" : "s"}` : "Shown in your UPI transaction details."; utr.closest(".field").classList.toggle("ok", ok); utr.closest(".field").classList.remove("invalid"); });
+      $("#plast").addEventListener("input", e => { e.target.value = e.target.value.replace(/\D/g, "").slice(0, 4); });
+      $("#payForm").addEventListener("submit", async e => {
+        e.preventDefault(); if (utr.value.length !== 12) return;
+        payBtn.disabled = true; payBtn.textContent = "Submitting…";
+        const data = { utr: utr.value, payment_app: $("#papp").value, payer_last4: $("#plast").value };
+        try { await S.submitPayment(o.id, data); toast("Payment reference submitted"); clearInterval(holdTimer); window.scrollTo({ top: 0, behavior: "smooth" }); bindOrder(o.id); }
+        catch (err) { payBtn.disabled = false; payBtn.textContent = "I've paid · confirm"; hint.textContent = err.message; utr.closest(".field").classList.add("invalid"); toast(err.message); }
+      });
+    }
+
   }
 
   function lookbook() {
@@ -637,7 +673,7 @@
   }
 
   /* ---------- Account ---------- */
-  const STATUS = { awaiting_payment: ["Awaiting payment", "warn"], payment_submitted: ["Payment submitted", "info"], paid: ["Paid", "ok"], confirmed: ["Confirmed", "ok"], shipped: ["Shipped", "ok"], delivered: ["Delivered", "ok"], cancelled: ["Cancelled", "bad"], expired: ["Expired", "bad"], rejected: ["Payment rejected", "bad"] };
+  const STATUS = { processing: ["Paid · processing", "ok"], awaiting_payment: ["Awaiting payment", "warn"], payment_submitted: ["Payment submitted", "info"], paid: ["Paid", "ok"], confirmed: ["Confirmed", "ok"], shipped: ["Shipped", "ok"], delivered: ["Delivered", "ok"], cancelled: ["Cancelled", "bad"], expired: ["Expired", "bad"], rejected: ["Payment rejected", "bad"] };
   const pill = st => { const [t, k] = STATUS[st] || [String(st || "Pending").replace(/_/g, " "), "info"]; return `<span class="pill ${k}">${esc(t)}</span>`; };
   const fmtDate = d => d ? new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "";
 
@@ -739,7 +775,7 @@
         const memberId = m?.customer?.member_id || user.memberId || "DO";
         const link = `upi://pay?pa=${encodeURIComponent(co.upi_id)}&pn=${encodeURIComponent(co.payee || "DESI OFFICIALS")}&am=${Number(plan.price).toFixed(2)}&cu=INR&tn=${encodeURIComponent(memberId + " " + plan.label)}`;
         box.innerHTML = `<div class="m-pay">
-          <div class="pay-qr-card">${isPhone() ? `<a class="btn solid block" href="${esc(link)}">Pay ${S.inr(plan.price)} in UPI app ↗</a>` : `<p class="note center">Scan to pay ${S.inr(plan.price)} for ${esc(plan.label)}</p>`}<div class="qr">${window.DOQR ? window.DOQR.svg(link, 200) : ""}</div><div class="upirow"><span>UPI ID</span><code>${esc(co.upi_id)}</code></div>${co.demo ? `<p class="note center">Preview: test UPI ID. Don't pay it.</p>` : staticQR(plan.price)}</div>
+          <div class="pay-qr-card">${isPhone() ? `<a class="btn solid block" href="${esc(link)}">Pay ${S.inr(plan.price)} in UPI app ↗</a>` : `<p class="note center">Scan to pay ${S.inr(plan.price)} for ${esc(plan.label)}</p>`}<div class="qr">${window.DOQR ? window.DOQR.svg(link, 200) : ""}</div><div class="upirow"><span>UPI ID</span><code>${esc(co.upi_id)}</code></div>${co.demo ? `<p class="note center">Preview: payments are disabled. Don't pay.</p>` : `<img src="/img/do-upi-qr.webp" width="823" height="915" alt="DO Google Pay QR for membership payment"><p class="note center">Enter exactly ${S.inr(plan.price)} yourself, then submit the 12-digit UTR.</p>`}</div>
           <form class="form" id="mPayForm" novalidate><p class="note">After paying, enter the 12-digit UTR / UPI reference from your payment app. The DO team approves it and your membership turns on.</p>
             <div class="field"><label for="mUtr">12-digit UTR</label><input id="mUtr" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="e.g. 412345678901"><span class="err hint" id="mHint">Shown in your UPI transaction details.</span></div>
             ${termsCheck("mTerms", " for my DO membership")}
