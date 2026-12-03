@@ -1015,6 +1015,7 @@ $("#checkoutForm").addEventListener("submit",async e=>{
     }else{
       toast("Ordering temporarily unavailable — your order was NOT placed. Please try again shortly.",true);return;
     }
+    try{const cfgRes=await fetch("/api/checkout-config",{cache:"no-store"});if(cfgRes.ok){const cfg=await cfgRes.json();razorpayKeyId=cfg.razorpay_enabled?String(cfg.razorpay_key_id||""):""}}catch{}
     putOrder(order);if(turnstileWidget!==null&&window.turnstile)window.turnstile.reset(turnstileWidget);turnstileToken="";if(directCheckoutItems)directCheckoutItems=null;else{cart=[];saveCart()}f.reset();cDlg.close();openPay(order);
   }finally{btn.disabled=false}
 });
