@@ -363,42 +363,59 @@
   /* ---------- Pages ---------- */
   function home() {
     const live = catalog.filter(p => p.status === "live");
-    const featured = live.filter(p => !isAuction(p)).slice(0, 4);
+    const featured = live.filter(p => !isAuction(p)).slice(0, 8);
     const unique = live.find(isAuction);
-    const cats = new Set(catalog.map(p => p.category)).size;
-    const viewed = S.viewed().map(byId).filter(Boolean).slice(0, 4);
+    const cats = [...new Set(live.map(p => p.category).filter(Boolean))];
+    const viewed = S.viewed().map(byId).filter(Boolean).slice(0, 6);
     const lay = S.layout();
     const nextDrop = unique?.auctionEnd || new Date(Date.now() + 3 * 864e5).toISOString();
+    const shelf = (eyebrow, title, items, href = "#/shop", linkText = "View all") => items.length ? `
+      <section class="section do-shelf">
+        <div class="wrap">
+          <div class="section-head"><div><p class="eyebrow">${eyebrow}</p><h2 class="display">${title}</h2></div><a class="shelf-link" href="${href}">${linkText} <span aria-hidden="true">↗</span></a></div>
+          <div class="product-rail" aria-label="${title}">${items.map(card).join("")}</div>
+        </div>
+      </section>` : "";
     return `
     <section class="hero do-cover" aria-label="DO signature cover">
-      <div class="cover-art" aria-hidden="true">
-        <img src="/assets/images/do-cover.png" alt="" fetchpriority="high" decoding="async">
-      </div>
+      <div class="cover-art" aria-hidden="true"><img src="/assets/images/do-cover.png" alt="" fetchpriority="high" decoding="async"></div>
       <div class="wrap cover-content">
         <p class="eyebrow">${user ? `Welcome back, ${esc(firstName())} · ${esc(user.memberId || "DO ID active")}` : "DESI OFFICIALS · THE NEW FORM"}</p>
         <h1 class="display">Beyond <span>fashion.</span></h1>
         <p class="lede">Don't follow the drop. Become it. Limited streetwear, one-of-one designs and a new uniform for people who move differently.</p>
         <div class="hero-actions"><a class="btn solid" href="#/shop">Explore the collection <span aria-hidden="true">↗</span></a>${user ? '<a class="btn" href="#/account">My DO ID</a>' : '<button class="btn" data-signin>Sign in / Create DO ID</button>'}</div>
-        <div class="hero-meta"><div><b>${live.length}</b><span>Pieces live</span></div><div><b>${cats}</b><span>Collections</span></div><div><b>UPI</b><span>Fast checkout</span></div></div>
+        <div class="hero-meta"><div><b>${live.length}</b><span>Pieces live</span></div><div><b>${cats.length}</b><span>Collections</span></div><div><b>UPI</b><span>Checkout options</span></div></div>
       </div>
     </section>
     <div class="ticker" aria-hidden="true"><div class="ticker-track">${Array(2).fill(["Beyond fashion", "✳", "Limited drops", "✳", "Till infinite", "✳", "Made in India", "✳", "Enter the frequency", "✳"].map(t => `<span>${t}</span>`).join("")).join("")}</div></div>
+
+    <section class="do-discovery" aria-label="Shop by collection"><div class="wrap">
+      <div class="discovery-head"><div><p class="eyebrow">Find your frequency</p><h2>Explore DO</h2></div><a href="#/shop">All pieces <span aria-hidden="true">↗</span></a></div>
+      <div class="category-rail">
+        <a class="category-tile category-all" href="#/shop"><span class="category-symbol">✳</span><b>Shop all</b><small>Every live piece</small></a>
+        <a class="category-tile" href="#/shop?c=unique-do"><span class="category-symbol">◇</span><b>Unique DO</b><small>One of one</small></a>
+        ${cats.slice(0, 7).map((c, i) => `<a class="category-tile" href="#/shop?c=${encodeURIComponent(slug(c))}"><span class="category-symbol">${["◈","◉","✦","⌁","▧","✳","◇"][i % 7]}</span><b>${esc(c)}</b><small>Explore collection</small></a>`).join("")}
+        <a class="category-tile" href="#/lookbook"><span class="category-symbol">▤</span><b>Lookbook</b><small>Campaign stories</small></a>
+      </div>
+    </div></section>
+
+    ${viewed.length ? shelf("Pick up where you left off", "Recently viewed", viewed, "#/account/saved", "Your saved pieces") : ""}
     ${lay === "hype" ? `<div class="drop-timer"><div class="wrap"><span class="eyebrow">Unique DO auction closes in</span><b data-countdown="${nextDrop}">${timeLeft(nextDrop)}</b><a href="#/shop?c=unique-do" class="btn small solid">View</a></div></div>` : ""}
 
-    ${viewed.length ? `<section class="section slim"><div class="wrap"><div class="section-head"><div><p class="eyebrow">Picked up where you left off</p><h2 class="display" style="font-size:clamp(28px,3.5vw,44px)">Recently viewed</h2></div></div>${grid(viewed)}</div></section>` : ""}
+    ${shelf("01 · The DO uniform", "Latest drop", featured, "#/shop", "Shop all pieces")}
 
-    <section class="section"><div class="wrap">
-      <div class="section-head"><div><p class="eyebrow">01 · The DO uniform</p><h2 class="display">Latest drop</h2></div><p>Tap a size to drop it straight into your bag. Greyed sizes are sold out, so what you see is what's on the shelf.</p></div>
-      ${featured.length ? grid(featured) : `<div class="empty"><b>New drop loading</b>New pieces from DO and DO sellers show up here.</div>`}
-      <div style="margin-top:32px"><a class="btn ghost" href="#/shop">View all products →</a></div>
+    <section class="do-value-strip" aria-label="The DO experience"><div class="wrap">
+      <div><span>01</span><b>Curated drops</b><small>Focused collections, not endless clutter</small></div>
+      <div><span>02</span><b>Clear product details</b><small>Choose your piece and size with confidence</small></div>
+      <div><span>03</span><b>Your DO ID</b><small>Keep your account, orders and saved pieces together</small></div>
     </div></section>
 
     <section class="section unique-home"><div class="wrap split">
       ${uniqueStage(unique, "reveal")}
-      <div class="reveal"><p class="eyebrow">02 · Members only · Live bid</p><h2 class="display">Not everyone gets a <span class="accent">Unique DO.</span></h2>
-        <p>${unique ? esc(unique.description) : "One-of-one pieces, auctioned to DO ID holders. The next Unique DO drops soon, so get your DO ID ready."}</p>
-        ${unique ? `<div class="hero-meta" style="margin:0 0 28px"><div><b>${S.inr(S.priceInfo(unique).amount)}</b><span>${S.priceInfo(unique).label}</span></div><div><b>${unique.bidCount || 0}</b><span>Bids</span></div><div><b data-countdown="${esc(unique.auctionEnd || "")}">${unique.auctionEnd ? timeLeft(unique.auctionEnd) : "Open"}</b><span>Closes in</span></div></div>
-        <a class="btn solid" href="#/p/${encodeURIComponent(unique.id)}">Place your bid →</a>` : `<a class="btn solid" href="#/account/membership">Get my DO ID →</a>`}</div>
+      <div class="reveal"><p class="eyebrow">02 · Limited edition · Member access</p><h2 class="display">Not everyone gets a <span class="accent">Unique DO.</span></h2>
+        <p>${unique ? esc(unique.description) : "One-of-one pieces for DO ID holders. The next Unique DO drop is on the way."}</p>
+        ${unique ? `<div class="hero-meta" style="margin:0 0 28px"><div><b>${S.inr(S.priceInfo(unique).amount)}</b><span>${S.priceInfo(unique).label}</span></div><div><b>${unique.bidCount || 0}</b><span>Bids</span></div><div><b data-countdown="${esc(unique.auctionEnd || "")}">${unique.auctionEnd ? timeLeft(unique.auctionEnd) : "Open"}</b><span>Closes in</span></div></div><a class="btn solid" href="#/p/${encodeURIComponent(unique.id)}">Discover this piece →</a>` : `<a class="btn solid" href="#/account/membership">Get my DO ID →</a>`}
+      </div>
     </div></section>
 
     <section class="section"><div class="wrap">
@@ -406,7 +423,7 @@
       <div class="pillars reveal">
         <div><span class="num">01</span><b>Premium cotton</b><p>Heavyweight fabrics that hold their shape wash after wash.</p></div>
         <div><span class="num">02</span><b>Limited runs</b><p>Every drop is numbered. When a size is gone, it's gone.</p></div>
-        <div><span class="num">03</span><b>One-of-one</b><p>Unique DOs are single pieces, auctioned to members.</p></div>
+        <div><span class="num">03</span><b>One-of-one</b><p>Distinctive pieces made to feel individual.</p></div>
         <div><span class="num">04</span><b>Desi by design</b><p>Designed in India, for the new generation.</p></div>
       </div>
     </div></section>
