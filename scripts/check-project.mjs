@@ -115,6 +115,8 @@ assert.ok(existsSync("store/index.html") && readFileSync("store/index.html","utf
 console.log("PASS store front: homepage, themed menu without classic store, DO logo, ₹49 Join The DO plan, UPI payment API, /store/ redirect");
 console.log("PASS selector regression across storefront, membership and asset scripts");
 const mimeTypes = { ".css":"text/css", ".gif":"image/gif", ".html":"text/html", ".jpg":"image/jpeg", ".js":"text/javascript", ".png":"image/png", ".svg":"image/svg+xml" };
+const staticCsp = readFileSync("_headers", "utf8").match(/^\\s*Content-Security-Policy:\\s*(.+)$/m)?.[1]?.trim() || "";
+assert.ok(staticCsp.includes("https://checkout.razorpay.com") && staticCsp.includes("https://api.razorpay.com"), "Browser test server must apply the deployed Razorpay CSP");
 const root = resolve(".");
 const frameDir=mkdtempSync(join(tmpdir(),"do-unique-frames-"));
 const testFrame=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l2sAAAAASUVORK5CYII=","base64");
@@ -136,7 +138,9 @@ const server = createServer((request, response) => {
   if (target !== root && !target.startsWith(root + sep)) { response.writeHead(403).end("Forbidden"); return; }
   const file = target === root || pathname.endsWith("/") ? resolve(target, "index.html") : target;
   if (!existsSync(file)) { response.writeHead(404).end("Not found"); return; }
-  response.writeHead(200, { "Content-Type": mimeTypes[extname(file)] || "application/octet-stream" });
+  const responseHeaders = { "Content-Type": mimeTypes[extname(file)] || "application/octet-stream" };
+  if (pathname === "/") responseHeaders["Content-Security-Policy"] = staticCsp;
+  response.writeHead(200, responseHeaders);
   response.end(request.method==="HEAD"?undefined:readFileSync(file));
 });
 
@@ -279,6 +283,52 @@ try {
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("do-orders")||"[]").some(o=>o.offline)),false,"Offline fallback must not save a fake manual order");
   assert.deepEqual(pageErrors, [], "The storefront must not raise uncaught page errors");
   assert.deepEqual(consoleErrors, [], "The storefront must not write browser console errors");
+
+  // Main storefront Razorpay flow: flat create response, server verification, and deployed CSP.
+  const payPage = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const paymentCspErrors = [];
+  let razorpayVerifyCalled = false;
+  payPage.on("console", message => {
+    if (message.type() === "error" && /content security policy|refused to load/i.test(message.text())) paymentCspErrors.push(message.text());
+  });
+  payPage.on("pageerror", error => paymentCspErrors.push(error.message));
+  await payPage.addInitScript(() => {
+    localStorage.setItem("do-orders", JSON.stringify([{
+      id: "c".repeat(24), ts: new Date().toISOString(), total: 1499,
+      lines: [{ name: "Payment Test Tee", size: "M", qty: 1, price: 1499 }],
+      status: "awaiting_payment", hold_minutes: 120,
+      upi: { id: "manual-fallback@example", name: "DO" }, live: true
+    }]));
+    location.hash = "#/order/" + "c".repeat(24);
+  });
+  await payPage.route("https://checkout.razorpay.com/**", route => route.fulfill({
+    status: 200, contentType: "application/javascript",
+    body: "window.Razorpay = function(options) { this.on = function() {}; this.open = function() { Promise.resolve().then(function() { options.handler({ razorpay_order_id: 'order_teststub', razorpay_payment_id: 'pay_teststub', razorpay_signature: 'a'.repeat(64) }); }); }; };"
+  }));
+  await payPage.route("**/api/**", async route => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/api/products") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ products: [] }) });
+    if (url.pathname === "/api/checkout-config") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ razorpay_enabled: true, razorpay_key_id: "public_key_stub", upi_ready: true, order_hold_minutes: 120 }) });
+    if (url.pathname === "/api/order/" + "c".repeat(24)) return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id: "c".repeat(24), status: razorpayVerifyCalled ? "processing" : "awaiting_payment", payment_status: razorpayVerifyCalled ? "paid" : "pending", ts: new Date().toISOString(), hold_minutes: 120 }) });
+    if (url.pathname === "/api/order/razorpay/create") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ key_id: "public_key_stub", razorpay_order_id: "order_teststub", amount: 149900, currency: "INR", name: "DESI OFFICIALS", description: "DO order test", prefill: {}, theme: { color: "#b8ff24" } }) });
+    if (url.pathname === "/api/order/razorpay/verify") {
+      razorpayVerifyCalled = true;
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, status: "processing", payment_status: "paid" }) });
+    }
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ authenticated: false, user: null }) });
+  });
+  await payPage.goto("http://127.0.0.1:" + server.address().port + "/", { waitUntil: "networkidle" });
+  await payPage.locator("#rzpBtn").waitFor({ state: "visible" });
+  assert.equal(await payPage.locator('a[href="https://razorpay.me/@dodesiofficials"]').count(), 1, "Razorpay.me manual fallback must be present");
+  await payPage.locator("details.manual-upi summary").click();
+  assert.match(await payPage.locator("details.manual-upi a").getAttribute("href"), /^upi:\/\/pay\?/, "Personal UPI intent must be inside the labelled manual fallback");
+  await payPage.locator("#rzpBtn").click();
+  await payPage.getByText("Paid · processing", { exact: true }).waitFor({ state: "visible" });
+  assert.equal(razorpayVerifyCalled, true, "Razorpay success handler must call server-side verification");
+  assert.deepEqual(paymentCspErrors, [], "Main checkout must not emit CSP errors");
+  await payPage.close();
+  console.log("PASS main storefront Razorpay: Standard Checkout, flat create response, server verification, manual fallbacks and CSP");
+
   console.log("PASS headless storefront: products, size selection, cart, header/dock controls, account and dialog close controls, Unique DO fallback and samples, no page or console errors");
 } finally {
   if (browser) await browser.close();
