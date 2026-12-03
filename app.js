@@ -502,7 +502,7 @@
     if (!lines.length) return `<div class="wrap"><div class="empty" style="margin:80px 0"><b>Your bag is empty</b><a class="accent" href="#/shop">Find something you like</a></div></div>`;
     const name = saved.name || user?.name || "";
     return `<div class="wrap"><div class="checkout">
-      <div><p class="steps"><span>Bag</span>·<span aria-current="step">Delivery</span>·<span>UPI payment</span>·<span>Verified</span></p>
+      <div><p class="steps"><span>Bag</span>·<span aria-current="step">Delivery</span>·<span>Payment</span>·<span>Verified</span></p>
         <h1 class="display" style="font-size:clamp(40px,5vw,64px);margin-bottom:20px">Delivery details</h1>
         ${user ? `<div class="signed-as">${avatar(user, 28)}<span>Checking out as <b>${esc(user.name)}</b>. This order will show in your account.</span></div>` : `<div class="signed-as"><span>Have a DO ID? <button class="link" data-signin>Sign in</button> to track this order from your account. Or just check out as a guest.</span></div>`}
         <form class="form" id="coForm" novalidate>
@@ -599,8 +599,7 @@
       <div class="pay-grid">
         <div class="pay-qr-card">
           ${razorpayEnabled ? `<button class="btn solid block" type="button" id="rzpBtn">Pay ${S.inr(o.total)} · UPI / Card / Netbanking ↗</button><p class="note center" id="rzpMsg" role="status">Secure checkout by Razorpay. Payment is confirmed by the DO server.</p>` : `<p class="note center">${S.mode === "demo" ? "Preview: payments are disabled. Don't pay." : "Secure checkout is temporarily unavailable."}</p>`}
-          <a class="btn ghost block" href="${RZP_ME}" target="_blank" rel="noopener noreferrer">Pay via Razorpay.me ↗</a>
-          <p class="note center">Alternative payment page · enter the exact order amount and contact DO with your payment ID. This option requires manual confirmation.</p>
+          ${S.mode !== "demo" ? `<a class="btn ghost block" href="${RZP_ME}" target="_blank" rel="noopener noreferrer">Pay via Razorpay.me ↗</a><p class="note center">Alternative payment page · enter the exact order amount and contact DO with your payment ID. This option requires manual confirmation.</p>` : ""}
           ${upiAvailable ? `<details class="manual-upi" style="margin-top:18px"><summary><b>Manual UPI fallback</b> · verified by the DO team</summary>
             <p class="note">Use this only if secure Razorpay Checkout is unavailable. UPI payments are not confirmed automatically; submit the 12-digit UTR below for manual verification.</p>
             ${phone ? `<a class="btn ghost block" href="${esc(link)}">Pay ${S.inr(o.total)} in UPI app ↗</a><p class="note center">Or scan from another phone</p>` : `<p class="note center">Scan with any UPI app: GPay, PhonePe, Paytm or BHIM</p>`}
