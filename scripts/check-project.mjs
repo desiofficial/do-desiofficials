@@ -334,6 +334,10 @@ const wranglerPaymentConfig=parseJsonc(readFileSync("wrangler.jsonc","utf8"),"wr
 assert.ok(wranglerPaymentConfig.triggers?.crons?.includes("0 * * * *"),"Hourly order expiry cron must be configured");
 assert.equal(String(wranglerPaymentConfig.vars?.ORDER_HOLD_MINUTES),"120","Default store order hold must be 120 minutes");
 console.log("PASS payment hardening contracts: reservations, expiry, state machine, rate limits, UTR uniqueness, admin review, tracking and security");
+assert.ok(worker.includes("async function createRazorpayOrder") && worker.includes("async function verifyRazorpayPayment"), "Razorpay order creation and verification endpoints must exist");
+assert.ok(worker.includes("crypto.subtle.verify") && worker.includes("payment?.status !== \"captured\"") && worker.includes("payment?.order_id !== razorpayOrderId"), "Razorpay HMAC, captured status and order association must be verified server-side");
+assert.ok(worker.includes("RAZORPAY_KEY_SECRET") && worker.includes("/api/order/razorpay/create") && worker.includes("/api/order/razorpay/verify"), "Razorpay secrets and routes must remain server-side");
+assert.ok(readFileSync("classic/index.html","utf8").includes("PAY SECURELY · UPI / CARD / NETBANKING") && readFileSync("classic/index.html","utf8").includes("loadRazorpay"), "Store checkout must offer Razorpay Standard Checkout");
 
 const config = parseJsonc(readFileSync("wrangler.jsonc", "utf8"), "wrangler.jsonc");
 assert.ok(worker.includes("X-DO-Frame-Present") && worker.includes("env.ASSETS.fetch(request)"), "Worker must probe frame assets without browser-side 404s");
