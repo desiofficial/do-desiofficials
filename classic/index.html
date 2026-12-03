@@ -1069,7 +1069,8 @@ function openPay(o){
         checkout.open();
       }catch(error){toast(error.message||"Secure checkout is unavailable.",true);online.disabled=false;online.textContent="RETRY SECURE PAYMENT"}
     });
-    b.append(online,el("p",{class:"note center"},"Secure Razorpay checkout. DO confirms your order only after server-side payment verification."),el("p",{class:"eyebrow center",style:"margin:12px 0"},"OR PAY DIRECTLY WITH UPI"));
+    b.append(online,el("p",{class:"note center"},"Secure Razorpay checkout. DO confirms your order only after server-side payment verification."));
+    payDlg.showModal();return;
   }
   if(o.offline){
     b.append(el("p",{class:"note"},"Manual order — not confirmed until DO replies. This older offline record is not a confirmed online order."));
