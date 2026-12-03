@@ -200,7 +200,7 @@
       if (mode !== "live") throw new Error("Payment verification is unavailable in preview mode.");
       const r = await fetch("/api/order/razorpay/verify", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, razorpay_order_id: resp.razorpay_order_id, razorpay_payment_id: resp.razorpay_payment_id, razorpay_signature: resp.razorpay_signature }) });
       const d = await r.json().catch(() => ({}));
-      if (!r.ok || d.success !== true || d.payment_status !== "paid") throw new Error(d.error || "Payment confirmation is delayed. Do not pay again; contact DO with your payment ID.");
+      if (!r.ok || d.success !== true || (d.payment_status !== "paid" && d.already_paid !== true)) throw new Error(d.error || "Payment confirmation is delayed. Do not pay again; contact DO with your payment ID.");
       const o = this.localOrder(id); if (o) this.putOrder({ ...o, status: d.status || "processing", payment_status: "paid", payment_gateway: "razorpay", razorpay_payment_id: resp.razorpay_payment_id });
       return d;
     },
