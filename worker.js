@@ -16,10 +16,8 @@ const MEMBERSHIP_PLANS = {
 };
 const DAY_MS = 86400000;
 
-/* DO's UPI ID for every payment on the site (store orders, memberships, seller plans).
-   Taken from the owner's Google Pay QR. A Cloudflare UPI_ID secret is only used if this is emptied. */
-const DO_UPI_ID = "mrlast1997@okhdfcbank";
-function doUpiId(env) { return DO_UPI_ID || String(env.UPI_ID || "").trim(); }
+/* Manual UPI is an optional fallback. Keep the VPA in the Cloudflare UPI_ID secret only. */
+function doUpiId(env) { return String(env.UPI_ID || "").trim(); }
 
 /* Sell on DO: sellers need an active DO Seller plan to list and to keep listings visible. */
 const SELLER_PLANS = {
@@ -924,12 +922,12 @@ function getOrderHoldMinutes(env) {
 }
 
 function getCheckoutConfig(env) {
-  const razorpayReady = !!(String(env.RAZORPAY_KEY_ID || "").trim() && String(env.RAZORPAY_KEY_SECRET || "").trim());
+  const gateway = razorpayAuth(env);
   return json({
     turnstile_site_key: env.TURNSTILE_SECRET ? (env.TURNSTILE_SITE_KEY || "") : "",
     upi_ready: !!doUpiId(env),
-    razorpay_enabled: razorpayReady,
-    razorpay_key_id: razorpayReady ? String(env.RAZORPAY_KEY_ID).trim() : "",
+    razorpay_enabled: !!gateway,
+    razorpay_key_id: gateway ? gateway.keyId : "",
     payee: String(env.UPI_PAYEE_NAME || env.PAYEE_NAME || "DO DESI OFFICIALS"),
     order_hold_minutes: getOrderHoldMinutes(env)
   });
@@ -1287,7 +1285,6 @@ async function createStoreOrder(request, env) {
   const phone = String(customer.phone || "").replace(/\D/g, "");
   const pin = String(customer.pin || "").trim();
   const address = String(customer.address || "").trim();
-  if (!doUpiId(env)) return json({ error: "UPI checkout is temporarily unavailable. Please contact DO." }, 503);
   const items = Array.isArray(body.items) ? body.items : [];
   const limited = await rateLimitRequest(request, env, "order-create", 6, 600);
   if (!limited) return json({ error: "Too many order attempts. Please wait a few minutes and try again." }, 429);
@@ -1459,14 +1456,18 @@ async function createStoreOrder(request, env) {
     })),
     status: "awaiting_payment",
     hold_minutes: holdMinutes,
-    upi: getManualUPIPaymentDetails(env, total, "DO ORDER " + id)
+    upi: doUpiId(env) ? getManualUPIPaymentDetails(env, total, "DO ORDER " + id) : null
   }, 201);
 }
 
 /* Razorpay Standard Checkout. Amount is derived from the saved D1 order. */
 function razorpayAuth(env) {
-  const keyId = String(env.RAZORPAY_KEY_ID || "").trim(), secret = String(env.RAZORPAY_KEY_SECRET || "");
-  return keyId && secret ? { keyId, authorization: "Basic " + btoa(keyId + ":" + secret) } : null;
+  const keyId = String(env.RAZORPAY_KEY_ID || "").trim();
+  const secret = String(env.RAZORPAY_KEY_SECRET || "");
+  const mode = String(env.RAZORPAY_MODE || "").trim().toLowerCase();
+  const prefix = mode === "test" ? "rzp_test_" : mode === "live" ? "rzp_live_" : "";
+  if (!prefix || !keyId.startsWith(prefix) || !secret) return null;
+  return { keyId, mode, authorization: "Basic " + btoa(keyId + ":" + secret) };
 }
 async function createRazorpayOrder(request, env) {
   if (!await rateLimitRequest(request, env, "razorpay-create", 8, 600)) return json({ error: "Too many payment attempts. Please wait and try again." }, 429);
@@ -1476,15 +1477,18 @@ async function createRazorpayOrder(request, env) {
   try { body = await readJSON(request); } catch (error) { return json({ error: errorMessage(error) }, 400); }
   const id = String(body.id || "").trim();
   if (!/^[a-f0-9]{24}$/i.test(id)) return json({ error: "Invalid order ID." }, 400);
-  const order = await env.DB.prepare("SELECT id, customer_name, customer_phone, total_amount, order_status, payment_status, payment_reference, razorpay_order_id, created_at, hold_minutes FROM store_orders WHERE id = ? LIMIT 1").bind(id).first();
+  const order = await env.DB.prepare("SELECT id, customer_name, customer_phone, total_amount, order_status, payment_status, payment_reference, razorpay_order_id, payment_gateway, created_at, hold_minutes FROM store_orders WHERE id = ? LIMIT 1").bind(id).first();
   if (!order) return json({ error: "Order not found." }, 404);
   if (order.payment_status === "paid") return json({ error: "This order is already paid." }, 409);
   if (order.order_status === "cancelled" || order.payment_reference) return json({ error: "This order is no longer available for online payment." }, 409);
   const expiresAt = new Date(order.created_at).getTime() + (Number(order.hold_minutes) || 1440) * 60000;
   if (Number.isFinite(expiresAt) && Date.now() >= expiresAt) return json({ error: "The stock reservation has expired. Contact DO before paying." }, 409);
-  const amount = Number(order.total_amount) * 100;
-  if (!Number.isSafeInteger(amount) || amount < 100) return json({ error: "The order amount is invalid for online payment." }, 409);
-  let razorpayOrderId = order.razorpay_order_id || "";
+  const rupees = Number(order.total_amount);
+  if (!Number.isSafeInteger(rupees) || rupees < 1) return json({ error: "The order amount is invalid for online payment." }, 409);
+  const amount = rupees * 100;
+  if (!Number.isSafeInteger(amount)) return json({ error: "The order amount is outside the supported payment range." }, 409);
+  // Never reuse a provider order created with a different test/live key mode.
+  let razorpayOrderId = order.payment_gateway === "razorpay_" + auth.mode ? (order.razorpay_order_id || "") : "";
   if (!razorpayOrderId) {
     let response, data;
     try {
@@ -1496,7 +1500,7 @@ async function createRazorpayOrder(request, env) {
       return json({ error: "Could not start secure payment. Please try again or use UPI." }, 502);
     }
     razorpayOrderId = data.id;
-    await env.DB.prepare("UPDATE store_orders SET razorpay_order_id = ?, payment_gateway = 'razorpay', updated_at = ? WHERE id = ? AND payment_status = 'pending' AND payment_reference IS NULL AND (razorpay_order_id IS NULL OR razorpay_order_id = ?)").bind(razorpayOrderId, new Date().toISOString(), id, razorpayOrderId).run();
+    await env.DB.prepare("UPDATE store_orders SET razorpay_order_id = ?, payment_gateway = ?, updated_at = ? WHERE id = ? AND payment_status = 'pending' AND payment_reference IS NULL AND order_status <> 'cancelled'").bind(razorpayOrderId, "razorpay_" + auth.mode, new Date().toISOString(), id).run();
     const saved = await env.DB.prepare("SELECT razorpay_order_id FROM store_orders WHERE id = ?").bind(id).first();
     if (saved?.razorpay_order_id !== razorpayOrderId) return json({ error: "Payment session changed. Refresh and try again." }, 409);
   }
@@ -3976,7 +3980,7 @@ async function handleRequest(request, env) {
 
 function addSecurityHeaders(response) {
   const headers = new Headers(response.headers);
-  headers.set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: https: blob:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://accounts.google.com https://oauth2.googleapis.com https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' https://accounts.google.com");
+  headers.set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://checkout.razorpay.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: https: blob:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://accounts.google.com https://oauth2.googleapis.com https://challenges.cloudflare.com https://api.razorpay.com https://lumberjack.razorpay.com https://lumberjack-cx.razorpay.com https://checkout.razorpay.com; frame-src https://challenges.cloudflare.com https://api.razorpay.com https://checkout.razorpay.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' https://accounts.google.com");
   headers.set("X-Content-Type-Options", "nosniff");
   headers.set("X-Frame-Options", "DENY");
   headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
