@@ -339,6 +339,28 @@ assert.ok(worker.includes("crypto.subtle.verify") && worker.includes("payment?.s
 assert.ok(worker.includes("RAZORPAY_KEY_SECRET") && worker.includes("/api/order/razorpay/create") && worker.includes("/api/order/razorpay/verify"), "Razorpay secrets and routes must remain server-side");
 assert.ok(readFileSync("classic/index.html","utf8").includes("PAY SECURELY · UPI / CARD / NETBANKING") && readFileSync("classic/index.html","utf8").includes("loadRazorpay"), "Store checkout must offer Razorpay Standard Checkout");
 
+const mainAppSource = readFileSync("app.js", "utf8");
+const storeLayerSource = readFileSync("store.js", "utf8");
+const checkoutHeaders = readFileSync("_headers", "utf8");
+new Script(mainAppSource, { filename: "app.js" });
+new Script(storeLayerSource, { filename: "store.js" });
+assert.ok(mainAppSource.includes("S.razorpayCreate(o.id)") && mainAppSource.includes("S.razorpayVerify(o.id, resp)"), "Main storefront must create and server-verify Razorpay payments");
+assert.ok(mainAppSource.includes("Pay via Razorpay.me") && mainAppSource.includes("Manual UPI fallback"), "Main storefront must show Razorpay.me and clearly label personal UPI as manual fallback");
+assert.ok(storeLayerSource.includes("async razorpayCreate(id)") && storeLayerSource.includes("async razorpayVerify(id, resp)"), "Store adapter must expose Razorpay create and verify methods");
+assert.ok(checkoutHeaders.includes("script-src") && checkoutHeaders.includes("https://checkout.razorpay.com") && checkoutHeaders.includes("https://api.razorpay.com"), "Static CSP must allow Razorpay checkout resources");
+assert.ok(!mainAppSource.includes("mrlast1997") && !readFileSync("classic/index.html", "utf8").includes("mrlast1997"), "Personal UPI identifier must not be hardcoded in frontend text");
+assert.ok(!mainAppSource.includes("localhost") && !worker.includes("localhost"), "Production storefront and Worker must not hardcode localhost API URLs");
+const trackedPaymentFiles = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" }).split("\0").filter(Boolean);
+assert.ok(!trackedPaymentFiles.some(path => path.split("/").some(part => part === ".env" || part.startsWith(".env.") || part === ".dev.vars" || part.startsWith(".dev.vars."))), "No environment secret file may be tracked");
+for (const path of trackedPaymentFiles) {
+  const bytes = readFileSync(path);
+  if (bytes.includes(0)) continue;
+  const source = bytes.toString("utf8");
+  assert.ok(!/rzp_test_[A-Za-z0-9]{10,}/.test(source) && !/rzp_live_[A-Za-z0-9]{10,}/.test(source), "No complete Razorpay key may be committed: " + path);
+  assert.ok(!/RAZORPAY_KEY_SECRET\s*[:=]\s*["'][^"']{12,}["']/.test(source), "No Razorpay secret value may be committed: " + path);
+}
+
+
 const config = parseJsonc(readFileSync("wrangler.jsonc", "utf8"), "wrangler.jsonc");
 assert.ok(worker.includes("X-DO-Frame-Present") && worker.includes("env.ASSETS.fetch(request)"), "Worker must probe frame assets without browser-side 404s");
 assert.ok(config.assets?.run_worker_first?.includes("/assets/images/unique1/*"), "Unique DO frame HEAD probes must run through the Worker asset binding");
@@ -397,7 +419,12 @@ assert.ok(worker.includes('MEMBER_ID_PREFIX = "DO2026-"') && worker.includes("do
 for (const f of ["seller.html", "seller.js", "seller.css", "img/unique-do.webp", "img/unique-do-poster.webp", "migrations/0007_do_ids_and_sellers.sql", "migrations/0008_seller_plans_terms.sql", "terms.html", "img/do-upi-qr.webp"]) assert.ok(existsSync(f), "Missing " + f);
 {
   const w = readFileSync("worker.js", "utf8");
-  assert.match(w, /DO_UPI_ID = "mrlast1997@okhdfcbank"/, "DO UPI ID must be the owner's payment ID");
+  assert.ok(w.includes('function doUpiId(env) { return String(env.UPI_ID || "").trim(); }') && !w.includes("mrlast1997"), "Manual UPI ID must come only from the Cloudflare secret, never source");
+  assert.ok(w.includes('const mode = String(env.RAZORPAY_MODE || "").trim().toLowerCase()') && w.includes('mode === "test" ? "rzp_test_"') && w.includes('mode === "live" ? "rzp_live_"'), "Razorpay key mode must match the configured test/live environment");
+  assert.ok(w.includes('const rupees = Number(order.total_amount)') && w.includes('const amount = rupees * 100') && w.includes('Number.isSafeInteger(rupees)'), "Razorpay amount must be validated from the server order in rupees and converted to paise");
+  assert.ok(w.includes('upi: doUpiId(env) ? getManualUPIPaymentDetails(env, total, "DO ORDER " + id) : null'), "Order creation must not depend on manual UPI being configured");
+  assert.ok(w.includes('https://checkout.razorpay.com') && w.includes('https://api.razorpay.com') && w.includes('https://lumberjack.razorpay.com'), "Worker CSP must allow Razorpay Checkout and API traffic");
+  assert.ok(w.includes('path === "/api/order/razorpay/create" && method === "POST"') && w.includes('path === "/api/order/razorpay/verify" && method === "POST"') && w.includes('if (!checkOrigin(request))'), "Razorpay API routes must enforce same-origin POST requests");
   assert.match(w, /seller_m1: \{[^}]*price: 999/, "DO Seller plan must be ₹999");
   assert.ok(w.includes("api\\/shops") && w.includes("TERMS_REQUIRED_ERROR"), "Seller shops and terms enforcement must exist");
   for (const f of ["store.js", "membership.js", "seller.js"]) assert.ok(readFileSync(f, "utf8").includes("accept_terms"), f + " must send accept_terms");
