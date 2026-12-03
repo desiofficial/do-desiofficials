@@ -286,7 +286,7 @@ try {
   assert.deepEqual(consoleErrors, [], "The storefront must not write browser console errors");
 
   // Main storefront Razorpay flow: flat create response, server verification, and deployed CSP.
-  const payPage = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const payPage = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const paymentCspErrors = [];
   let razorpayVerifyCalled = false;
   payPage.on("console", message => {
