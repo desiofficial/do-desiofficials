@@ -186,6 +186,21 @@
       try { const r = await fetch("/api/order/" + encodeURIComponent(id)); if (r.ok) { const d = await r.json(); const merged = { ...(o || {}), id, status: d.status, payment_status: d.payment_status, ts: d.ts || o?.ts, hold_minutes: d.hold_minutes, expires_at: d.expires_at }; if (o) this.putOrder(merged); return merged; } } catch { }
       return o;
     },
+    async razorpayCreate(id) {
+      await detect();
+      if (mode !== "live") throw new Error("Online payment is not available in preview mode.");
+      const r = await fetch("/api/order/razorpay/create", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ id }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || "Could not start secure payment. Please try again or use UPI.");
+      return d;
+    },
+    async razorpayVerify(id, resp) {
+      const r = await fetch("/api/order/razorpay/verify", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, razorpay_order_id: resp.razorpay_order_id, razorpay_payment_id: resp.razorpay_payment_id, razorpay_signature: resp.razorpay_signature }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || "Payment confirmation is delayed. Do not pay again; contact DO with your payment ID.");
+      const o = this.localOrder(id); if (o) this.putOrder({ ...o, status: d.status || "processing", payment_status: "paid" });
+      return d;
+    },
     /* Submit the 12-digit UPI reference (UTR) for verification by the DO team. */
     async submitPayment(id, data) {
       await detect();
