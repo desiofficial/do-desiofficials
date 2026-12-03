@@ -30,7 +30,7 @@ def run_fresh():
     columns = {row[1] for row in db.execute("PRAGMA table_info(store_orders)")}
     assert {"payment_app", "payment_time", "payer_last4", "hold_minutes", "razorpay_order_id", "razorpay_payment_id", "razorpay_signature", "payment_gateway"} <= columns
     db.close()
-    print("PASS fresh Preview DB: 0001–0008 create 34 application tables, payment metadata and seller hub")
+    print("PASS fresh Preview DB: 0001–0009 create 34 application tables, payment metadata and seller hub")
 
 def run_existing_production_base():
     db = sqlite3.connect(":memory:")
