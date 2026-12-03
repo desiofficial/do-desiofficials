@@ -422,7 +422,7 @@ console.log("PASS Wrangler configs: isolated Preview D1 and migration target mat
 
 const migrations = readdirSync("migrations").filter(name => /^\d+_.+\.sql$/.test(name)).sort();
 assert.ok(migrations.length >= 3, "Expected migrations 0002–0004 were not found");
-for (const required of ["0001_base_schema.sql", "0002_store_orders.sql", "0003_product_inventory.sql", "0004_unique_store_payment_reference.sql", "0005_payments_hardening.sql", "0006_store_payment_metadata.sql", "0007_do_ids_and_sellers.sql", "0008_seller_plans_terms.sql", "0009_seller_commission_five_percent.sql", "0010_product_back_image.sql"]) {
+for (const required of ["0001_base_schema.sql", "0002_store_orders.sql", "0003_product_inventory.sql", "0004_unique_store_payment_reference.sql", "0005_payments_hardening.sql", "0006_store_payment_metadata.sql", "0007_do_ids_and_sellers.sql", "0008_seller_plans_terms.sql", "0009_seller_commission_five_percent.sql", "0010_product_back_image.sql", "0011_razorpay_checkout.sql"]) {
   assert.ok(migrations.includes(required), "Missing migration: " + required);
   readFileSync("migrations/" + required, "utf8");
 }
@@ -465,7 +465,7 @@ assert.ok(["desert", "editorial", "arcade", "botanical"].every(id => readFileSyn
 assert.ok(!readFileSync("admin.html", "utf8").includes("commission_pct??10") && readFileSync("admin.html", "utf8").includes("Approve · 5%"), "Admin seller approval must use the fixed five percent commission");
 assert.ok(readFileSync("studio.js","utf8").includes('location.replace("/admin/?next=studio")'), "Studio must also check admin role in the browser");
 assert.ok(worker.includes('MEMBER_ID_PREFIX = "DO2026-"') && worker.includes("do_sequences") && worker.includes("member_id_history"), "DO IDs must be sequential DO2026-N with history kept");
-for (const f of ["seller.html", "seller.js", "seller.css", "img/unique-do.webp", "img/unique-do-poster.webp", "migrations/0007_do_ids_and_sellers.sql", "migrations/0008_seller_plans_terms.sql", "migrations/0009_seller_commission_five_percent.sql", "migrations/0010_product_back_image.sql", "terms.html", "img/do-upi-qr.webp"]) assert.ok(existsSync(f), "Missing " + f);
+for (const f of ["seller.html", "seller.js", "seller.css", "img/unique-do.webp", "img/unique-do-poster.webp", "migrations/0007_do_ids_and_sellers.sql", "migrations/0008_seller_plans_terms.sql", "migrations/0009_seller_commission_five_percent.sql", "migrations/0010_product_back_image.sql", "migrations/0011_razorpay_checkout.sql", "terms.html", "img/do-upi-qr.webp"]) assert.ok(existsSync(f), "Missing " + f);
 {
   const w = readFileSync("worker.js", "utf8");
   assert.match(w, /function doUpiId\(env\)\s*\{\s*return String\(env\.UPI_ID \|\| ""\)\.trim\(\);\s*\}/, "UPI destination must come from the Cloudflare UPI_ID secret");
@@ -499,5 +499,9 @@ assert.ok(sellMetaCheck(), "Seller Hub must declare its canonical URL");
 
 function sellMetaCheck(){const s=readFileSync("seller.html","utf8");return s.includes('rel="canonical" href="https://desiofficials.com/seller.html"') && s.includes('property="og:url" content="https://desiofficials.com/seller.html"')}
 
+assert.ok(worker.includes("async function createRazorpayOrder") && worker.includes("async function verifyRazorpayPayment") && worker.includes("crypto.subtle.verify"), "Razorpay order creation and server-side HMAC verification must exist");
+assert.ok(!front.includes("RAZORPAY_KEY_SECRET") && !frontApp.includes("RAZORPAY_KEY_SECRET") && !store.includes("RAZORPAY_KEY_SECRET"), "Razorpay secret must never appear in browser assets");
+assert.ok(frontApp.includes("checkout.razorpay.com/v1/checkout.js") && frontApp.includes("payment.failed") && frontApp.includes("ondismiss"), "Razorpay Standard Checkout must handle failure and dismissal");
+console.log("PASS Razorpay: server-side order amounts, signature verification and frontend modal handling");
 console.log("PASS SEO: canonical brand identity, structured data, robots and XML/HTML sitemaps");
 console.log("PASS brand direction: Seller Hub is linked/indexable, 5% commission, DO2026 IDs and Unique DO 7.gif bid stage");

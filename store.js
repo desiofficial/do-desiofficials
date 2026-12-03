@@ -150,12 +150,28 @@
     /* Orders */
     savedAddress() { return read(KEY.address, null); },
     saveAddress(a) { write(KEY.address, a); },
-    /* Checkout config from the Worker: Turnstile site key, UPI readiness, payee, hold minutes. */
+    /* Checkout config from the Worker: Turnstile, UPI and Razorpay readiness. */
     async checkoutConfig() {
       await detect();
-      if (mode !== "live") return { demo: true, upi_ready: true, turnstile_site_key: "", payee: "DO DESI OFFICIALS", order_hold_minutes: 120 };
+      if (mode !== "live") return { demo: true, upi_ready: true, razorpay_enabled: false, razorpay_key_id: "", turnstile_site_key: "", payee: "DO DESI OFFICIALS", order_hold_minutes: 120 };
       try { const r = await fetch("/api/checkout-config", { credentials: "same-origin" }); if (r.ok) return await r.json(); } catch { }
-      return { upi_ready: true, turnstile_site_key: "", order_hold_minutes: 120 };
+      return { upi_ready: true, razorpay_enabled: false, razorpay_key_id: "", turnstile_site_key: "", order_hold_minutes: 120 };
+    },
+    async createRazorpayOrder(id) {
+      await detect();
+      if (mode !== "live") throw new Error("Razorpay checkout is available only on the connected Worker.");
+      const r = await fetch("/api/create-order", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ id }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || "Could not prepare Razorpay checkout.");
+      return d;
+    },
+    async verifyRazorpayPayment(data) {
+      await detect();
+      if (mode !== "live") throw new Error("Razorpay verification is available only on the connected Worker.");
+      const r = await fetch("/api/verify-payment", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify(data) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || "Could not verify Razorpay payment.");
+      return d;
     },
     async placeOrder(customer, items, turnstileToken) {
       await detect();

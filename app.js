@@ -545,7 +545,7 @@
           <div id="coNotice" class="co-notice" role="status" hidden></div>
           <div id="tsSlot" class="ts-slot"></div>
           <button class="btn solid block" type="submit" id="placeBtn">Place order · ${S.inr(cartTotal())}</button>
-          <p class="note">Next you'll pay by UPI (GPay, PhonePe, Paytm, BHIM). Stock is held for you while you pay; the order is confirmed after the DO team verifies the payment.</p>
+          <p class="note">After your order is reserved, choose secure Razorpay checkout or the available UPI option. Stock is held while you pay.</p>
         </form></div>
       <aside class="summary"><h3>Order summary</h3>${lines.map(l => lineHTML(l, true)).join("")}<div class="total-row" style="margin-top:16px"><span>Total</span><span>${S.inr(cartTotal())}</span></div></aside>
     </div></div>`;
@@ -565,7 +565,7 @@
     let cfg = null; const btn = $("#placeBtn"); const notice = $("#coNotice");
     S.checkoutConfig().then(c => {
       cfg = c; if (!f.isConnected) return;
-      if (c.upi_ready === false) { notice.hidden = false; notice.className = "co-notice bad"; notice.textContent = "UPI checkout is paused for a moment. Your bag is saved. Please try again later or message DO on Instagram."; btn.disabled = true; }
+      if (c.upi_ready === false && !c.razorpay_enabled) { notice.hidden = false; notice.className = "co-notice bad"; notice.textContent = "Online checkout is temporarily unavailable. Your bag is saved. Please try again later or message DO on Instagram."; btn.disabled = true; }
       if (c.turnstile_site_key) mountTurnstile($("#tsSlot"), c.turnstile_site_key);
     });
     const rules = { name: v => (v.trim().length >= 2 && v.trim().length <= 100) || "Enter your full name.", phone: v => /^[6-9]\d{9}$/.test(v.replace(/\D/g, "")) || "Enter a valid 10-digit Indian mobile number.", pin: v => /^\d{6}$/.test(v.trim()) || "PIN code must be 6 digits.", address: v => (v.trim().length >= 10 && v.trim().length <= 500) || "Add your full address (10 to 500 characters)." };
@@ -599,10 +599,43 @@
   function order(id) {
     return `<div class="wrap"><div class="pay" id="payView" data-id="${esc(id)}"><div class="skeleton" style="height:320px;border-radius:var(--radius)"></div></div></div>`;
   }
+  function bindRazorpayButton(o, button) {
+    if (!button) return;
+    button.addEventListener("click", async () => {
+      const label=button.textContent; button.disabled=true; button.textContent="Preparing secure checkout…";
+      try {
+        const load=()=>new Promise((resolve,reject)=>{
+          if(window.Razorpay)return resolve();
+          let script=document.querySelector("script[data-razorpay]");
+          if(!script){script=document.createElement("script");script.src="https://checkout.razorpay.com/v1/checkout.js";script.async=true;script.dataset.razorpay="1";script.onload=resolve;script.onerror=()=>reject(new Error("Razorpay checkout could not load."));document.head.append(script);}
+          else {script.addEventListener("load",resolve,{once:true});script.addEventListener("error",()=>reject(new Error("Razorpay checkout could not load.")),{once:true});}
+        });
+        await load();
+        const order=await S.createRazorpayOrder(o.id);
+        const modal=new window.Razorpay({
+          key:order.key_id,amount:order.amount,currency:order.currency,order_id:order.order_id,
+          name:"DESI OFFICIALS",description:"DO order "+o.id,theme:{color:"#a7ff32"},
+          handler:async response=>{
+            button.disabled=true;button.textContent="Verifying payment…";
+            try {
+              await S.verifyRazorpayPayment({id:o.id,razorpay_payment_id:response.razorpay_payment_id,razorpay_order_id:response.razorpay_order_id,razorpay_signature:response.razorpay_signature});
+              toast("Payment verified. Your DO order is confirmed.");clearInterval(holdTimer);await S.refreshOrder(o.id);bindOrder(o.id);
+            } catch(err) {button.disabled=false;button.textContent=label;toast(err.message||"Payment verification failed. Contact DO with your payment ID.");}
+          },
+          modal:{ondismiss:()=>{button.disabled=false;button.textContent=label;toast("Checkout closed. Your order is still awaiting payment.");}}
+        });
+        modal.on("payment.failed",event=>{button.disabled=false;button.textContent=label;toast(event.error?.description||"Payment failed. Your order has not been marked paid.");});
+        modal.open();
+      } catch(err) {button.disabled=false;button.textContent=label;toast(err.message||"Could not start Razorpay checkout.");}
+    });
+  }
+
   async function bindOrder(id) {
     const v = $("#payView"); if (!v) return;
     let o = S.localOrder(id);
     const fresh = await S.refreshOrder(id); if (fresh) o = { ...(o || {}), ...fresh };
+    const checkoutCfg = await S.checkoutConfig();
+    const razorpayReady = !!(checkoutCfg.razorpay_enabled && checkoutCfg.razorpay_key_id);
     if (!v.isConnected) return;
     if (!o) { v.innerHTML = `<div class="empty" style="margin:60px 0"><b>Order not found on this device</b>If you placed this order on another phone, open it there, or check its status in your DO account.<br><a class="btn solid" href="#/account/orders" style="margin-top:16px">My orders</a></div>`; return; }
     const st = o.status || "awaiting_payment";
@@ -611,7 +644,7 @@
     const head = `<p class="steps"><span>Bag</span>·<span>Delivery</span>·<span ${st === "awaiting_payment" ? 'aria-current="step"' : ""}>UPI payment</span>·<span ${st !== "awaiting_payment" ? 'aria-current="step"' : ""}>Verified</span></p>
       <div class="pay-head"><div><p class="eyebrow">Order</p><div class="order-id">${esc(o.id)}</div></div><div class="pay-amt"><span>Amount</span><b>${S.inr(o.total || 0)}</b></div></div>`;
     const summary = lines ? `<details class="pay-sum"><summary>${(o.lines || []).length} item${(o.lines || []).length > 1 ? "s" : ""} in this order</summary>${lines}</details>` : "";
-    if (st !== "awaiting_payment" || !o.upi?.id) {
+    if (st !== "awaiting_payment" || (!o.upi?.id && !razorpayReady)) {
       const msg = st === "payment_submitted" ? "Payment reference received. The DO team is matching it with the credited amount; you'll see the status change here and in your account."
         : st === "awaiting_payment" ? "UPI details aren't available for this order on this device. Open it from the device you placed it on, or message DO with the order ID."
         : "Here's the latest status of your order.";
@@ -620,10 +653,24 @@
       return;
     }
     const link = upiLink(o); const phone = isPhone();
+    if (!o.upi?.id && razorpayReady) {
+      v.innerHTML = `${head}<p class="hold" id="holdLine" role="status"></p>
+        <div class="pay-qr-card" style="margin:20px 0;padding:24px">
+          <p class="eyebrow">Secure online payment</p>
+          <button class="btn solid block" type="button" id="razorpayPayBtn">Pay securely with Razorpay · ${S.inr(o.total)}</button>
+          <p class="note">Your order is confirmed only after DO verifies the captured payment with Razorpay.</p>
+        </div>${summary}`;
+      const hold = $("#holdLine");
+      const tickGateway = () => { if (!hold?.isConnected) { clearInterval(holdTimer); return; } const ms=expires-Date.now(); if(ms<=0){hold.className="hold bad";hold.textContent="The stock hold has ended. Contact DO before paying.";return;} const p=n=>String(n).padStart(2,"0");hold.className="hold";hold.innerHTML=`Your pieces are reserved for <b>${p(Math.floor(ms/3600000))}:${p(Math.floor(ms%3600000/60000))}:${p(Math.floor(ms%60000/1000))}</b>`; };
+      clearInterval(holdTimer); tickGateway(); holdTimer=setInterval(tickGateway,1000);
+      bindRazorpayButton(o, $("#razorpayPayBtn"));
+      return;
+    }
     v.innerHTML = `${head}
       <p class="hold" id="holdLine" role="status"></p>
       <div class="pay-grid">
         <div class="pay-qr-card">
+          ${razorpayReady ? `<button class="btn solid block" type="button" id="razorpayPayBtn">Pay securely with Razorpay · ${S.inr(o.total)}</button><p class="note center">Or use manual UPI below</p>` : ""}
           ${phone ? `<a class="btn solid block" href="${esc(link)}">Pay ${S.inr(o.total)} in UPI app ↗</a><p class="note center">Or scan from another phone</p>` : `<p class="note center">Scan with any UPI app: GPay, PhonePe, Paytm, BHIM</p>`}
           <div class="qr">${window.DOQR ? window.DOQR.svg(link, 220) : ""}</div>
           <div class="upirow"><span>UPI ID</span><code>${esc(o.upi.id)}</code><button class="btn small" type="button" id="copyUpi">Copy</button></div>
@@ -646,7 +693,8 @@
     const holdLine = $("#holdLine");
     const tick = () => { if (!holdLine.isConnected) { clearInterval(holdTimer); return; } const ms = expires - Date.now(); if (ms <= 0) { holdLine.className = "hold bad"; holdLine.textContent = "The stock hold has ended. If you've already paid, still submit your UTR; otherwise place the order again."; return; } const p = n => String(n).padStart(2, "0"); holdLine.className = "hold"; holdLine.innerHTML = `Your pieces are reserved for <b>${p(Math.floor(ms / 3600000))}:${p(Math.floor(ms % 3600000 / 60000))}:${p(Math.floor(ms % 60000 / 1000))}</b>`; };
     clearInterval(holdTimer); tick(); holdTimer = setInterval(tick, 1000);
-    $("#copyUpi").addEventListener("click", async () => { try { await navigator.clipboard.writeText(o.upi.id); toast("UPI ID copied"); } catch { toast("Select and copy the UPI ID"); } });
+    $("#copyUpi")?.addEventListener("click", async () => { try { await navigator.clipboard.writeText(o.upi.id); toast("UPI ID copied"); } catch { toast("Select and copy the UPI ID"); } });
+    if (razorpayReady) bindRazorpayButton(o, $("#razorpayPayBtn"));
     const utr = $("#utr"), payBtn = $("#payBtn"), hint = $("#utrHint");
     utr.addEventListener("input", () => { utr.value = utr.value.replace(/\D/g, "").slice(0, 12); const ok = utr.value.length === 12; payBtn.disabled = !ok; hint.textContent = ok ? "Format looks right. DO will verify it." : utr.value ? `${12 - utr.value.length} more digit${12 - utr.value.length === 1 ? "" : "s"}` : "Shown in your UPI transaction details."; utr.closest(".field").classList.toggle("ok", ok); utr.closest(".field").classList.remove("invalid"); });
     $("#plast").addEventListener("input", e => { e.target.value = e.target.value.replace(/\D/g, "").slice(0, 4); });

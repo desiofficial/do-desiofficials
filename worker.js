@@ -950,10 +950,29 @@ function getOrderHoldMinutes(env) {
     : 120;
 }
 
+function razorpayConfigured(env) {
+  return !!(String(env.RAZORPAY_KEY_ID || "").trim() && String(env.RAZORPAY_KEY_SECRET || "").trim());
+}
+function razorpayAuth(env) {
+  return "Basic " + btoa(String(env.RAZORPAY_KEY_ID).trim() + ":" + String(env.RAZORPAY_KEY_SECRET).trim());
+}
+function hexBytes(value) {
+  if (!/^[a-f0-9]{64}$/i.test(String(value || ""))) return null;
+  return Uint8Array.from(String(value).match(/.{2}/g), x => parseInt(x, 16));
+}
+async function validRazorpaySignature(orderId, paymentId, signature, secret) {
+  const bytes = hexBytes(signature);
+  if (!bytes) return false;
+  const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+  return crypto.subtle.verify("HMAC", key, bytes, encoder.encode(orderId + "|" + paymentId));
+}
 function getCheckoutConfig(env) {
+  const enabled = razorpayConfigured(env);
   return json({
     turnstile_site_key: env.TURNSTILE_SECRET ? (env.TURNSTILE_SITE_KEY || "") : "",
     upi_ready: !!doUpiId(env),
+    razorpay_enabled: enabled,
+    razorpay_key_id: enabled ? String(env.RAZORPAY_KEY_ID).trim() : "",
     payee: String(env.UPI_PAYEE_NAME || env.PAYEE_NAME || "DO DESI OFFICIALS"),
     order_hold_minutes: getOrderHoldMinutes(env)
   });
@@ -1311,7 +1330,7 @@ async function createStoreOrder(request, env) {
   const phone = String(customer.phone || "").replace(/\D/g, "");
   const pin = String(customer.pin || "").trim();
   const address = String(customer.address || "").trim();
-  if (!doUpiId(env)) return json({ error: "UPI checkout is temporarily unavailable. Please contact DO." }, 503);
+  if (!doUpiId(env) && !razorpayConfigured(env)) return json({ error: "Online checkout is temporarily unavailable. Please contact DO." }, 503);
   const items = Array.isArray(body.items) ? body.items : [];
   const limited = await rateLimitRequest(request, env, "order-create", 6, 600);
   if (!limited) return json({ error: "Too many order attempts. Please wait a few minutes and try again." }, 429);
@@ -1487,6 +1506,78 @@ async function createStoreOrder(request, env) {
   }, 201);
 }
 
+
+/* Razorpay Standard Checkout: amount is loaded from the saved DO order, never from the browser. */
+async function createRazorpayOrder(request, env) {
+  if (!razorpayConfigured(env)) return json({ error: "Razorpay is not configured on this Worker." }, 503);
+  if (!await rateLimitRequest(request, env, "razorpay-create", 8, 600)) return json({ error: "Too many payment attempts. Please wait and try again." }, 429);
+  let body; try { body = await readJSON(request); } catch (e) { return json({ error: errorMessage(e) }, 400); }
+  const id = String(body.id || "").trim();
+  if (!/^[a-f0-9]{24}$/i.test(id)) return json({ error: "A valid DO order ID is required." }, 400);
+  const order = await env.DB.prepare("SELECT id,total_amount,order_status,payment_status,payment_reference,created_at,hold_minutes,razorpay_order_id FROM store_orders WHERE id=? LIMIT 1").bind(id).first();
+  if (!order) return json({ error: "DO order not found." }, 404);
+  if (order.order_status === "cancelled" || order.payment_status !== "pending" || order.payment_reference) return json({ error: "This order is no longer awaiting payment." }, 409);
+  const expiry = new Date(order.created_at).getTime() + (Number(order.hold_minutes) || 1440) * 60000;
+  if (!Number.isFinite(expiry) || Date.now() >= expiry) return json({ error: "The stock reservation has expired. Please contact DO." }, 409);
+  const amount = Math.round(Number(order.total_amount) * 100);
+  if (!Number.isSafeInteger(amount) || amount < 100) return json({ error: "The order amount must be at least 100 paise." }, 400);
+  if (order.razorpay_order_id) return json({ order_id: order.razorpay_order_id, amount, currency: "INR", key_id: String(env.RAZORPAY_KEY_ID).trim() });
+  try {
+    const response = await fetch("https://api.razorpay.com/v1/orders", {
+      method: "POST", headers: { Authorization: razorpayAuth(env), "Content-Type": "application/json" },
+      body: JSON.stringify({ amount, currency: "INR", receipt: "DO-" + id, notes: { do_order_id: id } })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (response.status === 401 || response.status === 403) return json({ error: "Razorpay authentication failed. Check the server-side credentials." }, 401);
+    if (!response.ok || !data.id || data.amount !== amount || data.currency !== "INR") {
+      console.error("Razorpay order creation failed:", response.status, data.error?.code || "provider_error");
+      return json({ error: "Razorpay could not create the payment order. Please try again." }, 500);
+    }
+    const saved = await env.DB.prepare("UPDATE store_orders SET razorpay_order_id=?,payment_gateway='razorpay',updated_at=? WHERE id=? AND payment_status='pending' AND payment_reference IS NULL AND razorpay_order_id IS NULL AND order_status<>'cancelled'").bind(data.id, new Date().toISOString(), id).run();
+    if (!saved.meta?.changes) {
+      const latest = await env.DB.prepare("SELECT razorpay_order_id,payment_status FROM store_orders WHERE id=?").bind(id).first();
+      if (latest?.razorpay_order_id && latest.payment_status === "pending") return json({ order_id: latest.razorpay_order_id, amount, currency: "INR", key_id: String(env.RAZORPAY_KEY_ID).trim() });
+      return json({ error: "The order changed while payment was being prepared. Refresh and try again." }, 409);
+    }
+    return json({ order_id: data.id, amount, currency: "INR", key_id: String(env.RAZORPAY_KEY_ID).trim() }, 201);
+  } catch (e) {
+    console.error("Razorpay order request failed:", e);
+    return json({ error: "Razorpay is temporarily unavailable. Please try again." }, 500);
+  }
+}
+async function verifyRazorpayPayment(request, env) {
+  if (!razorpayConfigured(env)) return json({ error: "Razorpay is not configured on this Worker." }, 503);
+  if (!await rateLimitRequest(request, env, "razorpay-verify", 12, 600)) return json({ error: "Too many verification attempts. Please wait and try again." }, 429);
+  let body; try { body = await readJSON(request); } catch (e) { return json({ error: errorMessage(e) }, 400); }
+  const id=String(body.id||"").trim(), paymentId=String(body.razorpay_payment_id||"").trim(), orderId=String(body.razorpay_order_id||"").trim(), signature=String(body.razorpay_signature||"").trim();
+  if (!/^[a-f0-9]{24}$/i.test(id) || !/^pay_[A-Za-z0-9]+$/.test(paymentId) || !/^order_[A-Za-z0-9]+$/.test(orderId) || !/^[a-f0-9]{64}$/i.test(signature)) return json({ error: "Payment verification fields are missing or invalid." }, 400);
+  const order=await env.DB.prepare("SELECT id,total_amount,order_status,payment_status,payment_reference,razorpay_order_id,razorpay_payment_id FROM store_orders WHERE id=? LIMIT 1").bind(id).first();
+  if (!order) return json({ error: "DO order not found." }, 404);
+  if (order.payment_status === "paid" && order.razorpay_payment_id === paymentId) return json({ success:true,status:"paid",order_id:id,already_verified:true });
+  if (order.order_status === "cancelled" || order.payment_status !== "pending" || order.payment_reference || order.razorpay_order_id !== orderId) return json({ error: "This payment does not match an active unpaid DO order." }, 409);
+  if (!await validRazorpaySignature(orderId,paymentId,signature,String(env.RAZORPAY_KEY_SECRET))) return json({ error: "Payment signature verification failed. The order has not been marked paid." }, 400);
+  try {
+    const response=await fetch("https://api.razorpay.com/v1/payments/"+encodeURIComponent(paymentId),{headers:{Authorization:razorpayAuth(env)}});
+    const payment=await response.json().catch(()=>({}));
+    if(response.status===401||response.status===403)return json({error:"Razorpay authentication failed during payment confirmation."},401);
+    if(!response.ok)return json({error:"Payment status could not be confirmed with Razorpay. Please retry."},500);
+    const expected=Math.round(Number(order.total_amount)*100);
+    if(payment.order_id!==orderId||payment.amount!==expected||payment.currency!=="INR")return json({error:"Payment details do not match this DO order. It has not been marked paid."},400);
+    if(payment.status!=="captured")return json({error:"Razorpay has not captured this payment yet. The order remains unpaid."},409);
+    const now=new Date().toISOString();
+    const saved=await env.DB.prepare("UPDATE store_orders SET payment_status='paid',order_status='processing',payment_reference=?,payment_verified_at=?,razorpay_payment_id=?,razorpay_signature=?,payment_gateway='razorpay',updated_at=? WHERE id=? AND order_status<>'cancelled' AND payment_status='pending' AND payment_reference IS NULL AND razorpay_order_id=?").bind("RZP-"+paymentId,now,paymentId,signature,now,id,orderId).run();
+    if(!saved.meta?.changes){
+      const latest=await env.DB.prepare("SELECT payment_status,razorpay_payment_id FROM store_orders WHERE id=?").bind(id).first();
+      if(latest?.payment_status==="paid"&&latest.razorpay_payment_id===paymentId)return json({success:true,status:"paid",order_id:id,already_verified:true});
+      return json({error:"The order changed before confirmation could be saved. Contact DO with your Razorpay payment ID."},409);
+    }
+    return json({success:true,status:"paid",order_id:id,payment_id:paymentId});
+  } catch(e) {
+    console.error("Razorpay verification failed:",e);
+    return json({error:"Payment verification is temporarily unavailable. Please retry."},500);
+  }
+}
+
 async function submitStoreOrderPayment(request, env) {
   if (!await rateLimitRequest(request, env, "order-pay", 8, 600)) {
     return json({ error: "Too many payment submissions. Please wait a few minutes and try again." }, 429);
@@ -1507,7 +1598,7 @@ async function submitStoreOrderPayment(request, env) {
   if (paymentTime && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(paymentTime)) return json({ error: "Enter a valid approximate payment time." }, 400);
   if (payerLast4 && !/^\d{4}$/.test(payerLast4)) return json({ error: "Enter only the last four digits." }, 400);
   const order = await env.DB.prepare(`
-    SELECT id, order_status, payment_status, payment_reference, created_at, hold_minutes
+    SELECT id, order_status, payment_status, payment_reference, created_at, hold_minutes, razorpay_order_id
     FROM store_orders WHERE id = ? LIMIT 1
   `).bind(id).first();
   if (!order) return json({ error: "Order not found." }, 404);
@@ -1518,6 +1609,7 @@ async function submitStoreOrderPayment(request, env) {
     return json({ error: "The stock reservation has expired. Contact DO before attempting payment again." }, 409);
   }
   if (order.payment_reference) return json({ error: "A payment reference has already been submitted for this order." }, 409);
+  if (order.razorpay_order_id) return json({ error: "A Razorpay payment session has already been created for this order. Continue with Razorpay or contact DO before switching methods." }, 409);
   const now = new Date().toISOString();
   try {
     const result = await env.DB.batch([
@@ -3692,6 +3784,14 @@ async function handleRequest(request, env) {
     return createStoreOrder(request, env);
   }
 
+  if (path === "/api/create-order" && method === "POST") {
+    if (!checkOrigin(request)) return json({ error: "Invalid request origin." }, 403);
+    return createRazorpayOrder(request, env);
+  }
+  if (path === "/api/verify-payment" && method === "POST") {
+    if (!checkOrigin(request)) return json({ error: "Invalid request origin." }, 403);
+    return verifyRazorpayPayment(request, env);
+  }
   if (path === "/api/order/pay" && method === "POST") {
     if (!checkOrigin(request)) {
       return json({ error: "Invalid request origin." }, 403);
