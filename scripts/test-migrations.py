@@ -6,7 +6,7 @@ MIGRATIONS = ROOT / "migrations"
 FILES = [MIGRATIONS / f"{n:04d}_{name}.sql" for n, name in [
     (1, "base_schema"), (2, "store_orders"), (3, "product_inventory"),
     (4, "unique_store_payment_reference"), (5, "payments_hardening"),
-    (6, "store_payment_metadata"), (7, "do_ids_and_sellers"), (8, "seller_plans_terms")
+    (6, "store_payment_metadata"), (7, "do_ids_and_sellers"), (8, "seller_plans_terms"), (9, "razorpay_checkout")
 ]]
 
 def apply(db, path):
@@ -28,7 +28,7 @@ def run_fresh():
     assert db.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='idx_membership_payments_utr'").fetchone()[0] == 1
     assert db.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='idx_store_orders_unique_payment_reference'").fetchone()[0] == 1
     columns = {row[1] for row in db.execute("PRAGMA table_info(store_orders)")}
-    assert {"payment_app", "payment_time", "payer_last4", "hold_minutes"} <= columns
+    assert {"payment_app", "payment_time", "payer_last4", "hold_minutes", "razorpay_order_id", "razorpay_payment_id", "razorpay_signature", "payment_gateway"} <= columns
     db.close()
     print("PASS fresh Preview DB: 0001–0008 create 34 application tables, payment metadata and seller hub")
 
@@ -58,7 +58,7 @@ def run_existing_production_base():
     assert db.execute("SELECT value FROM do_sequences WHERE name='member'").fetchone()[0] == 3
     assert db.execute("SELECT COUNT(*) FROM payment_references WHERE utr='123456789012' AND source='membership'").fetchone()[0] == 1
     columns = {row[1] for row in db.execute("PRAGMA table_info(store_orders)")}
-    assert {"payment_app", "payment_time", "payer_last4", "hold_minutes"} <= columns
+    assert {"payment_app", "payment_time", "payer_last4", "hold_minutes", "razorpay_order_id", "razorpay_payment_id", "razorpay_signature", "payment_gateway"} <= columns
     db.close()
     print("PASS existing production base: 0001 is a no-op; 0002–0008 apply, preserve records and number DO IDs once")
 
