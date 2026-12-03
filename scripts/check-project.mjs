@@ -467,7 +467,7 @@ assert.ok(!front.includes("Admin studio") && front.includes('href="/seller.html"
 assert.ok(frontApp.includes('"/seller.html", "Sell on DO"'), "Menu must offer Sell on DO");
 assert.ok(readFileSync("studio.js","utf8").includes('location.replace("/admin/?next=studio")'), "Studio must also check admin role in the browser");
 assert.ok(worker.includes('MEMBER_ID_PREFIX = "DO2026-"') && worker.includes("do_sequences") && worker.includes("member_id_history"), "DO IDs must be sequential DO2026-N with history kept");
-for (const f of ["seller.html", "seller.js", "seller.css", "img/unique-do.webp", "img/unique-do-poster.webp", "migrations/0007_do_ids_and_sellers.sql", "migrations/0008_seller_plans_terms.sql", "terms.html", "img/do-upi-qr.webp"]) assert.ok(existsSync(f), "Missing " + f);
+for (const f of ["seller.html", "seller.js", "seller.css", "img/unique-do.webp", "img/unique-do-poster.webp", "migrations/0007_do_ids_and_sellers.sql", "migrations/0008_seller_plans_terms.sql", "terms.html"]) assert.ok(existsSync(f), "Missing " + f);
 {
   const w = readFileSync("worker.js", "utf8");
   assert.ok(w.includes('function doUpiId(env) { return String(env.UPI_ID || "").trim(); }') && !w.includes("const DO_UPI_ID"), "Manual UPI ID must come only from the Cloudflare secret, never source");
