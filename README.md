@@ -55,11 +55,17 @@ See `PREVIEW-TESTING.md` for the full Preview checkout/payment/admin/expiry veri
 
 Configure runtime values in Cloudflare, not in browser code:
 
-- Variables: `GOOGLE_CLIENT_ID`, `PAYEE_NAME`, `UPI_PAYEE_NAME`
-- Secrets: `GOOGLE_CLIENT_SECRET`, `SESSION_SECRET`, `UPI_ID`, `ADMIN_EMAILS` (comma-separated administrator emails)
+- Variables: `GOOGLE_CLIENT_ID`, `PAYEE_NAME`, `UPI_PAYEE_NAME`, `RAZORPAY_KEY_ID`, `RAZORPAY_MODE`
+- Secrets: `GOOGLE_CLIENT_SECRET`, `SESSION_SECRET`, `UPI_ID` (manual UPI fallback only), `ADMIN_EMAILS` (comma-separated administrator emails), `RAZORPAY_KEY_SECRET`
 - Optional Turnstile: `TURNSTILE_SECRET` secret plus `TURNSTILE_SITE_KEY` variable.
 
-Preview variables and secrets are configured separately from Production. Keep OAuth credentials and session secrets out of Git.
+Set the Razorpay variables separately for Preview and Production in **Cloudflare Dashboard → Workers & Pages → do-desiofficials → Settings → Variables and Secrets**:
+- Preview: `RAZORPAY_MODE=test`, a matching test `RAZORPAY_KEY_ID`, and its matching `RAZORPAY_KEY_SECRET` as an encrypted Secret.
+- Production: `RAZORPAY_MODE=live`, a matching live `RAZORPAY_KEY_ID`, and its matching `RAZORPAY_KEY_SECRET` as an encrypted Secret.
+- The Worker fails closed if the mode and public key prefix do not match. The browser receives only the public Key ID; the secret is used only by `worker.js`.
+- Configure `UPI_ID` as an encrypted Secret only if you want the personal UPI account available as a clearly labelled manual fallback. The VPA is not hardcoded in source.
+
+Preview variables and secrets are configured separately from Production. Keep OAuth credentials, session secrets, UPI identifiers and payment secrets out of Git. Rotate any Razorpay secret previously shared in chat before setting these values.
 
 ## Orders and payment review
 
@@ -96,6 +102,10 @@ GitHub Actions runs JavaScript syntax checks, Playwright storefront checks, SQLi
 
 ## Razorpay storefront checkout
 
-The storefront can offer Razorpay Standard Checkout alongside the existing direct-UPI QR fallback. Configure `RAZORPAY_KEY_ID` as a Worker variable and `RAZORPAY_KEY_SECRET` as an encrypted Worker secret in Cloudflare. Use credentials from the Razorpay dashboard for the intended environment. The server creates each Razorpay order from the saved D1 order total, verifies the checkout HMAC, then independently checks Razorpay for the exact amount, INR currency, linked order and captured status before marking the DO order paid. A browser callback alone never confirms payment.
+Razorpay Standard Checkout is the primary payment method for store orders. It supports the payment methods enabled for the merchant account, including UPI (intent and QR), cards and netbanking. The frontend creates a Razorpay order only by sending the DO order ID; the Worker reads the saved order total from D1, validates it as whole rupees, converts it to paise, and creates an INR provider order. The browser receives only the public Key ID, provider order ID, amount in paise and checkout display fields.
 
-Apply `0009_razorpay_checkout.sql` to Preview D1 first. Never put the secret in `.env`, browser code, `wrangler.jsonc`, GitHub, or chat.
+After checkout, the Worker verifies the HMAC SHA-256 signature over `razorpay_order_id|razorpay_payment_id`, fetches the payment directly from Razorpay, checks the linked provider order, exact paise amount, INR currency and captured status, and only then marks the D1 order paid/processing. A browser callback or redirect alone never confirms payment.
+
+The Razorpay.me profile link is a no-backend alternative and requires manual confirmation against the receipt/payment ID. The personal UPI QR and UPI intent are displayed only inside a clearly labelled manual fallback; customers submit a 12-digit UTR and the DO team checks the actual bank credit. They are not the primary payment path. Membership and seller-plan subscriptions still use their separate manual UPI approval flows and are not yet connected to Standard Checkout.
+
+The Worker endpoints are `POST /api/order/razorpay/create` and `POST /api/order/razorpay/verify`. Apply `migrations/0009_razorpay_checkout.sql` to Preview D1, test it fully, and only then apply it to Production D1. Never commit a Razorpay secret, UPI ID, `.env`, or `.dev.vars` file.
