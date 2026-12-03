@@ -1525,7 +1525,7 @@ async function createRazorpayOrder(request, env) {
   try {
     const response = await fetch("https://api.razorpay.com/v1/orders", {
       method: "POST", headers: { Authorization: razorpayAuth(env), "Content-Type": "application/json" },
-      body: JSON.stringify({ amount, currency: "INR", receipt: "DO-" + id, notes: { do_order_id: id } })
+      body: JSON.stringify({ amount, currency: "INR", receipt: "DO-" + id, expire_by: Math.floor(expiry / 1000), notes: { do_order_id: id } })
     });
     const data = await response.json().catch(() => ({}));
     if (response.status === 401 || response.status === 403) return json({ error: "Razorpay authentication failed. Check the server-side credentials." }, 401);
