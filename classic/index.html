@@ -1071,8 +1071,8 @@ function openPay(o){
         checkout.open();
       }catch(error){toast(error.message||"Secure checkout is unavailable.",true);online.disabled=false;online.textContent="RETRY SECURE PAYMENT"}
     });
-    b.append(online,el("p",{class:"note center"},"Secure checkout. DO confirms this order after server-side payment verification."),el("a",{class:"btn",href:"https://razorpay.me/@dodesiofficials",target:"_blank",rel:"noopener noreferrer",style:"width:100%;justify-content:center;margin-top:10px"},"PAY VIA RAZORPAY PAYMENT PAGE ↗"),el("p",{class:"note center"},"Alternative payment page. Enter the exact order amount. This option needs manual confirmation—keep the Razorpay receipt and contact DO with order #"+o.id+"."));
-    payDlg.showModal();return;
+    b.append(online,el("p",{class:"note center"},"Secure checkout. DO confirms this order after server-side payment verification."));
+    // Continue below to render Razorpay.me and the clearly-labelled manual UPI fallback.
   }
   if(o.offline){
     b.append(el("p",{class:"note"},"Manual order — not confirmed until DO replies. This older offline record is not a confirmed online order."));
