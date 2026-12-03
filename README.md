@@ -92,3 +92,10 @@ Keep the storefront and order state machine. Replace the UPI handoff and manual 
 ## Automated validation
 
 GitHub Actions runs JavaScript syntax checks, Playwright storefront checks, SQLite migration scenarios, Wrangler configuration/Preview isolation checks, static-asset exclusion checks, and a Wrangler `deploy --dry-run` bundle check. A dry run does not publish the Worker.
+
+
+## Razorpay storefront checkout
+
+The storefront can offer Razorpay Standard Checkout alongside the existing direct-UPI QR fallback. Configure `RAZORPAY_KEY_ID` as a Worker variable and `RAZORPAY_KEY_SECRET` as an encrypted Worker secret in Cloudflare. Use credentials from the Razorpay dashboard for the intended environment. The server creates each Razorpay order from the saved D1 order total, verifies the checkout HMAC, then independently checks Razorpay for the exact amount, INR currency, linked order and captured status before marking the DO order paid. A browser callback alone never confirms payment.
+
+Apply `0009_razorpay_checkout.sql` to Preview D1 first. Never put the secret in `.env`, browser code, `wrangler.jsonc`, GitHub, or chat.
