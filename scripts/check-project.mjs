@@ -381,6 +381,9 @@ assert.ok(worker.includes("phone_last4") && worker.includes("substr(customer_pho
 assert.ok(worker.includes("ADMIN_EMAILS") && !worker.includes("const ADMIN_EMAILS = ["),"Admin allowlist must come from environment, not source");
 assert.ok(!worker.includes("/api/db-check"),"Database introspection endpoint must be removed");
 assert.ok(worker.includes("Content-Security-Policy") && worker.includes("X-Content-Type-Options") && worker.includes("X-Frame-Options") && worker.includes("Referrer-Policy") && worker.includes("Permissions-Policy"),"All Worker responses must receive security headers");
+assert.ok(worker.includes("Strict-Transport-Security") && worker.includes("max-age=31536000"),"HTTPS responses must enable HSTS");
+assert.ok(worker.includes("X-Permitted-Cross-Domain-Policies") && worker.includes("Origin-Agent-Cluster") && worker.includes("Cross-Origin-Opener-Policy"),"Worker must apply additional browser isolation headers");
+assert.ok(worker.includes('headers.set("Cache-Control", "no-store, private")') && worker.includes('headers.set("X-Robots-Tag", "noindex, nofollow, noarchive")'),"Private/API routes must not be cached or indexed");
 assert.ok(readFileSync("_headers","utf8").includes("Content-Security-Policy") && readFileSync("_headers","utf8").includes("X-Frame-Options"),"Static assets must receive security headers through the Cloudflare _headers file");
 assert.ok(worker.includes("HttpOnly; Secure; SameSite=Lax"),"Session cookies must remain HttpOnly, Secure and SameSite");
 assert.ok(!/UPI_ID\s*:\s*["'][^"']+/.test(readFileSync("classic/index.html","utf8")),"UPI address must not be hardcoded in static source");

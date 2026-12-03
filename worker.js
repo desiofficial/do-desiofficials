@@ -4078,13 +4078,36 @@ async function handleRequest(request, env) {
    WORKER ENTRY POINT
 ========================================= */
 
-function addSecurityHeaders(response) {
+function addSecurityHeaders(request, response) {
   const headers = new Headers(response.headers);
+  const url = new URL(request.url);
+  const path = url.pathname;
   headers.set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: https: blob:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://accounts.google.com https://oauth2.googleapis.com https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' https://accounts.google.com");
   headers.set("X-Content-Type-Options", "nosniff");
   headers.set("X-Frame-Options", "DENY");
   headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  headers.set("X-Permitted-Cross-Domain-Policies", "none");
+  headers.set("X-DNS-Prefetch-Control", "off");
+  headers.set("Origin-Agent-Cluster", "?1");
+  headers.set("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
+
+  if (url.protocol === "https:") {
+    headers.set("Strict-Transport-Security", "max-age=31536000");
+  }
+
+  const privatePath = path.startsWith("/api/") ||
+    path.startsWith("/auth/") ||
+    path === "/admin" ||
+    path.startsWith("/admin/") ||
+    path === "/admin.html" ||
+    path === "/studio" ||
+    path.startsWith("/studio/");
+  if (privatePath) {
+    headers.set("Cache-Control", "no-store, private");
+    headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+  }
+
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
@@ -4105,6 +4128,6 @@ export default {
         ? json({ error: "Internal server error." }, 500)
         : new Response("Something went wrong. Please try again.", { status: 500 });
     }
-    return addSecurityHeaders(response);
+    return addSecurityHeaders(request, response);
   }
 };
