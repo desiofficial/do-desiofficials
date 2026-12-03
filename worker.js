@@ -1556,10 +1556,20 @@ async function submitStoreOrderPayment(request, env) {
   if (paymentApp && !allowedApps.includes(paymentApp)) return json({ error: "Choose a valid UPI app." }, 400);
   if (paymentTime && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(paymentTime)) return json({ error: "Enter a valid approximate payment time." }, 400);
   if (payerLast4 && !/^\d{4}$/.test(payerLast4)) return json({ error: "Enter only the last four digits." }, 400);
-  const order = await env.DB.prepare(`
-    SELECT id, order_status, payment_status, payment_reference, razorpay_order_id, created_at, hold_minutes
-    FROM store_orders WHERE id = ? LIMIT 1
-  `).bind(id).first();
+  let order;
+  try {
+    order = await env.DB.prepare(`
+      SELECT id, order_status, payment_status, payment_reference, razorpay_order_id, created_at, hold_minutes
+      FROM store_orders WHERE id = ? LIMIT 1
+    `).bind(id).first();
+  } catch (error) {
+    // Keep legacy manual UPI working during the short window before migration 0009 is applied.
+    if (!String(error?.message || "").includes("no such column: razorpay_order_id")) throw error;
+    order = await env.DB.prepare(`
+      SELECT id, order_status, payment_status, payment_reference, created_at, hold_minutes
+      FROM store_orders WHERE id = ? LIMIT 1
+    `).bind(id).first();
+  }
   if (!order) return json({ error: "Order not found." }, 404);
   if (order.order_status === "cancelled") return json({ error: "This order is cancelled and cannot accept a payment reference." }, 409);
   if (order.payment_status === "paid") return json({ error: "This order has already been marked as paid." }, 409);
