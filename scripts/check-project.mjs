@@ -310,7 +310,7 @@ try {
       razorpayVerifyCalled = true;
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, status: "processing", payment_status: "paid" }) });
     }
-    if (url.pathname === "/api/order/rzp-ui-order") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id: "rzp-ui-order", status: "processing", payment_status: "paid", hold_minutes: 120 }) });
+    if (url.pathname === "/api/order/rzp-ui-order") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id: "rzp-ui-order", status: razorpayVerifyCalled ? "processing" : "awaiting_payment", payment_status: razorpayVerifyCalled ? "paid" : "pending", hold_minutes: 120 }) });
     return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ authenticated: false, user: null }) });
   });
   await payPage.goto("http://127.0.0.1:" + server.address().port + "/", { waitUntil: "networkidle" });
