@@ -635,6 +635,7 @@
         const [created] = await Promise.all([S.razorpayCreate(o.id), loadRazorpay()]);
         const checkout = new window.Razorpay({
           key: created.key_id, amount: created.amount, currency: created.currency, name: created.name, description: created.description, order_id: created.razorpay_order_id,
+          method: { upi: true, card: true, netbanking: true },
           prefill: created.prefill || {}, theme: created.theme || { color: "#b8ff24" }, notes: { do_order_id: o.id },
           handler: async resp => {
             say("Confirming your payment…");
