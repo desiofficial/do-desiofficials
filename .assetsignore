@@ -5,6 +5,9 @@ README.md
 *.md
 *.sql
 .assetsignore
+.gitignore
+.dev.vars*
+.env*
 .github/
 scripts/
 migrations/
