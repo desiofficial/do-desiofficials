@@ -1070,7 +1070,7 @@ function openPay(o){
         checkout.open();
       }catch(error){toast(error.message||"Secure checkout is unavailable.",true);online.disabled=false;online.textContent="RETRY SECURE PAYMENT"}
     });
-    b.append(online,el("p",{class:"note center"},"Secure Razorpay checkout. DO confirms your order only after server-side payment verification."));
+    b.append(online,el("p",{class:"note center"},"Secure checkout. DO confirms this order after server-side payment verification."),el("a",{class:"btn",href:"https://razorpay.me/@dodesiofficials",target:"_blank",rel:"noopener noreferrer",style:"width:100%;justify-content:center;margin-top:10px"},"PAY VIA RAZORPAY PAYMENT PAGE ↗"),el("p",{class:"note center"},"Alternative payment page. Enter the exact order amount. This option needs manual confirmation—keep the Razorpay receipt and contact DO with order #"+o.id+"."));
     payDlg.showModal();return;
   }
   if(o.offline){
@@ -1082,6 +1082,7 @@ function openPay(o){
       el("p",{class:"note",style:"margin-top:14px"},"We're verifying your payment. You can track this order any time from the ◎ icon at the top."));
     payDlg.showModal();return;
   }
+  b.append(el("a",{class:"btn",href:"https://razorpay.me/@dodesiofficials",target:"_blank",rel:"noopener noreferrer",style:"width:100%;justify-content:center;margin:12px 0"},"PAY VIA RAZORPAY PAYMENT PAGE ↗"),el("p",{class:"note center"},"Enter the exact order amount of "+inr(o.total)+". This alternative requires manual confirmation. Keep your Razorpay receipt and contact DO with order #"+o.id+"."));
   if(IS_MOBILE)b.append(el("a",{class:"btn solid",href:link,style:"width:100%;justify-content:center"},"PAY IN UPI APP ↗"));
   b.append(el("p",{class:"note center",style:"margin-top:14px"},IS_MOBILE?"Or scan this QR from another phone":"Scan with any UPI app — GPay, PhonePe, Paytm, BHIM…"));
   const qr=el("div",{class:"qr"});qr.innerHTML=qrSvg(link,230);b.append(qr);
