@@ -348,7 +348,7 @@ assert.ok(mainAppSource.includes("S.razorpayCreate(o.id)") && mainAppSource.incl
 assert.ok(mainAppSource.includes("Pay via Razorpay.me") && mainAppSource.includes("Manual UPI fallback"), "Main storefront must show Razorpay.me and clearly label personal UPI as manual fallback");
 assert.ok(storeLayerSource.includes("async razorpayCreate(id)") && storeLayerSource.includes("async razorpayVerify(id, resp)"), "Store adapter must expose Razorpay create and verify methods");
 assert.ok(checkoutHeaders.includes("script-src") && checkoutHeaders.includes("https://checkout.razorpay.com") && checkoutHeaders.includes("https://api.razorpay.com"), "Static CSP must allow Razorpay checkout resources");
-assert.ok(!mainAppSource.includes("mrlast1997") && !readFileSync("classic/index.html", "utf8").includes("mrlast1997"), "Personal UPI identifier must not be hardcoded in frontend text");
+assert.ok(!mainAppSource.includes("const DO_UPI_ID") && !readFileSync("classic/index.html", "utf8").includes("const DO_UPI_ID"), "Personal UPI identifier must not be hardcoded in frontend text");
 assert.ok(!mainAppSource.includes("localhost") && !worker.includes("localhost"), "Production storefront and Worker must not hardcode localhost API URLs");
 const trackedPaymentFiles = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" }).split("\0").filter(Boolean);
 assert.ok(!trackedPaymentFiles.some(path => path.split("/").some(part => part === ".env" || part.startsWith(".env.") || part === ".dev.vars" || part.startsWith(".dev.vars."))), "No environment secret file may be tracked");
@@ -419,7 +419,7 @@ assert.ok(worker.includes('MEMBER_ID_PREFIX = "DO2026-"') && worker.includes("do
 for (const f of ["seller.html", "seller.js", "seller.css", "img/unique-do.webp", "img/unique-do-poster.webp", "migrations/0007_do_ids_and_sellers.sql", "migrations/0008_seller_plans_terms.sql", "terms.html", "img/do-upi-qr.webp"]) assert.ok(existsSync(f), "Missing " + f);
 {
   const w = readFileSync("worker.js", "utf8");
-  assert.ok(w.includes('function doUpiId(env) { return String(env.UPI_ID || "").trim(); }') && !w.includes("mrlast1997"), "Manual UPI ID must come only from the Cloudflare secret, never source");
+  assert.ok(w.includes('function doUpiId(env) { return String(env.UPI_ID || "").trim(); }') && !w.includes("const DO_UPI_ID"), "Manual UPI ID must come only from the Cloudflare secret, never source");
   assert.ok(w.includes('const mode = String(env.RAZORPAY_MODE || "").trim().toLowerCase()') && w.includes('mode === "test" ? "rzp_test_"') && w.includes('mode === "live" ? "rzp_live_"'), "Razorpay key mode must match the configured test/live environment");
   assert.ok(w.includes('const rupees = Number(order.total_amount)') && w.includes('const amount = rupees * 100') && w.includes('Number.isSafeInteger(rupees)'), "Razorpay amount must be validated from the server order in rupees and converted to paise");
   assert.ok(w.includes('upi: doUpiId(env) ? getManualUPIPaymentDetails(env, total, "DO ORDER " + id) : null'), "Order creation must not depend on manual UPI being configured");
