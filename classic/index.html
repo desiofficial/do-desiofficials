@@ -1056,6 +1056,7 @@ function openPay(o){
         const checkout=new window.Razorpay({
           key:created.data.key_id,amount:created.data.amount,currency:created.data.currency,
           name:created.data.name,description:created.data.description,order_id:created.data.razorpay_order_id,
+          method:{upi:true,card:true,netbanking:true},
           prefill:created.data.prefill||{},theme:created.data.theme||{color:"#b8ff24"},
           handler:async response=>{
             online.disabled=true;online.textContent="VERIFYING PAYMENT…";
