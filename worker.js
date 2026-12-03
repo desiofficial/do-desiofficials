@@ -924,9 +924,12 @@ function getOrderHoldMinutes(env) {
 }
 
 function getCheckoutConfig(env) {
+  const razorpayReady = !!(String(env.RAZORPAY_KEY_ID || "").trim() && String(env.RAZORPAY_KEY_SECRET || "").trim());
   return json({
     turnstile_site_key: env.TURNSTILE_SECRET ? (env.TURNSTILE_SITE_KEY || "") : "",
     upi_ready: !!doUpiId(env),
+    razorpay_enabled: razorpayReady,
+    razorpay_key_id: razorpayReady ? String(env.RAZORPAY_KEY_ID).trim() : "",
     payee: String(env.UPI_PAYEE_NAME || env.PAYEE_NAME || "DO DESI OFFICIALS"),
     order_hold_minutes: getOrderHoldMinutes(env)
   });
@@ -1460,6 +1463,78 @@ async function createStoreOrder(request, env) {
   }, 201);
 }
 
+/* Razorpay Standard Checkout. Amount is derived from the saved D1 order. */
+function razorpayAuth(env) {
+  const keyId = String(env.RAZORPAY_KEY_ID || "").trim(), secret = String(env.RAZORPAY_KEY_SECRET || "");
+  return keyId && secret ? { keyId, authorization: "Basic " + btoa(keyId + ":" + secret) } : null;
+}
+async function createRazorpayOrder(request, env) {
+  if (!await rateLimitRequest(request, env, "razorpay-create", 8, 600)) return json({ error: "Too many payment attempts. Please wait and try again." }, 429);
+  const auth = razorpayAuth(env);
+  if (!auth) return json({ error: "Secure checkout is not configured yet. Use the UPI option below." }, 503);
+  let body;
+  try { body = await readJSON(request); } catch (error) { return json({ error: errorMessage(error) }, 400); }
+  const id = String(body.id || "").trim();
+  if (!/^[a-f0-9]{24}$/i.test(id)) return json({ error: "Invalid order ID." }, 400);
+  const order = await env.DB.prepare("SELECT id, customer_name, customer_phone, total_amount, order_status, payment_status, payment_reference, razorpay_order_id, created_at, hold_minutes FROM store_orders WHERE id = ? LIMIT 1").bind(id).first();
+  if (!order) return json({ error: "Order not found." }, 404);
+  if (order.payment_status === "paid") return json({ error: "This order is already paid." }, 409);
+  if (order.order_status === "cancelled" || order.payment_reference) return json({ error: "This order is no longer available for online payment." }, 409);
+  const expiresAt = new Date(order.created_at).getTime() + (Number(order.hold_minutes) || 1440) * 60000;
+  if (Number.isFinite(expiresAt) && Date.now() >= expiresAt) return json({ error: "The stock reservation has expired. Contact DO before paying." }, 409);
+  const amount = Number(order.total_amount) * 100;
+  if (!Number.isSafeInteger(amount) || amount < 100) return json({ error: "The order amount is invalid for online payment." }, 409);
+  let razorpayOrderId = order.razorpay_order_id || "";
+  if (!razorpayOrderId) {
+    let response, data;
+    try {
+      response = await fetch("https://api.razorpay.com/v1/orders", { method: "POST", headers: { Authorization: auth.authorization, "Content-Type": "application/json" }, body: JSON.stringify({ amount, currency: "INR", receipt: id, notes: { do_order_id: id } }) });
+      data = await response.json();
+    } catch { return json({ error: "Payment service is temporarily unavailable. Please try again." }, 502); }
+    if (!response.ok || !data?.id || Number(data.amount) !== amount || data.currency !== "INR") {
+      console.error("Razorpay order creation failed:", response.status, data?.error?.code || "unknown");
+      return json({ error: "Could not start secure payment. Please try again or use UPI." }, 502);
+    }
+    razorpayOrderId = data.id;
+    await env.DB.prepare("UPDATE store_orders SET razorpay_order_id = ?, payment_gateway = 'razorpay', updated_at = ? WHERE id = ? AND payment_status = 'pending' AND payment_reference IS NULL AND (razorpay_order_id IS NULL OR razorpay_order_id = ?)").bind(razorpayOrderId, new Date().toISOString(), id, razorpayOrderId).run();
+    const saved = await env.DB.prepare("SELECT razorpay_order_id FROM store_orders WHERE id = ?").bind(id).first();
+    if (saved?.razorpay_order_id !== razorpayOrderId) return json({ error: "Payment session changed. Refresh and try again." }, 409);
+  }
+  return json({ key_id: auth.keyId, razorpay_order_id: razorpayOrderId, amount, currency: "INR", name: "DESI OFFICIALS", description: "DO order " + id, prefill: { name: order.customer_name, contact: order.customer_phone }, theme: { color: "#b8ff24" } });
+}
+async function verifyRazorpayPayment(request, env) {
+  if (!await rateLimitRequest(request, env, "razorpay-verify", 10, 600)) return json({ error: "Too many verification attempts. Please wait and try again." }, 429);
+  const auth = razorpayAuth(env);
+  if (!auth) return json({ error: "Online payment verification is not configured." }, 503);
+  let body;
+  try { body = await readJSON(request); } catch (error) { return json({ error: errorMessage(error) }, 400); }
+  const id = String(body.id || "").trim(), paymentId = String(body.razorpay_payment_id || "").trim();
+  const razorpayOrderId = String(body.razorpay_order_id || "").trim(), signature = String(body.razorpay_signature || "").trim();
+  if (!/^[a-f0-9]{24}$/i.test(id) || !/^order_[A-Za-z0-9]+$/.test(razorpayOrderId) || !/^pay_[A-Za-z0-9]+$/.test(paymentId) || !/^[a-f0-9]{64}$/i.test(signature)) return json({ error: "Payment verification details are incomplete." }, 400);
+  const order = await env.DB.prepare("SELECT id, total_amount, order_status, payment_status, payment_reference, razorpay_order_id FROM store_orders WHERE id = ? LIMIT 1").bind(id).first();
+  if (!order) return json({ error: "Order not found." }, 404);
+  if (order.payment_status === "paid") return json({ success: true, status: "processing", already_paid: true });
+  if (order.order_status === "cancelled" || order.payment_reference || order.razorpay_order_id !== razorpayOrderId) return json({ error: "Payment does not match this active DO order." }, 409);
+  const key = await crypto.subtle.importKey("raw", encoder.encode(String(env.RAZORPAY_KEY_SECRET)), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+  const signatureBytes = Uint8Array.from(signature.match(/.{2}/g).map(x => parseInt(x, 16)));
+  if (!await crypto.subtle.verify("HMAC", key, signatureBytes, encoder.encode(razorpayOrderId + "|" + paymentId))) return json({ error: "Payment signature could not be verified." }, 400);
+  let paymentResponse, payment;
+  try {
+    paymentResponse = await fetch("https://api.razorpay.com/v1/payments/" + encodeURIComponent(paymentId), { headers: { Authorization: auth.authorization } });
+    payment = await paymentResponse.json();
+  } catch { return json({ error: "Payment confirmation is delayed. Retry verification; do not pay again." }, 502); }
+  const expectedPaise = Number(order.total_amount) * 100;
+  if (!paymentResponse.ok || payment?.order_id !== razorpayOrderId || Number(payment?.amount) !== expectedPaise || payment?.currency !== "INR" || payment?.status !== "captured" || payment?.captured !== true) return json({ error: "Payment is not yet captured for the exact DO order amount. Retry shortly; do not pay again." }, 409);
+  const now = new Date().toISOString();
+  const result = await env.DB.prepare("UPDATE store_orders SET payment_status = 'paid', order_status = 'processing', payment_gateway = 'razorpay', razorpay_payment_id = ?, razorpay_signature = ?, payment_verified_at = ?, updated_at = ? WHERE id = ? AND razorpay_order_id = ? AND payment_status = 'pending' AND payment_reference IS NULL AND order_status <> 'cancelled'").bind(paymentId, signature, now, now, id, razorpayOrderId).run();
+  if (!result?.meta?.changes) {
+    const current = await env.DB.prepare("SELECT payment_status FROM store_orders WHERE id = ?").bind(id).first();
+    if (current?.payment_status === "paid") return json({ success: true, status: "processing", already_paid: true });
+    return json({ error: "Order state changed before confirmation. Contact DO with payment ID: " + paymentId }, 409);
+  }
+  return json({ success: true, status: "processing", payment_status: "paid" });
+}
+
 async function submitStoreOrderPayment(request, env) {
   if (!await rateLimitRequest(request, env, "order-pay", 8, 600)) {
     return json({ error: "Too many payment submissions. Please wait a few minutes and try again." }, 429);
@@ -1480,7 +1555,7 @@ async function submitStoreOrderPayment(request, env) {
   if (paymentTime && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(paymentTime)) return json({ error: "Enter a valid approximate payment time." }, 400);
   if (payerLast4 && !/^\d{4}$/.test(payerLast4)) return json({ error: "Enter only the last four digits." }, 400);
   const order = await env.DB.prepare(`
-    SELECT id, order_status, payment_status, payment_reference, created_at, hold_minutes
+    SELECT id, order_status, payment_status, payment_reference, razorpay_order_id, created_at, hold_minutes
     FROM store_orders WHERE id = ? LIMIT 1
   `).bind(id).first();
   if (!order) return json({ error: "Order not found." }, 404);
@@ -1490,7 +1565,7 @@ async function submitStoreOrderPayment(request, env) {
   if (Number.isFinite(expiresAt) && Date.now() >= expiresAt) {
     return json({ error: "The stock reservation has expired. Contact DO before attempting payment again." }, 409);
   }
-  if (order.payment_reference) return json({ error: "A payment reference has already been submitted for this order." }, 409);
+  if (order.payment_reference || order.razorpay_order_id) return json({ error: "A payment session has already been started for this order. Do not submit a second payment." }, 409);
   const now = new Date().toISOString();
   try {
     const result = await env.DB.batch([
@@ -3590,6 +3665,15 @@ async function handleRequest(request, env) {
       return json({ error: "Invalid request origin." }, 403);
     }
     return createStoreOrder(request, env);
+  }
+
+  if (path === "/api/order/razorpay/create" && method === "POST") {
+    if (!checkOrigin(request)) return json({ error: "Invalid request origin." }, 403);
+    return createRazorpayOrder(request, env);
+  }
+  if (path === "/api/order/razorpay/verify" && method === "POST") {
+    if (!checkOrigin(request)) return json({ error: "Invalid request origin." }, 403);
+    return verifyRazorpayPayment(request, env);
   }
 
   if (path === "/api/order/pay" && method === "POST") {
