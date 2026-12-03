@@ -115,7 +115,8 @@ assert.ok(existsSync("store/index.html") && readFileSync("store/index.html","utf
 console.log("PASS store front: homepage, themed menu without classic store, DO logo, ₹49 Join The DO plan, UPI payment API, /store/ redirect");
 console.log("PASS selector regression across storefront, membership and asset scripts");
 const mimeTypes = { ".css":"text/css", ".gif":"image/gif", ".html":"text/html", ".jpg":"image/jpeg", ".js":"text/javascript", ".png":"image/png", ".svg":"image/svg+xml" };
-const staticCsp = readFileSync("_headers", "utf8").match(/^\\s*Content-Security-Policy:\\s*(.+)$/m)?.[1]?.trim() || "";
+const staticCspLine = readFileSync("_headers", "utf8").split("\\n").find(line => line.includes("Content-Security-Policy:")) || "";
+const staticCsp = staticCspLine.slice(staticCspLine.indexOf(":") + 1).trim();
 assert.ok(staticCsp.includes("https://checkout.razorpay.com") && staticCsp.includes("https://api.razorpay.com"), "Browser test server must apply the deployed Razorpay CSP");
 const root = resolve(".");
 const frameDir=mkdtempSync(join(tmpdir(),"do-unique-frames-"));
