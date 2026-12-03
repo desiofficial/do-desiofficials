@@ -558,7 +558,7 @@
     });
   }
 
-  /* ---------- Order + UPI payment ---------- */
+  /* ---------- Order + Razorpay primary payment / manual UPI fallback ---------- */
   let holdTimer = null;
   const upiLink = (o) => `upi://pay?pa=${encodeURIComponent(o.upi.id)}&pn=${encodeURIComponent(o.upi.name || "DO DESI OFFICIALS")}&am=${Number(o.total).toFixed(2)}&cu=INR&tn=${encodeURIComponent("DO ORDER " + o.id)}`;
   const RZP_ME = "https://razorpay.me/@dodesiofficials";
@@ -609,11 +609,11 @@
           </details>` : `<p class="note center">Manual UPI fallback is not configured.</p>`}
         </div>
         <div>
-          <ol class="pay-steps">
-            <li>Pay exactly <b>${S.inr(o.total)}</b>. The amount and order note are pre-filled.</li>
+          ${upiAvailable ? `<ol class="pay-steps">
+            <li>Pay exactly <b>${S.inr(o.total)}</b> using the manual UPI fallback. The amount and order note are pre-filled.</li>
             <li>Open the payment in your UPI app's history and find the <b>UTR / UPI Ref No.</b> (12 digits).</li>
             <li>Enter it below. DO checks it against the credited amount, then confirms your order.</li>
-          </ol>
+          </ol>` : `<p class="note">Your order total is taken from DO's saved order record. Standard Checkout creates the secure payment session; the Razorpay.me alternative is confirmed manually.</p>`}
           ${upiAvailable ? `<form class="form" id="payForm" novalidate>
             <p class="eyebrow">Manual UPI verification</p><p class="note">After paying through the manual fallback, enter your UTR. DO checks the actual credit before confirming.</p>
             <div class="field"><label for="utr">12-digit UTR / UPI reference</label><input id="utr" name="utr" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="e.g. 4123 5678 9012"><span class="err hint" id="utrHint">Shown in your UPI transaction details.</span></div>
