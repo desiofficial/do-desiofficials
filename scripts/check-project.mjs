@@ -356,7 +356,7 @@ console.log("PASS Wrangler configs: isolated Preview D1 and migration target mat
 
 const migrations = readdirSync("migrations").filter(name => /^\d+_.+\.sql$/.test(name)).sort();
 assert.ok(migrations.length >= 3, "Expected migrations 0002–0004 were not found");
-for (const required of ["0001_base_schema.sql", "0002_store_orders.sql", "0003_product_inventory.sql", "0004_unique_store_payment_reference.sql", "0005_payments_hardening.sql", "0006_store_payment_metadata.sql", "0007_do_ids_and_sellers.sql", "0008_seller_plans_terms.sql"]) {
+for (const required of ["0001_base_schema.sql", "0002_store_orders.sql", "0003_product_inventory.sql", "0004_unique_store_payment_reference.sql", "0005_payments_hardening.sql", "0006_store_payment_metadata.sql", "0007_do_ids_and_sellers.sql", "0008_seller_plans_terms.sql", "0009_razorpay_checkout.sql"]) {
   assert.ok(migrations.includes(required), "Missing migration: " + required);
   readFileSync("migrations/" + required, "utf8");
 }
