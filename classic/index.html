@@ -1061,7 +1061,7 @@ function openPay(o){
           handler:async response=>{
             online.disabled=true;online.textContent="VERIFYING PAYMENT…";
             const verified=await postJSON("/api/order/razorpay/verify",{id:o.id,razorpay_order_id:response.razorpay_order_id,razorpay_payment_id:response.razorpay_payment_id,razorpay_signature:response.razorpay_signature});
-            if(!verified.ok){toast(verified.data?.error||"Payment confirmation is pending. Do not pay again.",true);online.disabled=false;online.textContent="RETRY PAYMENT VERIFICATION";return}
+            if(!verified.ok||verified.data?.success!==true||(verified.data?.payment_status!=="paid"&&verified.data?.already_paid!==true)){toast(verified.data?.error||"Payment confirmation is pending. Do not pay again; contact DO with your payment ID.",true);online.disabled=false;online.textContent="RETRY PAYMENT VERIFICATION";return}
             o.status="processing";o.payment_status="paid";o.payment_gateway="razorpay";o.razorpay_payment_id=response.razorpay_payment_id;putOrder(o);
             b.replaceChildren(el("div",{class:"center"},el("p",{class:"eyebrow"},"ORDER #"+o.id),el("h3",{style:"font-size:30px;margin:10px 0"},"PAYMENT CONFIRMED"),el("p",{class:"lead"},"Your payment has been verified securely. DO is preparing your order."),statusPill("processing")));
           },
