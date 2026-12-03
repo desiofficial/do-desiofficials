@@ -1025,11 +1025,12 @@ function openPay(o){
   const b=$("#payBody");b.replaceChildren();
   const upiId=(o.upi&&o.upi.id)||"";
   const upiName=(o.upi&&o.upi.name)||"DO DESI OFFICIALS";
-  if(!upiId){
-    b.append(el("p",{class:"note"},"UPI checkout is temporarily unavailable. Your order has not been charged. Please contact DO."));
+  if(!upiId&&!razorpayKeyId){
+    b.append(el("p",{class:"note"},"Secure checkout is unavailable and the manual UPI fallback is not configured. Your order has not been charged. Please contact DO."));
+    b.append(el("a",{class:"btn",href:"https://razorpay.me/@dodesiofficials",target:"_blank",rel:"noopener noreferrer",style:"width:100%;justify-content:center;margin-top:12px"},"PAY VIA RAZORPAY.ME ↗"),el("p",{class:"note center"},"Alternative payment page · enter the exact amount and send your payment ID to DO for manual confirmation."));
     payDlg.showModal();return;
   }
-  const link=buildUPIPaymentIntent(upiId,upiName,o.total,"DO ORDER "+o.id);
+  const link=upiId?buildUPIPaymentIntent(upiId,upiName,o.total,"DO ORDER "+o.id):"";
   b.append(el("p",{class:"eyebrow"},"Order #"+o.id),el("p",{class:"payamt"},inr(o.total)));
   const holdMinutes=Number(o.hold_minutes)||120;
   const expiresAt=new Date(new Date(o.ts).getTime()+holdMinutes*60000);
@@ -1083,7 +1084,9 @@ function openPay(o){
     payDlg.showModal();return;
   }
   b.append(el("a",{class:"btn",href:"https://razorpay.me/@dodesiofficials",target:"_blank",rel:"noopener noreferrer",style:"width:100%;justify-content:center;margin:12px 0"},"PAY VIA RAZORPAY PAYMENT PAGE ↗"),el("p",{class:"note center"},"Enter the exact order amount of "+inr(o.total)+". This alternative requires manual confirmation. Keep your Razorpay receipt and contact DO with order #"+o.id+"."));
-  if(IS_MOBILE)b.append(el("a",{class:"btn solid",href:link,style:"width:100%;justify-content:center"},"PAY IN UPI APP ↗"));
+  if(!upiId){b.append(el("p",{class:"note"},"Manual UPI fallback is not configured. Use Razorpay Checkout or the Razorpay.me alternative."));payDlg.showModal();return;}
+  b.append(el("p",{class:"eyebrow"},"Manual UPI fallback · verified by the DO team"),el("p",{class:"note"},"Use this only if secure Razorpay Checkout is unavailable. UPI payment is not confirmed automatically; submit the 12-digit UTR for manual verification."));
+  if(IS_MOBILE)b.append(el("a",{class:"btn ghost",href:link,style:"width:100%;justify-content:center"},"PAY IN UPI APP ↗"));
   b.append(el("p",{class:"note center",style:"margin-top:14px"},IS_MOBILE?"Or scan this QR from another phone":"Scan with any UPI app — GPay, PhonePe, Paytm, BHIM…"));
   const qr=el("div",{class:"qr"});qr.innerHTML=qrSvg(link,230);b.append(qr);
   if(CONFIG.SHOW_UPI_ID){
