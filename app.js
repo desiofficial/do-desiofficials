@@ -636,7 +636,7 @@
     });
   }
 
-  /* ---------- Order + UPI payment ---------- */
+  /* ---------- Razorpay hosted payment + manual UTR review ---------- */
   let holdTimer = null;
   const upiLink = (o) => `upi://pay?pa=${encodeURIComponent(o.upi.id)}&pn=${encodeURIComponent(o.upi.name || "DO DESI OFFICIALS")}&am=${Number(o.total).toFixed(2)}&cu=INR&tn=${encodeURIComponent("DO ORDER " + o.id)}`;
   /* DO's own Google Pay QR (owner's UPI). Shown as a backup if the amount QR won't scan. */
@@ -646,37 +646,6 @@
   function order(id) {
     return `<div class="wrap"><div class="pay" id="payView" data-id="${esc(id)}"><div class="skeleton" style="height:320px;border-radius:var(--radius)"></div></div></div>`;
   }
-  function bindRazorpayButton(o, button) {
-    if (!button) return;
-    button.addEventListener("click", async () => {
-      const label=button.textContent; button.disabled=true; button.textContent="Preparing secure checkout…";
-      try {
-        const load=()=>new Promise((resolve,reject)=>{
-          if(window.Razorpay)return resolve();
-          let script=document.querySelector("script[data-razorpay]");
-          if(!script){script=document.createElement("script");script.src="https://checkout.razorpay.com/v1/checkout.js";script.async=true;script.dataset.razorpay="1";script.onload=resolve;script.onerror=()=>reject(new Error("Razorpay checkout could not load."));document.head.append(script);}
-          else {script.addEventListener("load",resolve,{once:true});script.addEventListener("error",()=>reject(new Error("Razorpay checkout could not load.")),{once:true});}
-        });
-        await load();
-        const order=await S.createRazorpayOrder(o.id);
-        const modal=new window.Razorpay({
-          key:order.key_id,amount:order.amount,currency:order.currency,order_id:order.order_id,
-          name:"DESI OFFICIALS",description:"DO order "+o.id,theme:{color:"#a7ff32"},
-          handler:async response=>{
-            button.disabled=true;button.textContent="Verifying payment…";
-            try {
-              await S.verifyRazorpayPayment({id:o.id,razorpay_payment_id:response.razorpay_payment_id,razorpay_order_id:response.razorpay_order_id,razorpay_signature:response.razorpay_signature});
-              toast("Payment verified. Your DO order is confirmed.");clearInterval(holdTimer);await S.refreshOrder(o.id);bindOrder(o.id);
-            } catch(err) {button.disabled=false;button.textContent=label;toast(err.message||"Payment verification failed. Contact DO with your payment ID.");}
-          },
-          modal:{ondismiss:()=>{button.disabled=false;button.textContent=label;toast("Checkout closed. Your order is still awaiting payment.");}}
-        });
-        modal.on("payment.failed",event=>{button.disabled=false;button.textContent=label;toast(event.error?.description||"Payment failed. Your order has not been marked paid.");});
-        modal.open();
-      } catch(err) {button.disabled=false;button.textContent=label;toast(err.message||"Could not start Razorpay checkout.");}
-    });
-  }
-
   async function bindOrder(id) {
     const v = $("#payView"); if (!v) return;
     let o = S.localOrder(id);
@@ -691,7 +660,7 @@
     const head = `<p class="steps"><span>Bag</span>·<span>Delivery</span>·<span ${st === "awaiting_payment" ? 'aria-current="step"' : ""}>UPI payment</span>·<span ${st !== "awaiting_payment" ? 'aria-current="step"' : ""}>Verified</span></p>
       <div class="pay-head"><div><p class="eyebrow">Order</p><div class="order-id">${esc(o.id)}</div></div><div class="pay-amt"><span>Amount</span><b>${S.inr(o.total || 0)}</b></div></div>`;
     const summary = lines ? `<details class="pay-sum"><summary>${(o.lines || []).length} item${(o.lines || []).length > 1 ? "s" : ""} in this order</summary>${lines}</details>` : "";
-    if (st !== "awaiting_payment" || (!o.upi?.id && !razorpayReady)) {
+    if (st !== "awaiting_payment") {
       const msg = st === "payment_submitted" ? "Payment reference received. The DO team is matching it with the credited amount; you'll see the status change here and in your account."
         : st === "awaiting_payment" ? "UPI details aren't available for this order on this device. Open it from the device you placed it on, or message DO with the order ID."
         : "Here's the latest status of your order.";
