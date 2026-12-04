@@ -228,6 +228,7 @@ try {
   assert.equal(await page.locator("#aDlg").evaluate(dialog => dialog.open), true, "Account control must open the account dialog");
   await page.locator("#aDlg [data-close]").click();
   assert.equal(await page.locator("#aDlg").evaluate(dialog => dialog.open), false, "Account close control must close the account dialog");
+  await page.waitForFunction(()=>typeof window.DOMembership?.openAuth==="function",{timeout:10000});
   await page.evaluate(()=>DOMembership.openAuth("signup"));
   await page.locator(".dm-dlg .dm-x").waitFor({state:"visible"});
   await page.locator(".dm-dlg .dm-x").click();
