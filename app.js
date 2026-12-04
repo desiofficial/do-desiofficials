@@ -451,7 +451,7 @@
     list.sort(cmp);
     const link = (k, v) => { const p = new URLSearchParams(params); if (v === "all" || v === "") p.delete(k); else p.set(k, v); const s = p.toString(); return "#/shop" + (s ? "?" + s : ""); };
     return `<section class="section" style="padding-top:48px"><div class="wrap">
-      <div class="section-head"><div><p class="eyebrow">Shop</p><h2 class="display">All products</h2></div><p>${list.length} ${list.length === 1 ? "piece" : "pieces"}${c !== "all" ? " in " + esc(cats.find(x => slug(x) === c) || c) : ""}</p></div>
+      <div class="section-head"><div><p class="eyebrow">Shop</p><h2 class="display">All products</h2></div><p data-shop-count>${list.length} ${list.length === 1 ? "piece" : "pieces"}${c !== "all" ? " in " + esc(cats.find(x => slug(x) === c) || c) : ""}</p></div>
       <div class="toolbar">
         <div class="chips" role="group" aria-label="Filter by collection">
           <a class="chip" href="${link("c", "all")}" aria-pressed="${c === "all"}">All</a>
@@ -463,13 +463,38 @@
         <label><span class="sr-only">Sort</span><select class="sort" id="sort">
           <option value="new" ${sort === "new" ? "selected" : ""}>Newest</option><option value="low" ${sort === "low" ? "selected" : ""}>Price: low to high</option><option value="high" ${sort === "high" ? "selected" : ""}>Price: high to low</option><option value="stock" ${sort === "stock" ? "selected" : ""}>Most in stock</option></select></label>
       </div>
-      ${list.length ? grid(list) : `<div class="empty"><b>Nothing matches that yet</b>Try another word or <a href="#/shop" class="accent">clear the filters</a>.</div>`}
+      <div class="shop-results" id="shopResults">${list.length ? grid(list) : `<div class="empty"><b>Nothing matches that yet</b>Try another word or <a href="#/shop" class="accent">clear the filters</a>.</div>`}</div>
     </div></section>`;
   }
   function bindShop(params) {
-    const q = $("#q"); let t;
-    q?.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => { const p = new URLSearchParams(params); q.value ? p.set("q", q.value) : p.delete("q"); history.replaceState(null, "", "#/shop?" + p); render(true); }, 220); });
-    const updateFilter = (key, value) => { const p = new URLSearchParams(params); value && value !== "all" ? p.set(key, value) : p.delete(key); location.hash = "#/shop?" + p; };
+    const q = $("#q");
+    let t;
+    let composing = false;
+    const updateResults = () => {
+      const current = location.hash.slice(1).split("?");
+      const p = new URLSearchParams(current[1] || "");
+      const value = q.value.trim();
+      value ? p.set("q", value) : p.delete("q");
+      history.replaceState(null, "", "#/shop?" + p.toString());
+      const template = document.createElement("template");
+      template.innerHTML = shop(p);
+      const nextResults = template.content.querySelector("#shopResults");
+      const currentResults = $("#shopResults");
+      const nextCount = template.content.querySelector("[data-shop-count]");
+      const currentCount = $("[data-shop-count]");
+      if (nextResults && currentResults) currentResults.innerHTML = nextResults.innerHTML;
+      if (nextCount && currentCount) currentCount.textContent = nextCount.textContent;
+    };
+    const scheduleResults = () => { clearTimeout(t); t = setTimeout(updateResults, 140); };
+    q?.addEventListener("compositionstart", () => { composing = true; });
+    q?.addEventListener("compositionend", () => { composing = false; scheduleResults(); });
+    q?.addEventListener("input", () => { if (!composing) scheduleResults(); });
+    const updateFilter = (key, value) => {
+      const current = location.hash.slice(1).split("?");
+      const p = new URLSearchParams(current[1] || "");
+      value && value !== "all" ? p.set(key, value) : p.delete(key);
+      location.hash = "#/shop?" + p.toString();
+    };
     $("#availabilityFilter")?.addEventListener("change", e => updateFilter("availability", e.target.value));
     $("#sourceFilter")?.addEventListener("change", e => updateFilter("source", e.target.value));
     $("#sort")?.addEventListener("change", e => updateFilter("s", e.target.value));
