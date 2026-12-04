@@ -532,15 +532,7 @@
       );
     }
 
-    const note = encodeURIComponent(`${S.user.do_id} ${plan.label}`);
-
     const upi = S.cfg.payment_link;
-
-    const canvas = h("canvas", {
-      class: "dm-qr",
-      width: "220",
-      height: "220"
-    });
 
     const msg = messageBox();
 
@@ -610,36 +602,10 @@
         "Pay exactly the plan amount using the DO Razorpay payment page or QR. After paying, copy the 12-digit UTR from transaction details."
       ),
 
-      h("a", { class: "dm-btn", href: "https://razorpay.me/@dodesiofficials", target: "_blank", rel: "noopener noreferrer" }, `OPEN RAZORPAY · PAY ₹${plan.price} ↗`),
-      h("img", { class: "dm-qr", src: "/img/do-upi-qr.webp", alt: "DESI OFFICIALS Razorpay payment QR", width: "240", loading: "lazy" }),
-      canvas,
-
-      h("a", {
-        class: "dm-btn dm-mobile",
-        href: upi
-      }, `OPEN RAZORPAY · PAY ₹${plan.price}`),
-
-      h("p", { class: "dm-upi", style: (typeof CONFIG !== "undefined" && !CONFIG.SHOW_UPI_ID) ? "display:none" : "" }, `UPI ID: ${S.cfg.upi_id}`),
-      h("button", {
-        class: "dm-btn",
-        type: "button",
-        hidden: typeof CONFIG !== "undefined" && !CONFIG.SHOW_UPI_ID,
-        onclick: async () => {
-          try { await navigator.clipboard.writeText(S.cfg.upi_id); }
-          catch { msg.textContent = "Copy is unavailable on this device. Select the UPI ID above."; }
-        }
-      }, "COPY UPI ID"),
-
+      h("a", { class: "dm-btn", href: S.cfg.payment_link, target: "_blank", rel: "noopener noreferrer" }, `OPEN RAZORPAY · PAY ₹${plan.price} ↗`),
+      h("img", { class: "dm-qr", src: S.cfg.payment_qr || "/img/do-upi-qr.webp", alt: "DESI OFFICIALS Razorpay payment QR", width: "240", loading: "lazy" }),
       form
     );
-
-    loadQR()
-      .then(() => window.QRCode.toCanvas(canvas, upi, {
-        width: 220,
-        margin: 1
-      }))
-      .catch(() => canvas.remove());
-  }
 
   /* ================================
      MEMBERSHIP PLANS
