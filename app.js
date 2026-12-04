@@ -638,6 +638,7 @@
 
   /* ---------- Razorpay hosted payment + manual UTR review ---------- */
   let holdTimer = null;
+  const canAcceptLivePayment = ["desiofficials.com", "www.desiofficials.com"].includes(location.hostname);
   /* DO's own Google Pay QR (owner's UPI). Shown as a backup if the amount QR won't scan. */
   const staticQR = amount => `<details class="alt-qr"><summary>DO Razorpay payment QR</summary><img src="/img/do-upi-qr.webp" width="320" height="400" loading="lazy" alt="DESI OFFICIALS Razorpay payment QR"><p class="note center">Enter exactly ${S.inr(amount)} yourself, then submit the 12-digit UTR here.</p></details>`;
   const termsCheck = (id, extra = "") => `<label class="terms-check" for="${id}"><input type="checkbox" id="${id}" required> <span>I accept the <a href="/terms.html" target="_blank" rel="noopener">DO Terms &amp; Conditions</a>${extra}: the DO name, logo, designs and site data belong to Desi Officials and its owner Rakesh Kumar, and misuse can lead to legal action.</span></label>`;
@@ -670,9 +671,9 @@
       <div class="pay-grid">
         <div class="pay-qr-card">
           <p class="eyebrow">Razorpay · secure payment</p>
-          <a class="btn solid block" href="https://razorpay.me/@dodesiofficials" target="_blank" rel="noopener noreferrer">Open Razorpay payment page ↗</a>
+          <a class="btn solid block" href="${canAcceptLivePayment ? "https://razorpay.me/@dodesiofficials" : "#"}" ${canAcceptLivePayment ? 'target="_blank" rel="noopener noreferrer"' : 'aria-disabled="true"'}>${canAcceptLivePayment ? "Open Razorpay payment page ↗" : "Preview only · live payment disabled"}</a>
           <p class="note center">Pay the exact amount shown above using a UPI app supported by Razorpay. The QR below is a static payment QR; enter the exact amount.</p>
-          <img src="/img/do-upi-qr.webp" width="260" height="320" loading="lazy" alt="DESI OFFICIALS Razorpay payment QR">
+          ${canAcceptLivePayment ? '<img src="/img/do-upi-qr.webp" width="260" height="320" loading="lazy" alt="DESI OFFICIALS Razorpay payment QR">' : '<p class="note center">Live payment QR is hidden on preview deployments.</p>'}
           <p class="note center">Add this DO order ID in the payment note where possible: <b>${esc(o.id)}</b></p>
         </div>
         <div>
@@ -814,7 +815,7 @@
         $$("[data-plan]", body).forEach(b => b.addEventListener("click", () => { pick = b.dataset.plan; draw(); $("#mPay")?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }));
         const box = $("#mPay"); if (!box || !pick) return;
         const plan = co.plans[pick];
-        if (!co.payment_link) { box.innerHTML = `<p class="co-notice bad" style="margin-top:18px">Razorpay payment is temporarily unavailable. Please try again later.</p>`; return; }
+        if (!co.payment_link || !canAcceptLivePayment) { box.innerHTML = `<p class="co-notice warn" style="margin-top:18px">Preview only: real Razorpay payments are disabled here. The payment flow can be reviewed on this preview, but do not send money.</p>`; return; }
         const memberId = m?.customer?.member_id || user.memberId || "DO";
         const link = co.payment_link;
         box.innerHTML = `<div class="m-pay">
