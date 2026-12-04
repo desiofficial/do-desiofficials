@@ -531,7 +531,7 @@
 
     const note = encodeURIComponent(`${S.user.do_id} ${plan.label}`);
 
-    const upi = `upi://pay?pa=${encodeURIComponent(S.cfg.upi_id)}&pn=${encodeURIComponent(S.cfg.payee || "DESI OFFICIALS")}&am=${plan.price}&cu=INR&tn=${note}`;
+    const upi = S.cfg.payment_link;
 
     const canvas = h("canvas", {
       class: "dm-qr",
@@ -614,7 +614,7 @@
       h("a", {
         class: "dm-btn dm-mobile",
         href: upi
-      }, `OPEN UPI APP · PAY ₹${plan.price}`),
+      }, `OPEN RAZORPAY · PAY ₹${plan.price}`),
 
       h("p", { class: "dm-upi", style: (typeof CONFIG !== "undefined" && !CONFIG.SHOW_UPI_ID) ? "display:none" : "" }, `UPI ID: ${S.cfg.upi_id}`),
       h("button", {
