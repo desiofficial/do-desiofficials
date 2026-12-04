@@ -362,6 +362,17 @@ try {
   await quickSearch.fill("");
   await page.locator("#searchPop").click({position:{x:2,y:2}});
 
+  // Phase 3: available-size filter must use live per-size stock, not just catalogue size labels.
+  await page.locator("#sizeFilter").selectOption("M");
+  await page.waitForFunction(() => new URLSearchParams(location.hash.split("?")[1] || "").get("size") === "M");
+  const sizeFilteredCards = page.locator("#shopResults .card");
+  assert.ok(await sizeFilteredCards.count() > 0, "Available-size filter should return products with M stock");
+  for (let i = 0; i < await sizeFilteredCards.count(); i++) {
+    assert.ok(await sizeFilteredCards.nth(i).locator('.qs[data-size="M"]:not([disabled])').count() > 0, "Every size-filtered product must have M available");
+  }
+  await page.locator("#sizeFilter").selectOption("all");
+  await page.waitForFunction(() => !new URLSearchParams(location.hash.split("?")[1] || "").has("size"));
+
   assert.deepEqual(consoleErrors, [], "The storefront must not write browser console errors");
   console.log("PASS headless storefront: products, size selection, cart, header/dock controls, account and dialog close controls, Unique DO fallback and samples, no page or console errors");
 } finally {
