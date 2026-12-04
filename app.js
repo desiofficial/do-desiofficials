@@ -640,7 +640,7 @@
   let holdTimer = null;
   const upiLink = (o) => `upi://pay?pa=${encodeURIComponent(o.upi.id)}&pn=${encodeURIComponent(o.upi.name || "DO DESI OFFICIALS")}&am=${Number(o.total).toFixed(2)}&cu=INR&tn=${encodeURIComponent("DO ORDER " + o.id)}`;
   /* DO's own Google Pay QR (owner's UPI). Shown as a backup if the amount QR won't scan. */
-  const staticQR = amount => `<details class="alt-qr"><summary>QR not scanning? Use DO's Google Pay QR</summary><img src="/img/do-upi-qr.webp" width="320" height="400" loading="lazy" alt="DO Google Pay QR for UPI ID mrlast1997@okhdfcbank"><p class="note center">Enter exactly ${S.inr(amount)} yourself, then submit the 12-digit UTR here.</p></details>`;
+  const staticQR = amount => `<details class="alt-qr"><summary>DO Razorpay payment QR</summary><img src="/img/do-upi-qr.webp" width="320" height="400" loading="lazy" alt="DESI OFFICIALS Razorpay payment QR"><p class="note center">Enter exactly ${S.inr(amount)} yourself, then submit the 12-digit UTR here.</p></details>`;
   const termsCheck = (id, extra = "") => `<label class="terms-check" for="${id}"><input type="checkbox" id="${id}" required> <span>I accept the <a href="/terms.html" target="_blank" rel="noopener">DO Terms &amp; Conditions</a>${extra}: the DO name, logo, designs and site data belong to Desi Officials and its owner Rakesh Kumar, and misuse can lead to legal action.</span></label>`;
   const isPhone = () => matchMedia("(pointer: coarse)").matches || /Android|iPhone|iPad/i.test(navigator.userAgent);
   function order(id) {
@@ -728,7 +728,7 @@
           ${phone ? `<a class="btn solid block" href="${esc(link)}">Pay ${S.inr(o.total)} in UPI app ↗</a><p class="note center">Or scan from another phone</p>` : `<p class="note center">Scan with any UPI app: GPay, PhonePe, Paytm, BHIM</p>`}
           <div class="qr">${window.DOQR ? window.DOQR.svg(link, 220) : ""}</div>
           <div class="upirow"><span>UPI ID</span><code>${esc(o.upi.id)}</code><button class="btn small" type="button" id="copyUpi">Copy</button></div>
-          ${S.mode === "demo" ? `<p class="note center">Preview: this QR uses a test UPI ID. Don't pay it.</p>` : staticQR(o.total)}
+          ${S.mode === "demo" ? `<p class="note center">Preview payment QR — do not make a real payment from a preview order.</p>` : staticQR(o.total)}
         </div>
         <div>
           <ol class="pay-steps">
