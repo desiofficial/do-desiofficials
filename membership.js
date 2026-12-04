@@ -604,9 +604,11 @@
 
     modal(`${plan.label} · ₹${plan.price}`,
       h("p", { class: "dm-dim" },
-        "Pay using GPay, PhonePe, Paytm, BHIM or another UPI app. After paying, open transaction details and copy the 12-digit UTR / UPI Ref No."
+        "Pay exactly the plan amount using the DO Razorpay payment page or QR. After paying, copy the 12-digit UTR from transaction details."
       ),
 
+      h("a", { class: "dm-btn", href: "https://razorpay.me/@dodesiofficials", target: "_blank", rel: "noopener noreferrer" }, `OPEN RAZORPAY · PAY ₹${plan.price} ↗`),
+      h("img", { class: "dm-qr", src: "/img/do-upi-qr.webp", alt: "DESI OFFICIALS Razorpay payment QR", width: "240", loading: "lazy" }),
       canvas,
 
       h("a", {
