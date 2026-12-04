@@ -337,6 +337,31 @@ try {
   assert.match(await jacket.evaluate(el=>getComputedStyle(el).filter),/hue-rotate\(340deg\)/,"Changing theme must tint the jacket GIF with the selected theme colour");
   assert.equal(await page.locator("html").getAttribute("data-theme"),"rose","Theme choice must persist after navigation");
 
+  // Main storefront search must keep the live input mounted while results update.
+  await page.goto(baseUrl+"/#/shop",{waitUntil:"networkidle"});
+  const shopSearch=page.locator("#q");
+  await shopSearch.waitFor({state:"visible"});
+  await shopSearch.click();
+  await shopSearch.pressSequentially("hoodie");
+  await page.waitForFunction(()=>location.hash.includes("q=hoodie"));
+  assert.equal(await shopSearch.inputValue(),"hoodie","Typing must retain the complete product search query");
+  assert.equal(await shopSearch.evaluate(el=>document.activeElement===el),true,"Product search must retain focus while results update");
+  assert.ok(await page.locator("#shopResults").innerText().then(t=>/Signature Hoodie/i.test(t)),"Live product search must update matching results");
+  await shopSearch.press("Backspace");
+  await shopSearch.press("Backspace");
+  await page.waitForFunction(()=>!new URLSearchParams(location.hash.split("?")[1]||"").get("q")?.endsWith("ie"));
+  assert.equal(await shopSearch.evaluate(el=>document.activeElement===el),true,"Deleting search text must not drop focus");
+  await shopSearch.fill("");
+  await page.waitForFunction(()=>!new URLSearchParams(location.hash.split("?")[1]||"").has("q"));
+  await page.locator("#searchBtn").click();
+  const quickSearch=page.locator("#spInput");
+  await quickSearch.waitFor({state:"visible"});
+  await quickSearch.pressSequentially("joggers");
+  assert.equal(await quickSearch.inputValue(),"joggers","Quick search must retain sequentially typed text");
+  assert.equal(await quickSearch.evaluate(el=>document.activeElement===el),true,"Quick search must retain focus while suggestions refresh");
+  await quickSearch.fill("");
+  await page.locator("#searchPop").click({position:{x:2,y:2}});
+
   assert.deepEqual(consoleErrors, [], "The storefront must not write browser console errors");
   console.log("PASS headless storefront: products, size selection, cart, header/dock controls, account and dialog close controls, Unique DO fallback and samples, no page or console errors");
 } finally {
