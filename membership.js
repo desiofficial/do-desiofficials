@@ -521,10 +521,10 @@
 
     if (!plan) return;
 
-    if (!S.cfg.upi_id) {
+    if (!S.cfg.upi_id && !S.cfg.payment_link) {
       return modal("PAYMENT CONFIGURATION",
         h("p", {},
-          "Membership UPI payment is not configured yet. Please contact DESI OFFICIALS."
+          "Membership payment is not configured yet. Please contact DESI OFFICIALS."
         )
       );
     }
@@ -607,14 +607,26 @@
         "Pay using GPay, PhonePe, Paytm, BHIM or another UPI app. After paying, open transaction details and copy the 12-digit UTR / UPI Ref No."
       ),
 
-      canvas,
+      S.cfg.upi_id ? canvas : null,
 
-      h("a", {
+      S.cfg.upi_id ? h("a", {
         class: "dm-btn dm-mobile",
         href: upi
-      }, `OPEN UPI APP · PAY ₹${plan.price}`),
+      }, `OPEN UPI APP · PAY ₹${plan.price}`) : null,
 
-      h("p", { class: "dm-upi", style: (typeof CONFIG !== "undefined" && !CONFIG.SHOW_UPI_ID) ? "display:none" : "" }, `UPI ID: ${S.cfg.upi_id}`),
+      S.cfg.upi_id ? h("p", { class: "dm-upi", style: (typeof CONFIG !== "undefined" && !CONFIG.SHOW_UPI_ID) ? "display:none" : "" }, `UPI ID: ${S.cfg.upi_id}`) : null,
+
+      S.cfg.payment_link ? h("a", {
+        class: "dm-btn", href: S.cfg.payment_link, target: "_blank", rel: "noopener noreferrer",
+        style: "display:block;text-align:center;margin-top:12px"
+      }, `PAY ₹${plan.price} VIA RAZORPAY ↗`) : null,
+
+      S.cfg.payment_qr ? h("img", {
+        class: "dm-qr", src: S.cfg.payment_qr, alt: "DESI OFFICIALS Razorpay payment QR", width: "220", loading: "lazy",
+        style: "display:block;width:220px;max-width:100%;height:auto;margin:14px auto;background:#fff;padding:8px;border-radius:8px"
+      }) : null,
+
+      h("p", { class: "dm-dim" }, `Pay exactly ₹${plan.price} and include your DO ID / plan in the payment note where possible. Submit the 12-digit UTR below. DO verifies the credited transaction manually.`),
       h("button", {
         class: "dm-btn",
         type: "button",

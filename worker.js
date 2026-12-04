@@ -367,6 +367,10 @@ async function saveGoogleCustomer(env, googleUser) {
   ).first();
 
   if (existing) {
+    const identityLocked = Boolean(existing.member_id);
+    const storedName = identityLocked ? existing.full_name : fullName;
+    const storedEmail = identityLocked ? existing.email : email;
+
     await env.DB.prepare(`
       UPDATE customers
       SET
@@ -379,16 +383,16 @@ async function saveGoogleCustomer(env, googleUser) {
       WHERE id = ?
     `).bind(
       collectorId,
-      fullName,
-      email,
+      storedName,
+      storedEmail,
       profilePhoto,
       existing.id
     ).run();
 
     return {
       id: existing.id,
-      fullName,
-      email,
+      fullName: storedName,
+      email: storedEmail,
       phone: existing.phone || "",
       accountStatus: existing.account_status || "active",
       memberId: existing.member_id || await assignMemberId(env, existing.id),
@@ -928,6 +932,8 @@ function getCheckoutConfig(env) {
     upi_ready: !!doUpiId(env),
     razorpay_enabled: !!gateway,
     razorpay_key_id: gateway ? gateway.keyId : "",
+    payment_link: "https://razorpay.me/@dodesiofficials",
+    payment_qr: "/assets/images/razorpay-qr.png",
     payee: String(env.UPI_PAYEE_NAME || env.PAYEE_NAME || "DO DESI OFFICIALS"),
     order_hold_minutes: getOrderHoldMinutes(env)
   });
@@ -954,7 +960,7 @@ function paymentReferenceInsertStatement(env, utr, source, recordId, submittedAt
 
 function getMembershipPlans(env) {
   const payment = getManualUPIPaymentDetails(env);
-  return json({ plans: MEMBERSHIP_PLANS, seller_plans: SELLER_PLANS, upi_id: payment.id, payee: payment.name, payment_method: payment.method, terms_version: TERMS_VERSION });
+  return json({ plans: MEMBERSHIP_PLANS, seller_plans: SELLER_PLANS, upi_id: payment.id, payee: payment.name, payment_method: payment.method, payment_link: "https://razorpay.me/@dodesiofficials", payment_qr: "/assets/images/razorpay-qr.png", terms_version: TERMS_VERSION });
 }
 
 async function submitMembershipPayment(request, env) {
@@ -3241,7 +3247,7 @@ async function handleSellerRoute(request, env, path, method) {
         stats,
         plan: plan ? { ...plan, pending_payments: Number(pendingPlan?.total || 0) } : null,
         collab: seller ? await getCollab(env, seller.id) : null,
-        offer: { plans: SELLER_PLANS, upi_id: payment.id, payee: payment.name },
+        offer: { plans: SELLER_PLANS, upi_id: payment.id, payee: payment.name, payment_link: "https://razorpay.me/@dodesiofficials", payment_qr: "/assets/images/razorpay-qr.png" },
         terms: { version: TERMS_VERSION, accepted: await latestTermsAcceptance(env, customerId) }
       });
     }

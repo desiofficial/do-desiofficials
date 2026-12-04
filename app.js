@@ -599,7 +599,7 @@
       <div class="pay-grid">
         <div class="pay-qr-card">
           ${razorpayEnabled ? `<button class="btn solid block" type="button" id="rzpBtn">Pay ${S.inr(o.total)} · UPI / Card / Netbanking ↗</button><p class="note center" id="rzpMsg" role="status">Secure checkout by Razorpay. Payment is confirmed by the DO server.</p>` : `<p class="note center">${S.mode === "demo" ? "Preview: payments are disabled. Don't pay." : "Secure checkout is temporarily unavailable."}</p>`}
-          ${S.mode !== "demo" ? `<a class="btn ghost block" href="${RZP_ME}" target="_blank" rel="noopener noreferrer">Pay via Razorpay.me ↗</a><p class="note center">Alternative payment page · enter the exact order amount and contact DO with your payment ID. This option requires manual confirmation.</p>` : ""}
+          ${S.mode !== "demo" ? `<a class="btn ghost block" href="${RZP_ME}" target="_blank" rel="noopener noreferrer">Pay via Razorpay · any supported UPI app ↗</a><div class="center" style="margin:14px auto;max-width:240px"><img src="/assets/images/razorpay-qr.png" alt="DESI OFFICIALS Razorpay payment QR" width="220" height="220" loading="lazy" style="width:100%;height:auto;background:#fff;padding:8px;border-radius:8px"></div><p class="note center">Razorpay hosted page / QR · enter the exact order amount. Add order ID ${esc(o.id)} in the note where possible. Submit your UTR below; DO manually verifies the credit.</p>` : ""}
           ${upiAvailable ? `<details class="manual-upi" style="margin-top:18px"><summary><b>Manual UPI fallback</b> · verified by the DO team</summary>
             <p class="note">Use this only if secure Razorpay Checkout is unavailable. UPI payments are not confirmed automatically; submit the 12-digit UTR below for manual verification.</p>
             ${phone ? `<a class="btn ghost block" href="${esc(link)}">Pay ${S.inr(o.total)} in UPI app ↗</a><p class="note center">Or scan from another phone</p>` : `<p class="note center">Scan with any UPI app: GPay, PhonePe, Paytm or BHIM</p>`}
@@ -705,10 +705,12 @@
     const lvl = levelName(m?.membership?.level);
     const active = m?.membership?.active_paid || m?.membership?.status === "ACTIVE";
     const since = fmtDate(m?.customer?.created_at || user.joined);
+    const email = user.email || m?.customer?.email || "";
     const bars = Array.from(memberId.replace(/\W/g, "")).map((ch, i) => `<i style="height:${30 + (ch.charCodeAt(0) * 7 + i * 13) % 70}%"></i>`).join("");
     return `<div class="id-card">
       <div class="idc-top"><span class="logo-mark idc-logo" role="img" aria-label="DO"></span><span class="pill ${active ? "ok" : "info"}">${esc(lvl)}${active ? " · Active" : ""}</span></div>
-      <div class="idc-name">${esc(user.name)}</div>
+      <div class="idc-name">${esc(user.name || "DO Member")}</div>
+      ${email ? `<div class="idc-email" style="font-size:12px;color:var(--muted);overflow-wrap:anywhere;margin-top:4px">${esc(email)}</div>` : ""}
       <div class="idc-row"><div><span>Member ID</span><b>${esc(memberId)}</b></div><div><span>Since</span><b>${esc(since || "Today")}</b></div></div>
       <div class="idc-bars" aria-hidden="true">${bars}</div>
     </div>`;
