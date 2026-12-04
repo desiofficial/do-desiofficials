@@ -650,8 +650,6 @@
     const v = $("#payView"); if (!v) return;
     let o = S.localOrder(id);
     const fresh = await S.refreshOrder(id); if (fresh) o = { ...(o || {}), ...fresh };
-    const checkoutCfg = await S.checkoutConfig();
-    const razorpayReady = false;
     if (!v.isConnected) return;
     if (!o) { v.innerHTML = `<div class="empty" style="margin:60px 0"><b>Order not found on this device</b>If you placed this order on another phone, open it there, or check its status in your DO account.<br><a class="btn solid" href="#/account/orders" style="margin-top:16px">My orders</a></div>`; return; }
     const st = o.status || "awaiting_payment";
@@ -669,19 +667,6 @@
       return;
     }
     const link = upiLink(o); const phone = isPhone();
-    if (!o.upi?.id && razorpayReady) {
-      v.innerHTML = `${head}<p class="hold" id="holdLine" role="status"></p>
-        <div class="pay-qr-card" style="margin:20px 0;padding:24px">
-          <p class="eyebrow">Secure online payment</p>
-          <button class="btn solid block" type="button" id="razorpayPayBtn">Pay securely with Razorpay · ${S.inr(o.total)}</button>
-          <p class="note">Your order is confirmed only after DO verifies the captured payment with Razorpay.</p>
-        </div>${summary}`;
-      const hold = $("#holdLine");
-      const tickGateway = () => { if (!hold?.isConnected) { clearInterval(holdTimer); return; } const ms=expires-Date.now(); if(ms<=0){hold.className="hold bad";hold.textContent="The stock hold has ended. Contact DO before paying.";return;} const p=n=>String(n).padStart(2,"0");hold.className="hold";hold.innerHTML=`Your pieces are reserved for <b>${p(Math.floor(ms/3600000))}:${p(Math.floor(ms%3600000/60000))}:${p(Math.floor(ms%60000/1000))}</b>`; };
-      clearInterval(holdTimer); tickGateway(); holdTimer=setInterval(tickGateway,1000);
-      bindRazorpayButton(o, $("#razorpayPayBtn"));
-      return;
-    }
     v.innerHTML = `${head}
       <p class="hold" id="holdLine" role="status"></p>
       <div class="pay-grid">
@@ -693,7 +678,7 @@
           <p class="note center">Add this DO order ID in the payment note where possible: <b>${esc(o.id)}</b></p>
         </div>
         <div class="pay-qr-card">
-          ${razorpayReady ? `<button class="btn solid block" type="button" id="razorpayPayBtn">Pay securely with Razorpay · ${S.inr(o.total)}</button><p class="note center">Or use manual UPI below</p>` : ""}
+          
           ${phone ? `<a class="btn solid block" href="${esc(link)}">Pay ${S.inr(o.total)} in UPI app ↗</a><p class="note center">Or scan from another phone</p>` : `<p class="note center">Scan with any UPI app: GPay, PhonePe, Paytm, BHIM</p>`}
           <div class="qr">${window.DOQR ? window.DOQR.svg(link, 220) : ""}</div>
           <div class="upirow"><span>UPI ID</span><code>${esc(o.upi.id)}</code><button class="btn small" type="button" id="copyUpi">Copy</button></div>
@@ -717,7 +702,6 @@
     const tick = () => { if (!holdLine.isConnected) { clearInterval(holdTimer); return; } const ms = expires - Date.now(); if (ms <= 0) { holdLine.className = "hold bad"; holdLine.textContent = "The stock hold has ended. If you've already paid, still submit your UTR; otherwise place the order again."; return; } const p = n => String(n).padStart(2, "0"); holdLine.className = "hold"; holdLine.innerHTML = `Your pieces are reserved for <b>${p(Math.floor(ms / 3600000))}:${p(Math.floor(ms % 3600000 / 60000))}:${p(Math.floor(ms % 60000 / 1000))}</b>`; };
     clearInterval(holdTimer); tick(); holdTimer = setInterval(tick, 1000);
     $("#copyUpi")?.addEventListener("click", async () => { try { await navigator.clipboard.writeText(o.upi.id); toast("UPI ID copied"); } catch { toast("Select and copy the UPI ID"); } });
-    if (razorpayReady) bindRazorpayButton(o, $("#razorpayPayBtn"));
     const utr = $("#utr"), payBtn = $("#payBtn"), hint = $("#utrHint");
     utr.addEventListener("input", () => { utr.value = utr.value.replace(/\D/g, "").slice(0, 12); const ok = utr.value.length === 12; payBtn.disabled = !ok; hint.textContent = ok ? "Format looks right. DO will verify it." : utr.value ? `${12 - utr.value.length} more digit${12 - utr.value.length === 1 ? "" : "s"}` : "Shown in your UPI transaction details."; utr.closest(".field").classList.toggle("ok", ok); utr.closest(".field").classList.remove("invalid"); });
     $("#plast").addEventListener("input", e => { e.target.value = e.target.value.replace(/\D/g, "").slice(0, 4); });
