@@ -520,6 +520,9 @@
     const plan = S.cfg?.plans?.[key];
 
     if (!plan) return;
+    if (!["desiofficials.com", "www.desiofficials.com"].includes(location.hostname)) {
+      return modal("PREVIEW ONLY", h("p", {}, "Live Razorpay payments are disabled on preview deployments. Do not send money from a preview site."));
+    }
 
     if (!S.cfg.payment_link) {
       return modal("PAYMENT CONFIGURATION",
