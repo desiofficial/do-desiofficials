@@ -840,11 +840,11 @@
         $$("[data-plan]", body).forEach(b => b.addEventListener("click", () => { pick = b.dataset.plan; draw(); $("#mPay")?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }));
         const box = $("#mPay"); if (!box || !pick) return;
         const plan = co.plans[pick];
-        if (!co.upi_id) { box.innerHTML = `<p class="co-notice bad" style="margin-top:18px">UPI payment for memberships is paused for a moment. Please try again later.</p>`; return; }
+        if (!co.payment_link) { box.innerHTML = `<p class="co-notice bad" style="margin-top:18px">Razorpay payment is temporarily unavailable. Please try again later.</p>`; return; }
         const memberId = m?.customer?.member_id || user.memberId || "DO";
         const link = `upi://pay?pa=${encodeURIComponent(co.upi_id)}&pn=${encodeURIComponent(co.payee || "DESI OFFICIALS")}&am=${Number(plan.price).toFixed(2)}&cu=INR&tn=${encodeURIComponent(memberId + " " + plan.label)}`;
         box.innerHTML = `<div class="m-pay">
-          <div class="pay-qr-card">${isPhone() ? `<a class="btn solid block" href="${esc(link)}">Pay ${S.inr(plan.price)} in UPI app ↗</a>` : `<p class="note center">Scan to pay ${S.inr(plan.price)} for ${esc(plan.label)}</p>`}<div class="qr">${window.DOQR ? window.DOQR.svg(link, 200) : ""}</div><div class="upirow"><span>UPI ID</span><code>${esc(co.upi_id)}</code></div>${co.demo ? `<p class="note center">Preview: test UPI ID. Don't pay it.</p>` : staticQR(plan.price)}</div>
+          <div class="pay-qr-card">${isPhone() ? `<a class="btn solid block" href="${esc(link)}">Open Razorpay · pay ${S.inr(plan.price)} ↗</a>` : `<p class="note center">Scan to pay ${S.inr(plan.price)} for ${esc(plan.label)}</p>`}<div class="qr">${window.DOQR ? window.DOQR.svg(link, 200) : ""}</div><p class="note center">Pay exactly ${S.inr(plan.price)} and add your DO member ID / plan name in the payment note where possible.</p>${co.demo ? `<p class="note center">Preview: test UPI ID. Don't pay it.</p>` : staticQR(plan.price)}</div>
           <form class="form" id="mPayForm" novalidate><p class="note">After paying, enter the 12-digit UTR / UPI reference from your payment app. The DO team approves it and your membership turns on.</p>
             <div class="field"><label for="mUtr">12-digit UTR</label><input id="mUtr" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="e.g. 412345678901"><span class="err hint" id="mHint">Shown in your UPI transaction details.</span></div>
             ${termsCheck("mTerms", " for my DO membership")}
