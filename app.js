@@ -592,7 +592,7 @@
           <div id="coNotice" class="co-notice" role="status" hidden></div>
           <div id="tsSlot" class="ts-slot"></div>
           <button class="btn solid block" type="submit" id="placeBtn">Place order · ${S.inr(cartTotal())}</button>
-          <p class="note">After your order is reserved, choose secure Razorpay checkout or the available UPI option. Stock is held while you pay.</p>
+          <p class="note">After your order is reserved, pay through the DO Razorpay payment link or QR, then submit your UTR for manual verification.</p>
         </form></div>
       <aside class="summary"><h3>Order summary</h3>${lines.map(l => lineHTML(l, true)).join("")}<div class="total-row" style="margin-top:16px"><span>Total</span><span>${S.inr(cartTotal())}</span></div></aside>
     </div></div>`;
@@ -682,7 +682,7 @@
     let o = S.localOrder(id);
     const fresh = await S.refreshOrder(id); if (fresh) o = { ...(o || {}), ...fresh };
     const checkoutCfg = await S.checkoutConfig();
-    const razorpayReady = !!(checkoutCfg.razorpay_enabled && checkoutCfg.razorpay_key_id);
+    const razorpayReady = false;
     if (!v.isConnected) return;
     if (!o) { v.innerHTML = `<div class="empty" style="margin:60px 0"><b>Order not found on this device</b>If you placed this order on another phone, open it there, or check its status in your DO account.<br><a class="btn solid" href="#/account/orders" style="margin-top:16px">My orders</a></div>`; return; }
     const st = o.status || "awaiting_payment";
@@ -716,6 +716,13 @@
     v.innerHTML = `${head}
       <p class="hold" id="holdLine" role="status"></p>
       <div class="pay-grid">
+        <div class="pay-qr-card">
+          <p class="eyebrow">Razorpay · secure payment</p>
+          <a class="btn solid block" href="https://razorpay.me/@dodesiofficials" target="_blank" rel="noopener noreferrer">Open Razorpay payment page ↗</a>
+          <p class="note center">Pay the exact amount shown above using a UPI app supported by Razorpay. The QR below is a static payment QR; enter the exact amount.</p>
+          <img src="/img/do-upi-qr.webp" width="260" height="320" loading="lazy" alt="DESI OFFICIALS Razorpay payment QR">
+          <p class="note center">Add this DO order ID in the payment note where possible: <b>${esc(o.id)}</b></p>
+        </div>
         <div class="pay-qr-card">
           ${razorpayReady ? `<button class="btn solid block" type="button" id="razorpayPayBtn">Pay securely with Razorpay · ${S.inr(o.total)}</button><p class="note center">Or use manual UPI below</p>` : ""}
           ${phone ? `<a class="btn solid block" href="${esc(link)}">Pay ${S.inr(o.total)} in UPI app ↗</a><p class="note center">Or scan from another phone</p>` : `<p class="note center">Scan with any UPI app: GPay, PhonePe, Paytm, BHIM</p>`}
