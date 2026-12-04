@@ -612,7 +612,7 @@
     let cfg = null; const btn = $("#placeBtn"); const notice = $("#coNotice");
     S.checkoutConfig().then(c => {
       cfg = c; if (!f.isConnected) return;
-      if (c.upi_ready === false && !c.razorpay_enabled) { notice.hidden = false; notice.className = "co-notice bad"; notice.textContent = "Online checkout is temporarily unavailable. Your bag is saved. Please try again later or message DO on Instagram."; btn.disabled = true; }
+      if (c.upi_ready === false && !c.payment_link) { notice.hidden = false; notice.className = "co-notice bad"; notice.textContent = "Online checkout is temporarily unavailable. Your bag is saved. Please try again later or message DO on Instagram."; btn.disabled = true; }
       if (c.turnstile_site_key) mountTurnstile($("#tsSlot"), c.turnstile_site_key);
     });
     const rules = { name: v => (v.trim().length >= 2 && v.trim().length <= 100) || "Enter your full name.", phone: v => /^[6-9]\d{9}$/.test(v.replace(/\D/g, "")) || "Enter a valid 10-digit Indian mobile number.", pin: v => /^\d{6}$/.test(v.trim()) || "PIN code must be 6 digits.", address: v => (v.trim().length >= 10 && v.trim().length <= 500) || "Add your full address (10 to 500 characters)." };
