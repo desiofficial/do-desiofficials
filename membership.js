@@ -521,7 +521,7 @@
 
     if (!plan) return;
 
-    if (!S.cfg.upi_id) {
+    if (!S.cfg.payment_link) {
       return modal("PAYMENT CONFIGURATION",
         h("p", {},
           "Membership UPI payment is not configured yet. Please contact DESI OFFICIALS."
