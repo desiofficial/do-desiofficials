@@ -3,20 +3,64 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DO — Desi Officials | Beyond Fashion</title>
+<title>DESI OFFICIALS (DO) | Official Indian Fashion &amp; Lifestyle Brand</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/img/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/img/icon-180.png">
 <link rel="preload" href="/assets/images/do-cover.png" as="image" fetchpriority="high">
 <meta name="theme-color" content="#0a0a0a">
-<meta property="og:title" content="DO — Desi Officials">
-<meta property="og:description" content="Limited streetwear drops, one-of-one Unique DOs and the DO uniform, designed in India.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="DESI OFFICIALS">
+<meta property="og:title" content="DESI OFFICIALS (DO) | Official Indian Fashion &amp; Lifestyle Brand">
+<meta property="og:url" content="https://desiofficials.com/">
+<meta property="og:description" content="Official DESI OFFICIALS (DO) website. Discover independent Indian fashion, exclusive streetwear, Unique DO collections, membership and creative opportunities.">
 <meta property="og:image" content="https://desiofficials.com/assets/images/do-cover.png">
 <link rel="canonical" href="https://desiofficials.com/">
-<meta name="description" content="DO — Desi Officials. Limited streetwear drops, one-of-one Unique DOs and the DO uniform, designed in India.">
+<meta name="description" content="Official DESI OFFICIALS (DO) website. Discover independent Indian fashion, exclusive streetwear, Unique DO collections, membership and creative opportunities.">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="DESI OFFICIALS (DO) | Official Indian Fashion &amp; Lifestyle Brand">
+<meta name="twitter:description" content="Discover independent Indian fashion, exclusive streetwear, Unique DO collections, membership and creative opportunities from DESI OFFICIALS.">
+<meta name="twitter:image" content="https://desiofficials.com/assets/images/do-cover.png">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://desiofficials.com/#organization",
+      "name": "DESI OFFICIALS",
+      "alternateName": ["Desi Officials", "DO"],
+      "url": "https://desiofficials.com/",
+      "description": "An independent Indian fashion and lifestyle brand connecting streetwear, creativity, innovation and opportunities.",
+      "logo": {
+        "@type": "ImageObject",
+        "url": "https://desiofficials.com/img/icon-512.png"
+      },
+      "sameAs": [
+        "https://www.instagram.com/desi_officials",
+        "https://www.linkedin.com/company/desi-officials/",
+        "https://www.youtube.com/@desiofficials69"
+      ]
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://desiofficials.com/#website",
+      "url": "https://desiofficials.com/",
+      "name": "DESI OFFICIALS",
+      "alternateName": "DO — Desi Officials",
+      "publisher": {
+        "@id": "https://desiofficials.com/#organization"
+      },
+      "inLanguage": "en-IN"
+    }
+  ]
+}
+</script>
 <link rel="preload" href="fonts/clash-display-700.woff2" as="font" type="font/woff2" crossorigin>
 <link href="fonts/fonts.css" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="/assets/css/do-experiences.css">
 <script src="store.js"></script>
 <script src="qr.js"></script>
 </head>
@@ -42,6 +86,7 @@
       <a href="#/shop?c=unique-do">Unique DO</a>
       <a href="#/lookbook">Lookbook</a>
       <a href="#/themes">Style &amp; themes</a>
+      <a href="/seller.html">Sell on DO</a>
       <div class="nav-auth" id="navAuth"></div>
     </nav>
     <div class="header-actions">
@@ -69,6 +114,15 @@
 
 <main id="app" tabindex="-1"></main>
 
+
+<nav class="mobile-shop-dock" aria-label="Quick navigation">
+  <a href="#/" aria-label="Home"><span>⌂</span><small>Home</small></a>
+  <a href="#/shop" aria-label="Shop"><span>⌕</span><small>Shop</small></a>
+  <a href="#/account/saved" aria-label="Saved items"><span>♡</span><small>Saved</small></a>
+  <button type="button" data-open-bag aria-label="Open bag"><span>▱</span><small>Bag</small></button>
+  <a href="#/account" aria-label="My DO ID"><span>◎</span><small>DO ID</small></a>
+</nav>
+
 <footer class="site-footer">
   <div class="wrap">
     <div>
@@ -81,7 +135,7 @@
     </div>
     <div>
       <h4>DO</h4>
-      <ul><li><a href="#/themes">Style &amp; themes</a></li><li><a href="#/account/membership">Membership</a></li><li><a href="/seller.html">Sell on DO</a></li><li><a href="/terms.html">Terms &amp; conditions</a></li></ul>
+      <ul><li><a href="#/themes">Style &amp; themes</a></li><li><a href="/seller.html">Sell on DO · Create your store</a></li><li><a href="#/account/membership">Membership</a></li><li><a href="/terms.html">Terms &amp; conditions</a></li></ul>
     </div>
     <div class="foot-note"><span>© 2026 DO — Desi Officials. All rights reserved by owner Rakesh Kumar.</span><span>Jaipur · Since 2025 · <a href="/classic/">Classic site</a></span></div>
   </div>
@@ -114,6 +168,7 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="app.js"></script>
+<script src="/assets/js/do-experiences.js" defer></script>
 <script>if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => { }));</script>
 </body>
 </html>

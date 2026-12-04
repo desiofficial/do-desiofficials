@@ -9,7 +9,7 @@ The DO storefront is a Cloudflare Worker with static assets, a D1 database, Goog
 - `worker.js` — Worker API, authentication, product and order routes
 - `assets/images/` — product and brand imagery
 - `assets/css/` and `assets/js/` — storefront experience layers
-- `migrations/` — ordered D1 schema and payment migrations (0001–0005)
+- `migrations/` — ordered D1 schema and payment migrations (0001–0010)
 - `seed-preview.sql` — visibly labelled TEST catalogue data for Preview only
 - `wrangler.jsonc` — Worker configuration (production D1 and Preview binding)
 - `wrangler.preview-migrations.jsonc` — isolated Preview D1 migration target
@@ -20,6 +20,10 @@ The DO storefront is a Cloudflare Worker with static assets, a D1 database, Goog
 - `main` is the production branch.
 - `do-improvements` is the development/Preview branch.
 - Test Preview before promoting changes to `main`. Do not deploy production from the development branch.
+
+## Current product direction
+
+DO combines its independent fashion and lifestyle brand with an open seller marketplace. Sellers can create a DO seller ID, build a branded storefront using paid themes and templates, and list products with no per-listing fee. Seller storefront access costs ₹999 per month and DO charges 5% commission on paid product sales. DO is not a delivery partner; sellers remain responsible for fulfilment and customer coordination under the seller policies.
 
 ## Tooling and local checks
 
@@ -32,7 +36,7 @@ npm run test:migrations
 npx wrangler deploy --dry-run
 ```
 
-The migration tests use temporary in-memory SQLite databases. They cover both a completely empty Preview database and an existing production base schema: 0001 creates the base on empty DB, is a schema/data no-op on an existing base, and 0002–0005 apply cleanly in both cases.
+The migration tests use temporary in-memory SQLite databases. They cover both a completely empty Preview database and an existing production base schema: 0001 creates the base on empty DB, is a schema/data no-op on an existing base, and 0002–0010 apply cleanly in both cases, including the five-percent seller commission update and optional product back-image field.
 
 ## Preview database: required order
 
@@ -45,41 +49,45 @@ npm run migrate:preview
 npm run seed:preview
 ```
 
-The migration command applies 0001–0005 to Preview. The seed command has a hard-coded safety gate: it verifies the Preview config database name and refuses the production `wrangler.jsonc` path. It inserts three clearly labelled TEST products with the fallback IDs `do-001`, `do-002`, and `do-003`, plus test stock for S, M, L, XL and XXL.
+The migration command applies 0001–0010 to Preview. The seed command has a hard-coded safety gate: it verifies the Preview config database name and refuses the production `wrangler.jsonc` path. It inserts three clearly labelled TEST products with the fallback IDs `do-001`, `do-002`, and `do-003`, plus test stock for S, M, L, XL and XXL.
 
 **Never run `seed-preview.sql` against production. Never point `wrangler.preview-migrations.jsonc` at the production database.** The seed data is test-only and should never be promoted to production.
 
-See `PREVIEW-TESTING.md` for the full Preview checkout/payment/admin/expiry verification sequence and the separate production migration command. Production migration is a later, explicit operation after Preview has passed; it is not run by these scripts.
+See `PREVIEW-TESTING.md` for the full Preview checkout/payment/admin/expiry verification sequence. For Android-friendly Preview schema updates, use Actions → Apply Preview D1 migrations → Run workflow on `do-improvements`, enter `APPLY PREVIEW MIGRATIONS`, and run only after the quality checks pass. The workflow is hard-gated to `do-desiofficials-test`; it never applies migrations to production. Production migration remains a separate, explicit operation and is not run by this workflow.
+
+## Seller product photo storage
+
+Seller front/back image uploads use Cloudflare R2 through the `DO_MEDIA` binding. Before testing uploads in Preview, create two R2 buckets in the same Cloudflare account: `do-product-media-test` and `do-product-media`. The Wrangler configuration maps Preview to the test bucket and production to the production bucket. Do not copy production seller images into the Preview bucket. Uploads accept JPG, PNG, WebP or AVIF up to 8 MB each. Public image URLs are served by the Worker under `/media/seller/`; sellers must have an approved shop and active ₹999 plan to upload.
+
+Create the buckets from Cloudflare Dashboard → R2 Object Storage → Create bucket, or with `npx wrangler r2 bucket create do-product-media-test` and `npx wrangler r2 bucket create do-product-media` after selecting the correct account.
 
 ## Runtime configuration
 
 Configure runtime values in Cloudflare, not in browser code:
 
-- Variables: `GOOGLE_CLIENT_ID`, `PAYEE_NAME`, `UPI_PAYEE_NAME`, `RAZORPAY_KEY_ID`, `RAZORPAY_MODE`
-- Secrets: `GOOGLE_CLIENT_SECRET`, `SESSION_SECRET`, `UPI_ID` (manual UPI fallback only), `ADMIN_EMAILS` (comma-separated administrator emails), `RAZORPAY_KEY_SECRET`
+- Variables: `GOOGLE_CLIENT_ID`, `PAYEE_NAME`, `UPI_PAYEE_NAME`
+- Secrets: `GOOGLE_CLIENT_SECRET`, `SESSION_SECRET`, `UPI_ID`, `ADMIN_EMAILS` (comma-separated administrator emails)
 - Optional Turnstile: `TURNSTILE_SECRET` secret plus `TURNSTILE_SITE_KEY` variable.
 
-Set the Razorpay variables separately for Preview and Production in **Cloudflare Dashboard → Workers & Pages → do-desiofficials → Settings → Variables and Secrets**:
-- Preview: `RAZORPAY_MODE=test`, a matching test `RAZORPAY_KEY_ID`, and its matching `RAZORPAY_KEY_SECRET` as an encrypted Secret.
-- Production: `RAZORPAY_MODE=live`, a matching live `RAZORPAY_KEY_ID`, and its matching `RAZORPAY_KEY_SECRET` as an encrypted Secret.
-- The Worker fails closed if the mode and public key prefix do not match. The browser receives only the public Key ID; the secret is used only by `worker.js`.
-- Configure `UPI_ID` as an encrypted Secret only if you want the personal UPI account available as a clearly labelled manual fallback. The VPA is not hardcoded in source.
+Preview variables and secrets are configured separately from Production. Keep OAuth credentials and session secrets out of Git.
 
-Preview variables and secrets are configured separately from Production. Keep OAuth credentials, session secrets, UPI identifiers and payment secrets out of Git. Rotate any Razorpay secret previously shared in chat before setting these values.
+## Orders and payment methods
 
-## Orders and payment review
+The storefront creates orders using server-side product prices and checks per-size inventory. DO uses the hosted Razorpay payment page `https://razorpay.me/@dodesiofficials` and the static QR at `/img/do-upi-qr.webp`. Customers pay the exact amount shown by DO, include the order / plan reference in the payment note where possible, and submit the 12-digit UTR. DO manually checks the credited transaction before approving an order or membership. The hosted link and static QR do not automatically confirm an order-specific amount or reference.
 
-The storefront creates orders using server-side product prices and checks per-size inventory. UPI handoff and customer-entered references do not confirm a payment. An authorised administrator must verify payment against the merchant's actual payment records before approving an order. Do not treat screenshots or redirects as payment confirmation.
+### Payment verification
+
+Only manually verified credited transactions are approved. Do not rely on the retired Standard Checkout API flow for this hosted-link workflow.
 
 ## Manual UPI payment runbook
 
-DO currently uses direct UPI intent + QR and manual UTR review. There is no payment gateway or automatic bank confirmation.
+DO uses the Razorpay hosted payment page and static QR. Customers may complete payment with a supported UPI app, then submit the UTR for manual reconciliation. The hosted page / static QR does not automatically update an order.
 
 ### Verify a payment
 
 1. Open **Admin → Orders** and note the expected amount, submitted 12-digit UTR, customer phone and submission time.
-2. Open the merchant bank / UPI app and search the exact UTR in credited transactions.
-3. Match the UTR, exact credited amount and credit time; confirm the payee account is the DO account.
+2. Open the Razorpay merchant dashboard / settlement transaction view and search the exact UTR in credited transactions.
+3. Match the UTR, exact credited amount and credit time; confirm the payee is the DO Razorpay account.
 4. Only when all details match, select **Verify**. A screenshot or customer message is not proof of credit.
 5. If any value does not match, select **Reject**, enter a reason, and contact the customer before taking further payment action.
 
@@ -93,19 +101,8 @@ Orders awaiting payment with no submitted UTR expire after 24 hours. The hourly 
 
 ## When DO gets a merchant account
 
-Keep the storefront and order state machine. Replace the UPI handoff and manual UTR review adapters with verified provider checkout/webhook events. Keep stock reservation, expiry, audit and fulfilment rules intact. Do not enable gateway payments until merchant onboarding, webhook signature verification, refunds and reconciliation are configured and tested.
+Keep the storefront and order state machine. Replace the hosted payment-link handoff and manual UTR review adapter with verified order-linked provider checkout / webhook events. Keep stock reservation, expiry, audit and fulfilment rules intact. Do not enable gateway payments until merchant onboarding, webhook signature verification, refunds and reconciliation are configured and tested.
 
 ## Automated validation
 
 GitHub Actions runs JavaScript syntax checks, Playwright storefront checks, SQLite migration scenarios, Wrangler configuration/Preview isolation checks, static-asset exclusion checks, and a Wrangler `deploy --dry-run` bundle check. A dry run does not publish the Worker.
-
-
-## Razorpay storefront checkout
-
-Razorpay Standard Checkout is the primary payment method for store orders. It supports the payment methods enabled for the merchant account, including UPI (intent and QR), cards and netbanking. The frontend creates a Razorpay order only by sending the DO order ID; the Worker reads the saved order total from D1, validates it as whole rupees, converts it to paise, and creates an INR provider order. The browser receives only the public Key ID, provider order ID, amount in paise and checkout display fields.
-
-After checkout, the Worker verifies the HMAC SHA-256 signature over `razorpay_order_id|razorpay_payment_id`, fetches the payment directly from Razorpay, checks the linked provider order, exact paise amount, INR currency and captured status, and only then marks the D1 order paid/processing. A browser callback or redirect alone never confirms payment.
-
-The Razorpay.me profile link is a no-backend alternative and requires manual confirmation against the receipt/payment ID. The personal UPI QR and UPI intent are displayed only inside a clearly labelled manual fallback; customers submit a 12-digit UTR and the DO team checks the actual bank credit. They are not the primary payment path. Membership and seller-plan subscriptions still use their separate manual UPI approval flows and are not yet connected to Standard Checkout.
-
-The Worker endpoints are `POST /api/order/razorpay/create` and `POST /api/order/razorpay/verify`. Apply `migrations/0009_razorpay_checkout.sql` to Preview D1, test it fully, and only then apply it to Production D1. Never commit a Razorpay secret, UPI ID, `.env`, or `.dev.vars` file.

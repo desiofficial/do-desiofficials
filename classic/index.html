@@ -603,7 +603,7 @@ nav.main a:hover,nav.main a.on{color:var(--acc)}
         <div class="row2"><label>Phone<input name="phone" type="tel" required autocomplete="tel"></label><label>Pincode<input name="pin" required inputmode="numeric" autocomplete="postal-code"></label></div>
         <label>Delivery address<textarea name="address" required style="min-height:80px" autocomplete="street-address"></textarea></label>
         <button class="btn solid" type="submit" style="justify-content:center">CONTINUE TO PAYMENT ↗</button>
-        <p class="note">Choose secure Razorpay checkout (UPI, cards or netbanking) when enabled, or use direct UPI QR as an alternative.</p>
+        <p class="note">Payment is by UPI only (GPay, PhonePe, Paytm, BHIM and more). You'll see the QR on the next step.</p>
       </form>
     </div>
   </div>
@@ -963,19 +963,12 @@ const payDlg=$("#payDlg");
 let reservationTimer=null;
 payDlg.addEventListener("close",()=>{if(reservationTimer){clearInterval(reservationTimer);reservationTimer=null}});
 
-let turnstileSiteKey="",turnstileToken="",turnstileWidget=null,razorpayKeyId="";
-let razorpayScriptPromise=null;
-function loadRazorpay(){
-  if(window.Razorpay)return Promise.resolve(true);
-  if(!razorpayScriptPromise)razorpayScriptPromise=new Promise(resolve=>{const script=document.createElement("script");script.src="https://checkout.razorpay.com/v1/checkout.js";script.async=true;script.onload=()=>resolve(!!window.Razorpay);script.onerror=()=>resolve(false);document.head.append(script)});
-  return razorpayScriptPromise;
-}
+let turnstileSiteKey="",turnstileToken="",turnstileWidget=null;
 async function setupTurnstile(){
   try{
     const response=await fetch("/api/checkout-config",{cache:"no-store"});
     const config=await response.json();
     turnstileSiteKey=config.turnstile_site_key||"";
-    razorpayKeyId=config.razorpay_enabled?String(config.razorpay_key_id||""):"";
     if(!turnstileSiteKey)return;
     const form=$("#checkoutForm"),slot=el("div",{id:"turnstileWidget",style:"margin:12px 0"});
     const submit=form.querySelector('button[type="submit"]');form.insertBefore(slot,submit);
@@ -1015,7 +1008,6 @@ $("#checkoutForm").addEventListener("submit",async e=>{
     }else{
       toast("Ordering temporarily unavailable — your order was NOT placed. Please try again shortly.",true);return;
     }
-    try{const cfgRes=await fetch("/api/checkout-config",{cache:"no-store"});if(cfgRes.ok){const cfg=await cfgRes.json();razorpayKeyId=cfg.razorpay_enabled?String(cfg.razorpay_key_id||""):""}}catch{}
     putOrder(order);if(turnstileWidget!==null&&window.turnstile)window.turnstile.reset(turnstileWidget);turnstileToken="";if(directCheckoutItems)directCheckoutItems=null;else{cart=[];saveCart()}f.reset();cDlg.close();openPay(order);
   }finally{btn.disabled=false}
 });
@@ -1025,12 +1017,11 @@ function openPay(o){
   const b=$("#payBody");b.replaceChildren();
   const upiId=(o.upi&&o.upi.id)||"";
   const upiName=(o.upi&&o.upi.name)||"DO DESI OFFICIALS";
-  if(!upiId&&!razorpayKeyId){
-    b.append(el("p",{class:"note"},"Secure checkout is unavailable and the manual UPI fallback is not configured. Your order has not been charged. Please contact DO."));
-    b.append(el("a",{class:"btn",href:"https://razorpay.me/@dodesiofficials",target:"_blank",rel:"noopener noreferrer",style:"width:100%;justify-content:center;margin-top:12px"},"PAY VIA RAZORPAY.ME ↗"),el("p",{class:"note center"},"Alternative payment page · enter the exact amount and send your payment ID to DO for manual confirmation."));
+  if(!upiId){
+    b.append(el("p",{class:"note"},"UPI checkout is temporarily unavailable. Your order has not been charged. Please contact DO."));
     payDlg.showModal();return;
   }
-  const link=upiId?buildUPIPaymentIntent(upiId,upiName,o.total,"DO ORDER "+o.id):"";
+  const link=buildUPIPaymentIntent(upiId,upiName,o.total,"DO ORDER "+o.id);
   b.append(el("p",{class:"eyebrow"},"Order #"+o.id),el("p",{class:"payamt"},inr(o.total)));
   const holdMinutes=Number(o.hold_minutes)||120;
   const expiresAt=new Date(new Date(o.ts).getTime()+holdMinutes*60000);
@@ -1045,35 +1036,6 @@ function openPay(o){
   };
   updateHold();reservationTimer=setInterval(updateHold,1000);
   b.append(holdLine);
-  if(razorpayKeyId&&o.status==="awaiting_payment"&&!o.offline){
-    const online=el("button",{class:"btn solid",type:"button",style:"width:100%;justify-content:center;margin:16px 0"},"PAY SECURELY · UPI / CARD / NETBANKING ↗");
-    online.addEventListener("click",async()=>{
-      if(online.disabled)return;online.disabled=true;online.textContent="CONNECTING SECURE CHECKOUT…";
-      try{
-        if(!await loadRazorpay())throw new Error("Secure checkout could not load. Use the UPI option below.");
-        const created=await postJSON("/api/order/razorpay/create",{id:o.id});
-        if(!created.ok)throw new Error(created.data?.error||"Could not start payment. Try again.");
-        const checkout=new window.Razorpay({
-          key:created.data.key_id,amount:created.data.amount,currency:created.data.currency,
-          name:created.data.name,description:created.data.description,order_id:created.data.razorpay_order_id,
-          prefill:created.data.prefill||{},theme:created.data.theme||{color:"#b8ff24"},
-          handler:async response=>{
-            online.disabled=true;online.textContent="VERIFYING PAYMENT…";
-            const verified=await postJSON("/api/order/razorpay/verify",{id:o.id,razorpay_order_id:response.razorpay_order_id,razorpay_payment_id:response.razorpay_payment_id,razorpay_signature:response.razorpay_signature});
-            if(!verified.ok||verified.data?.success!==true||(verified.data?.payment_status!=="paid"&&verified.data?.already_paid!==true)){toast(verified.data?.error||"Payment confirmation is pending. Do not pay again; contact DO with your payment ID.",true);online.disabled=false;online.textContent="RETRY PAYMENT VERIFICATION";return}
-            o.status="processing";o.payment_status="paid";o.payment_gateway="razorpay";o.razorpay_payment_id=response.razorpay_payment_id;putOrder(o);
-            b.replaceChildren(el("div",{class:"center"},el("p",{class:"eyebrow"},"ORDER #"+o.id),el("h3",{style:"font-size:30px;margin:10px 0"},"PAYMENT CONFIRMED"),el("p",{class:"lead"},"Your payment has been verified securely. DO is preparing your order."),statusPill("processing")));
-          },
-          modal:{ondismiss:()=>{online.disabled=false;online.textContent="PAY SECURELY · UPI / CARD / NETBANKING ↗"}},
-          notes:{do_order_id:o.id}
-        });
-        checkout.on("payment.failed",failure=>{toast(failure.error?.description||"Payment was not completed. You can retry or use UPI.",true);online.disabled=false;online.textContent="RETRY SECURE PAYMENT"});
-        checkout.open();
-      }catch(error){toast(error.message||"Secure checkout is unavailable.",true);online.disabled=false;online.textContent="RETRY SECURE PAYMENT"}
-    });
-    b.append(online,el("p",{class:"note center"},"Secure checkout. DO confirms this order after server-side payment verification."));
-    // Continue below to render Razorpay.me and the clearly-labelled manual UPI fallback.
-  }
   if(o.offline){
     b.append(el("p",{class:"note"},"Manual order — not confirmed until DO replies. This older offline record is not a confirmed online order."));
     payDlg.showModal();return;
@@ -1083,10 +1045,7 @@ function openPay(o){
       el("p",{class:"note",style:"margin-top:14px"},"We're verifying your payment. You can track this order any time from the ◎ icon at the top."));
     payDlg.showModal();return;
   }
-  b.append(el("a",{class:"btn",href:"https://razorpay.me/@dodesiofficials",target:"_blank",rel:"noopener noreferrer",style:"width:100%;justify-content:center;margin:12px 0"},"PAY VIA RAZORPAY PAYMENT PAGE ↗"),el("p",{class:"note center"},"Enter the exact order amount of "+inr(o.total)+". This alternative requires manual confirmation. Keep your Razorpay receipt and contact DO with order #"+o.id+"."));
-  if(!upiId){b.append(el("p",{class:"note"},"Manual UPI fallback is not configured. Use Razorpay Checkout or the Razorpay.me alternative."));payDlg.showModal();return;}
-  b.append(el("p",{class:"eyebrow"},"Manual UPI fallback · verified by the DO team"),el("p",{class:"note"},"Use this only if secure Razorpay Checkout is unavailable. UPI payment is not confirmed automatically; submit the 12-digit UTR for manual verification."));
-  if(IS_MOBILE)b.append(el("a",{class:"btn ghost",href:link,style:"width:100%;justify-content:center"},"PAY IN UPI APP ↗"));
+  if(IS_MOBILE)b.append(el("a",{class:"btn solid",href:link,style:"width:100%;justify-content:center"},"PAY IN UPI APP ↗"));
   b.append(el("p",{class:"note center",style:"margin-top:14px"},IS_MOBILE?"Or scan this QR from another phone":"Scan with any UPI app — GPay, PhonePe, Paytm, BHIM…"));
   const qr=el("div",{class:"qr"});qr.innerHTML=qrSvg(link,230);b.append(qr);
   if(CONFIG.SHOW_UPI_ID){

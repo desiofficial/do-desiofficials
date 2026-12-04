@@ -25,7 +25,7 @@
   let state = { me: null, seller: null, stats: null, customer: null, products: null, orders: null, plan: null, collab: null, offer: null, terms: null };
   const SELLER_PLAN_KEY = "seller_m1";
   const planActive = () => !!state.plan?.active;
-  const TEMPLATES = { frequency: ["Frequency", "#07090a", "#f2f6ea", "Neon on black, DO's signature"], studio: ["Studio White", "#f4f2ee", "#111111", "Gallery white, quiet luxury"], heritage: ["Desi Heritage", "#2a0f12", "#fbecd6", "Maroon and gold, Rajasthani pattern"], chrome: ["Midnight Chrome", "#0d1020", "#e8ecff", "Deep navy with a metallic sheen"] };
+  const TEMPLATES = { frequency: ["Frequency", "#07090a", "#f2f6ea", "Neon on black, DO signature"], studio: ["Studio White", "#f4f2ee", "#111111", "Gallery white, quiet luxury"], heritage: ["Desi Heritage", "#2a0f12", "#fbecd6", "Maroon and gold, Rajasthani pattern"], chrome: ["Midnight Chrome", "#0d1020", "#e8ecff", "Deep navy with a metallic sheen"], desert: ["Desert Modern", "#261b13", "#fff0d8", "Warm sand, terracotta and craft"], editorial: ["Editorial", "#f7f4ed", "#24201d", "Magazine-inspired minimal layout"], arcade: ["Arcade Neon", "#160d25", "#f6edff", "Electric purple and digital accents"], botanical: ["Botanical", "#10251c", "#e6f4e8", "Forest green and natural tones"] };
   const SWATCHES = ["#c6ff1a", "#ff3d7f", "#ffb020", "#3dd6ff", "#9b7bff", "#ff5a36", "#e9d8a6", "#ffffff"];
   const termsBox = (name, extra) => `<label class="check full terms"><input type="checkbox" name="${name}" required> <span>I have read and accept the <a class="sh-link" href="/terms.html" target="_blank" rel="noopener">DO Terms &amp; Conditions</a>${extra || ""}. All rights in the DO name, logo, designs, collab templates and site data belong to Desi Officials and its owner <b>Rakesh Kumar</b>; misuse can lead to legal action.</span></label>`;
 
@@ -75,9 +75,9 @@
     return `<section class="sh-hero"><div>
         <p class="eyebrow">Sell on DO</p>
         <h1>Your label.<br><span>DO's crowd.</span></h1>
-        <p class="lede">Open a shop on DO — Desi Officials with the same DO ID you shop with. List your streetwear, reach DO members across India and get paid by UPI.</p>
+        <p class="lede">Open a shop on DO — Desi Officials with the same DO ID you shop with. List your streetwear with ₹0 listing fees, build a branded store and reach shoppers across India. The store plan is ₹999 per 30 days plus 5% commission on paid sales.</p>
         <div class="row"><a class="sh-btn" href="/auth/google?mode=seller">Start selling · sign in with Google</a><a class="sh-btn ghost" href="#how">How it works</a></div>
-        <ul class="sh-perks"><li><b>₹999</b><span>DO Seller plan / month</span></li><li><b>10%</b><span>Commission per sale</span></li><li><b>UPI</b><span>Payouts to your UPI ID</span></li></ul>
+        <ul class="sh-perks"><li><b>₹0</b><span>Listing fee</span></li><li><b>₹999</b><span>Store plan / 30 days</span></li><li><b>5%</b><span>Commission per paid sale</span></li><li><b>UPI</b><span>Verified payments</span></li></ul>
       </div>
       <div class="sh-hero-art" aria-hidden="true"><div class="sh-mock"><div class="sh-mock-top"><i></i><i></i><i></i></div><div class="sh-mock-kpis"><span><small>Net earnings</small><b>₹48,320</b></span><span><small>To ship</small><b>6</b></span><span><small>Live</small><b>18</b></span></div><div class="sh-mock-bars">${[40, 62, 48, 80, 66, 92, 74].map(h => `<i style="height:${h}%"></i>`).join("")}</div><p>Sample dashboard</p></div></div>
     </section>
@@ -85,12 +85,12 @@
       <ol class="sh-steps">
         <li><b>Sign in with your DO ID</b><span>Use Google sign-in. Every DO account gets a member number like DO2026-1.</span></li>
         <li><b>Apply and activate</b><span>Shop name, pickup city, phone and payout UPI ID. Accept the DO Terms and buy the ₹999 DO Seller plan.</span></li>
-        <li><b>List your products</b><span>Add photos, price, MRP and stock by size. The DO team checks each listing before it goes live.</span></li>
+        <li><b>List your products</b><span>Add front and back photos, price, MRP and stock by size. Listing fee is ₹0. The DO team checks each listing before it goes live.</span></li>
         <li><b>Ship and get paid</b><span>Buyers pay DO by UPI. Once DO verifies the payment you see the address, ship it and DO settles your earnings.</span></li>
       </ol></section>
     <section class="sh-sec"><h2>Questions</h2><div class="sh-faq">
       <details><summary>Who can sell on DO?</summary><p>Anyone with a DO ID and original products: independent labels, print shops, thrift curators and makers. Copies of other brands are not allowed.</p></details>
-      <details><summary>What does it cost?</summary><p>The DO Seller plan is ₹999 for 30 days, paid by UPI. It lets you list products, opens your public shop page and unlocks your own DO × your-label collab theme. DO also keeps a commission on each paid order (10% by default, shown in your hub) and settles the rest to your UPI ID.</p></details>
+      <details><summary>What does it cost?</summary><p>Product listing fee is ₹0. The DO Seller plan costs ₹999 for 30 days and unlocks your public shop page, templates and seller tools. DO charges 5% commission on each paid product sale.</p></details>
       <details><summary>What is a collab theme?</summary><p>A shop page design with the DO logo next to your label's name: pick a template, your accent colour, a headline and a tagline. The DO logo is licensed to you only inside your DO shop page while your plan is active (see the <a class="sh-link" href="/terms.html#collab">Terms</a>).</p></details>
       <details><summary>Who handles payments?</summary><p>Buyers pay DO through UPI and the DO team verifies each payment. You never have to chase a buyer for money.</p></details>
       <details><summary>Can I sell Unique DO auction pieces?</summary><p>Unique DO one-of-ones are DO's own drops. Sellers list regular buy-now products.</p></details>
@@ -212,38 +212,64 @@
 
   /* ---------- Add / edit listing ---------- */
   function editor(p) {
-    const v = p || { name: "", category: CATEGORIES[0], price: "", mrp: "", image_url: "", description: "", stock_by_size: {} };
+    const v = p || { name: "", category: CATEGORIES[0], price: "", mrp: "", image_url: "", back_image_url: "", description: "", stock_by_size: {} };
     return `<div class="sh-head"><div><p class="eyebrow">${p ? "Edit listing" : "Add listing"}</p><h1 class="h1">${p ? esc(p.name) : "New product"}</h1></div><a class="sh-btn ghost" href="#/listings">Cancel</a></div>
       ${p && p.review_status === "approved" ? `<div class="note">Saving changes to name, price, photo or description sends the listing back to DO review and hides it until approved. To change only stock, use <b>Stock</b> on the listings page.</div>` : ""}
+      <div class="listing-guide"><b>LIST A PRODUCT IN 3 STEPS</b><span>1. Add the product name, category and price.</span><span>2. Add one clear front photo (upload or paste an HTTPS image link).</span><span>3. Enter available sizes and stock, preview it, then send it to DO for review.</span><small>Only regular colour products are accepted here. Unique DO drops and auctions are managed separately by DO.</small></div><p class="note">No per-product listing fee. The ₹999 / 30-day store plan unlocks seller tools and themes; DO commission is 5% of each paid sale.</p>
       <div class="editor">
         <form id="prodForm" class="sh-card grid2" novalidate>
           ${field("name", "Product name", v.name, 'required maxlength="120" placeholder="Oversized acid-wash tee"')}
           <label class="fld"><span>Category</span><select name="category">${CATEGORIES.map(c => `<option ${c === v.category ? "selected" : ""}>${c}</option>`).join("")}</select><small class="err" data-err="category"></small></label>
           ${field("price", "Selling price (₹)", v.price, 'required type="number" min="49" max="200000" step="1" inputmode="numeric"', "What the buyer pays.")}
           ${field("mrp", "MRP (₹, optional)", v.mrp || "", 'type="number" min="49" step="1" inputmode="numeric"', "Shows a strike-through and % off.")}
-          <label class="fld full"><span>Photo link</span><input name="image_url" value="${esc(v.image_url)}" required placeholder="https://…/front.jpg" inputmode="url"><small class="hint">Paste an HTTPS image link (square or 4:5 works best).</small><small class="err" data-err="image_url"></small></label>
+          <label class="fld full"><span>Front photo · required</span><input name="image_url" value="${esc(v.image_url)}" required placeholder="Paste HTTPS link or upload a front photo" inputmode="url"><input class="file-input" type="file" name="front_upload" accept="image/jpeg,image/png,image/webp,image/avif"><small class="hint" data-upload-status="front">Choose a JPG, PNG, WebP or AVIF photo (max 8 MB), or paste an HTTPS image link.</small><small class="err" data-err="image_url"></small></label>
+          <label class="fld full"><span>Back photo · optional, recommended for spin preview</span><input name="back_image_url" value="${esc(v.back_image_url || "")}" placeholder="Paste HTTPS link or upload a back photo" inputmode="url"><input class="file-input" type="file" name="back_upload" accept="image/jpeg,image/png,image/webp,image/avif"><small class="hint" data-upload-status="back">Optional: add a back photo for a second product view. One clear front photo is enough to submit.</small><small class="err" data-err="back_image_url"></small></label>
           <label class="fld full"><span>Description</span><textarea name="description" rows="4" maxlength="4000" placeholder="Fabric, GSM, fit, wash care…">${esc(v.description)}</textarea></label>
           <fieldset class="fld full"><legend>Stock by size</legend><div class="sizes">${SIZES.map(sz => `<label><span>${sz}</span><input type="number" min="0" max="9999" step="1" name="stock_${sz.replace(" ", "_")}" value="${Number((v.stock_by_size || {})[sz] || 0)}"></label>`).join("")}</div><small class="err" data-err="stock"></small></fieldset>
-          <div class="full row"><button class="sh-btn" type="submit">${p ? "Save and send for review" : "Send for DO review"}</button><span class="muted sm">${(state.seller?.commission_pct ?? 10)}% DO commission · you earn <b id="earn">—</b> per piece</span></div>
+          <div class="full row"><button class="sh-btn" type="submit">${p ? "Save and send for review" : "Send for DO review"}</button><span class="muted sm">${(state.seller?.commission_pct ?? 5)}% DO commission · you earn <b id="earn">—</b> per piece</span></div>
         </form>
-        <aside class="preview"><p class="eyebrow">Buyer preview</p><div class="pcard"><div class="pimg"><img id="pvImg" alt="" src="${esc(v.image_url)}" onerror="this.style.visibility='hidden'" onload="this.style.visibility='visible'"></div><div class="pbody"><small id="pvCat">${esc(v.category)}</small><b id="pvName">${esc(v.name || "Product name")}</b><span class="by">by ${esc(state.seller?.shop_name || "")}</span><span id="pvPrice" class="pprice"></span></div></div></aside>
+        <aside class="preview"><p class="eyebrow">Buyer preview</p><div class="turn-preview" id="sellerTurn"><img id="turnPreviewImage" src="${esc(v.image_url)}" alt="Front view preview"><div class="turn-controls"><button type="button" data-turn-side="front" aria-pressed="true">Front</button><button type="button" data-turn-side="back" aria-pressed="false" ${v.back_image_url ? "" : "disabled"}>Back</button></div><small>Buyer preview · check the front and optional back photo before submitting</small></div><div class="pcard"><div class="pimg"><img id="pvImg" alt="" src="${esc(v.image_url)}" onerror="this.style.visibility='hidden'" onload="this.style.visibility='visible'"></div><div class="pbody"><small id="pvCat">${esc(v.category)}</small><b id="pvName">${esc(v.name || "Product name")}</b><span class="by">by ${esc(state.seller?.shop_name || "")}</span><span id="pvPrice" class="pprice"></span></div></div></aside>
       </div>`;
   }
   function bindEditor(p) {
     const f = $("#prodForm"); if (!f) return;
+    const turnImage = $("#turnPreviewImage"); let turnSide = "front";
+    const setTurnSide = side => { turnSide = side; const src = side === "back" ? f.elements.back_image_url.value : f.elements.image_url.value; if (src) turnImage.src = src; $$("[data-turn-side]", f).forEach(b => b.setAttribute("aria-pressed", String(b.dataset.turnSide === side))); };
+    $$("[data-turn-side]", f).forEach(b => b.addEventListener("click", () => setTurnSide(b.dataset.turnSide)));
+    let turnStartX = null; $("#sellerTurn")?.addEventListener("pointerdown", e => { turnStartX = e.clientX; }); $("#sellerTurn")?.addEventListener("pointerup", e => { if (turnStartX !== null && Math.abs(e.clientX - turnStartX) > 24 && f.elements.back_image_url.value) setTurnSide(e.clientX < turnStartX ? "back" : "front"); turnStartX = null; });
+    const upload = async (file, side) => {
+      if (!file) return;
+      if (file.size > 8 * 1024 * 1024) { toast("Each photo must be 8 MB or smaller.", true); return; }
+      const status = $(`[data-upload-status="${side}"]`, f); status.textContent = "Uploading photo…";
+      const data = new FormData(); data.append("image", file);
+      try {
+        const response = await fetch("/api/seller/media", { method: "POST", credentials: "same-origin", body: data });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || "Photo upload failed.");
+        f.elements[side === "front" ? "image_url" : "back_image_url"].value = result.url;
+        status.textContent = "Uploaded and saved to your DO media library.";
+        if (side === "front") setTurnSide("front"); else { $(`[data-turn-side="back"]`, f).disabled = false; setTurnSide("back"); }
+        sync();
+      } catch (error) { status.textContent = error.message; toast(error.message, true); }
+    };
+    f.elements.front_upload.addEventListener("change", () => upload(f.elements.front_upload.files[0], "front"));
+    f.elements.back_upload.addEventListener("change", () => upload(f.elements.back_upload.files[0], "back"));
     const sync = () => {
-      const price = Number(f.elements.price.value || 0), mrp = Number(f.elements.mrp.value || 0), pct = state.seller?.commission_pct ?? 10;
+      const price = Number(f.elements.price.value || 0), mrp = Number(f.elements.mrp.value || 0), pct = state.seller?.commission_pct ?? 5;
       $("#pvName").textContent = f.elements.name.value || "Product name"; $("#pvCat").textContent = f.elements.category.value;
       $("#pvPrice").innerHTML = price ? inr(price) + (mrp > price ? ` <s>${inr(mrp)}</s> <em>${Math.round((1 - price / mrp) * 100)}% off</em>` : "") : "₹ —";
       $("#earn").textContent = price ? inr(Math.round(price * (100 - pct) / 100)) : "—";
       const img = $("#pvImg"); if (img.getAttribute("src") !== f.elements.image_url.value) img.src = f.elements.image_url.value;
+      if (turnImage) { $(`[data-turn-side="back"]`, f).disabled = !f.elements.back_image_url.value; if (turnSide === "front" && f.elements.image_url.value) turnImage.src = f.elements.image_url.value; else if (turnSide === "back" && f.elements.back_image_url.value) turnImage.src = f.elements.back_image_url.value; }
     };
     f.addEventListener("input", sync); sync();
     f.addEventListener("submit", async e => {
       e.preventDefault(); showErrors(f);
-      const fd = Object.fromEntries(new FormData(f)); const stock = {};
+      const fd = Object.fromEntries(new FormData(f)); delete fd.front_upload; delete fd.back_upload; const stock = {};
       SIZES.forEach(sz => { const k = "stock_" + sz.replace(" ", "_"); stock[sz] = Number(fd[k] || 0); delete fd[k]; });
       const body = { ...fd, price: Number(fd.price), mrp: fd.mrp ? Number(fd.mrp) : null, stock_by_size: stock };
+      if (!body.image_url.trim()) { showErrors(f, { image_url: "Add a front photo by uploading an image or pasting an HTTPS link." }); toast("A front product photo is required.", true); return; }
+      if (body.mrp !== null && body.mrp < body.price) { showErrors(f, { mrp: "MRP must be equal to or higher than the selling price." }); toast("Please check the MRP.", true); return; }
       const btn = $("button[type=submit]", f); btn.disabled = true;
       try {
         const d = await api(p ? "/api/seller/products/" + encodeURIComponent(p.id) : "/api/seller/products", { method: p ? "PUT" : "POST", body: JSON.stringify(body) });
@@ -266,7 +292,7 @@
         ${stg === "ship" || stg === "shipped" ? `<div class="ship"><div><small>Ship to</small><p>${esc(o.customer_name)} · <a href="tel:${esc(o.customer_phone)}">${esc(o.customer_phone)}</a><br>${esc(o.delivery_address)}, ${esc(o.delivery_pincode)}</p></div>
           <form class="ship-form" data-ship="${esc(o.id)}"><input name="courier" placeholder="Courier (e.g. Delhivery)" value="${esc(o.courier)}" maxlength="60"><input name="tracking" placeholder="Tracking number" value="${esc(o.tracking)}" maxlength="60"><button class="sh-btn ghost sm" type="button" data-packed="${esc(o.id)}">Mark packed</button><button class="sh-btn sm" type="submit">${o.fulfil_status === "shipped" ? "Update tracking" : "Mark shipped"}</button></form></div>`
           : stg === "payment" ? `<p class="muted sm">The buyer's address appears here once DO verifies the UPI payment. Don't ship before that.</p>` : ""}
-        <footer><span>Your share after ${state.stats?.commission_pct ?? 10}% commission</span><b>${inr(Math.round(o.seller_total * (100 - (state.stats?.commission_pct ?? 10)) / 100))}</b></footer>
+        <footer><span>Your share after ${state.stats?.commission_pct ?? 5}% commission</span><b>${inr(Math.round(o.seller_total * (100 - (state.stats?.commission_pct ?? 5)) / 100))}</b></footer>
       </article>`; }).join("")}</div>` : `<div class="empty"><b>No orders here</b><p>${all.length ? "Try another tab." : "When a buyer orders one of your products, it shows up here."}</p></div>`}`;
   }
   function bindOrders() {
@@ -277,7 +303,7 @@
 
   /* ---------- Payments ---------- */
   function payments() {
-    const st = state.stats || {}, pct = st.commission_pct ?? 10;
+    const st = state.stats || {}, pct = st.commission_pct ?? 5;
     const paid = (state.orders || []).filter(o => o.payment_status === "paid" && o.order_status !== "cancelled");
     return `<div class="sh-head"><div><p class="eyebrow">Payments</p><h1 class="h1">Earnings &amp; payouts</h1></div></div>
       <div class="kpis">
@@ -294,7 +320,7 @@
   function planPage() {
     const o = state.offer || {}, plan = (o.plans || {})[SELLER_PLAN_KEY] || { label: "DO Seller · 1 month", price: 999, days: 30 };
     const p = state.plan || {}, member = state.customer?.member_id || "DO";
-    const link = `upi://pay?pa=${encodeURIComponent(o.upi_id || "")}&pn=${encodeURIComponent(o.payee || "DESI OFFICIALS")}&am=${Number(plan.price).toFixed(2)}&cu=INR&tn=${encodeURIComponent(member + " DO SELLER PLAN")}`;
+    const link = ["desiofficials.com", "www.desiofficials.com"].includes(location.hostname) ? "https://razorpay.me/@dodesiofficials" : "";
     const phone = matchMedia("(pointer: coarse)").matches;
     const status = p.active ? `<span class="pill ok">Active until ${fmtDate(p.expires_at)}</span>` : p.pending_payments ? `<span class="pill wait">Payment in review</span>` : p.expires_at ? `<span class="pill bad">Ended ${fmtDate(p.expires_at)}</span>` : `<span class="pill">Not active</span>`;
     return `<div class="sh-head"><div><p class="eyebrow">DO Seller plan</p><h1 class="h1">${inr(plan.price)} <span class="muted" style="font-size:.5em">/ ${plan.days} days</span></h1></div>${status}</div>
@@ -305,16 +331,16 @@
           <li><b>DO × ${esc(state.seller?.shop_name || "your label")} collab theme</b><span>Your own template with the DO logo, colours, headline and tagline.</span></li>
           <li><b>Safe UPI payments</b><span>DO collects and verifies every payment; you see the address only after it's paid.</span></li>
           <li><b>Seller Hub tools</b><span>Orders, tracking, earnings statement and payouts to your UPI ID.</span></li>
-        </ul><p class="muted sm">${Number(state.seller?.commission_pct ?? 10)}% DO commission per paid order. Renewing adds 30 days to your current end date. If the plan ends, your listings are hidden until you renew.</p></section>
+        </ul><p class="muted sm">${Number(state.seller?.commission_pct ?? 5)}% DO commission per paid order. Renewing adds 30 days to your current end date. If the plan ends, your listings are hidden until you renew.</p></section>
         <section class="sh-card"><h2>${p.active ? "Renew for 30 more days" : "Pay by UPI"}</h2>
           ${p.pending_payments ? `<div class="note">You have a payment waiting for DO review. You can still renew again after it's approved.</div>` : ""}
-          ${(o.upi_id || o.payment_link) ? `<div class="payqr">${o.payment_link ? `<a class="sh-btn" href="${esc(o.payment_link)}" target="_blank" rel="noopener noreferrer">Pay ₹${inr(plan.price)} via Razorpay ↗</a><img src="${esc(o.payment_qr || "/assets/images/razorpay-qr.png")}" alt="DESI OFFICIALS Razorpay payment QR" width="220" loading="lazy" style="display:block;width:220px;max-width:100%;height:auto;margin:14px auto;background:#fff;padding:8px;border-radius:8px"><p class="muted sm center">Enter exactly ${inr(plan.price)} in Razorpay and include your DO ID / Seller plan in the note where possible.</p>` : ""}${o.upi_id ? `${phone ? `<a class="sh-btn" href="${esc(link)}">Pay ${inr(plan.price)} in UPI app ↗</a>` : `<p class="muted sm center">Scan with GPay, PhonePe, Paytm or BHIM to pay ${inr(plan.price)}</p>`}<div class="qrbox">${window.DOQR ? window.DOQR.svg(link, 196) : ""}</div><p class="upi"><span>UPI ID</span><code>${esc(o.upi_id)}</code></p>` : ""}
-            <details class="altqr"><summary>QR not scanning? Use DO's Google Pay QR</summary><img src="/img/do-upi-qr.webp" alt="DO Google Pay QR for ${esc(o.upi_id)}" width="320" height="400" loading="lazy"><small>Enter exactly ${inr(plan.price)} yourself.</small></details></div>
+          ${link ? `<div class="payqr">${phone ? `<a class="sh-btn" href="${esc(link)}">Open Razorpay · pay ${inr(plan.price)} ↗</a>` : `<p class="muted sm center">Scan the Razorpay QR to pay ${inr(plan.price)}</p>`}<div class="qrbox">${window.DOQR ? window.DOQR.svg(link, 196) : ""}</div><p class="upi"><span>UPI ID</span><code>${esc(o.upi_id)}</code></p>
+            <details class="altqr"><summary>QR not scanning? Use DO Razorpay payment QR</summary><img src="/img/do-upi-qr.webp" alt="DESI OFFICIALS Razorpay payment QR" width="320" height="400" loading="lazy"><small>Enter exactly ${inr(plan.price)} yourself.</small></details></div>
           <form id="planForm" class="planform" novalidate>
             <label class="fld"><span>12-digit UTR / UPI reference</span><input name="utr" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="e.g. 412345678901"><small class="hint">Find it in the transaction details of your UPI app.</small><small class="err" data-err="utr"></small></label>
             ${termsBox("accept_terms", " for sellers and the DO Seller plan")}
             <button class="sh-btn" type="submit" disabled>Submit payment · ${inr(plan.price)}</button>
-          </form>` : `<div class="note bad">UPI payments are paused for a moment. Please try again later.</div>`}
+          </form>` : `<div class="note warn">Preview only: live Razorpay payments are disabled here. Do not send money from a preview site.</div>`}
         </section>
       </div>`;
   }

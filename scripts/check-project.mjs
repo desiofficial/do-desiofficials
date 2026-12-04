@@ -105,7 +105,34 @@ assert.ok(storefront.includes('dialog [data-close]'), "Dialog close delegation m
 assert.ok(storefront.includes('data-sample="/assets/images/6.jpg"') && storefront.includes('data-sample="/assets/images/7.gif"'), "Both Unique DO sample assets must be wired");
 function scanJs(dir){let out=[];for(const entry of readdirSync(dir,{withFileTypes:true})){const p=join(dir,entry.name);if(entry.isDirectory())out=out.concat(scanJs(p));else if(entry.isFile()&&p.endsWith(".js"))out.push(p)}return out}
 for(const path of ["classic/index.html","membership.js",...scanJs("assets/js")]){const source=readFileSync(path,"utf8");assert.ok(!/(?<!\$)\$\([^)]*\)\s*\.forEach\s*\(/.test(source),path+" has no direct $().forEach");const re=/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*\$\([^)]*\)[\s\S]{0,1200}?\b\1\s*\.forEach\s*\(/;assert.ok(!re.test(source),path+" has no assigned $().forEach")}
-const front=readFileSync("index.html","utf8"), frontApp=readFileSync("app.js","utf8");
+const front=readFileSync("index.html","utf8"), frontApp=readFileSync("app.js","utf8"), storeSource=readFileSync("store.js","utf8");
+const styleCss=readFileSync("styles.css","utf8"), sharedStore=readFileSync("store.js","utf8");
+
+/* DO ID activity counters: authenticated aggregate metrics only. */
+assert.ok(worker.includes("ensureCustomerMetricsSchema") && worker.includes('PRAGMA table_info(customers)'), "Customer activity counters must add their D1 columns safely");
+assert.ok(worker.includes("login_count = COALESCE(login_count, 0) + 1") && worker.includes("CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP, 1"), "Each successful Google login must increment the member login count, including first sign-in");
+assert.ok(worker.includes('path === "/api/visit" && method === "POST"') && worker.includes("visit_count = COALESCE(visit_count, 0) + 1"), "Authenticated site visits must be counted by the Worker");
+assert.ok(worker.includes("loginCount: Number(user.loginCount || 0)") && worker.includes("visitCount: Number(user.visitCount || 0)"), "The signed-in profile API must return the member's own counters");
+assert.ok(frontApp.includes('class="idc-email"') && frontApp.includes('class="idc-activity"') && frontApp.includes("user.loginCount") && frontApp.includes("user.visitCount"), "DO ID card must show email and activity counters");
+assert.ok(styleCss.includes(".idc-email") && styleCss.includes(".idc-activity"), "DO ID card activity details must be styled");
+assert.ok(sharedStore.includes('sessionStorage.getItem("do-visit-recorded")') && sharedStore.includes('sessionStorage.removeItem("do-visit-recorded")'), "Visits must be deduplicated per browser tab session and reset at sign-out");
+assert.ok(frontApp.includes("Login count") && frontApp.includes("Site visits") && frontApp.includes("DO does not use this counter to track anonymous browsing"), "The account profile must show counters and explain the tracking scope");
+
+const themeBlock=frontApp.match(/const THEMES = \[([\s\S]*?)\n  \];/)?.[1] || "";
+const layoutBlock=frontApp.match(/const LAYOUTS = \[([\s\S]*?)\n  \];/)?.[1] || "";
+const themeIds=[...themeBlock.matchAll(/id: "([^"]+)"/g)].map(x=>x[1]);
+const layoutIds=[...layoutBlock.matchAll(/id: "([^"]+)"/g)].map(x=>x[1]);
+assert.equal(themeIds.length,21,"The customer storefront must offer at least 21 distinct colour themes");
+assert.equal(new Set(themeIds).size,21,"Colour theme IDs must be unique");
+assert.equal(layoutIds.length,21,"The customer storefront must offer at least 21 distinct layouts");
+assert.equal(new Set(layoutIds).size,21,"Store layout IDs must be unique");
+for(const id of themeIds) assert.ok(styleCss.includes('[data-theme="'+id+'"]'),"Missing CSS palette for theme "+id);
+for(const id of layoutIds) assert.ok(styleCss.includes('[data-layout="'+id+'"]'),"Missing active CSS layout for "+id);
+assert.ok(themeIds.every(id=>frontApp.includes(id+":")||frontApp.includes(id+",")||frontApp.includes(id+" }")),"Every theme must have a jacket hue mapping");
+assert.ok(sharedStore.includes("THEME_IDS")&&sharedStore.includes("LAYOUT_IDS")&&sharedStore.includes("Choose a supported DO colour theme.")&&sharedStore.includes("Choose a supported DO storefront layout."),"Saved theme and layout values must be validated");
+assert.ok(frontApp.includes('img src="/assets/images/7.gif"')&&!frontApp.includes('<source srcset="img/unique-do.webp" type="image/webp">'),"Unique DO must load the animated GIF directly instead of letting the WebP source replace it");
+assert.ok(styleCss.includes('filter:hue-rotate(var(--do-jacket-hue,0deg)) saturate(1.18)'),"Unique DO GIF must respond to the selected theme hue");
+
 assert.ok(front.includes('src="store.js"') && front.includes('src="app.js"') && front.includes('src="qr.js"'), "Homepage must be the new DO store front");
 assert.ok(!frontApp.includes('"/classic/", "Classic DO store"') && /const MENU = \[[^\n]*"#\/account\/membership"/.test(frontApp), "Main menu must not list the classic store and must offer membership");
 assert.ok(front.includes('class="logo-mark"') && front.includes('id="splash"') && readFileSync("styles.css","utf8").includes("img/do-logo-mask.png") && existsSync("img/do-logo-mask.png") && existsSync("img/do-mark-mask.png"), "Header, entry screen and footer must use the uploaded DO logo");
@@ -115,9 +142,6 @@ assert.ok(existsSync("store/index.html") && readFileSync("store/index.html","utf
 console.log("PASS store front: homepage, themed menu without classic store, DO logo, ₹49 Join The DO plan, UPI payment API, /store/ redirect");
 console.log("PASS selector regression across storefront, membership and asset scripts");
 const mimeTypes = { ".css":"text/css", ".gif":"image/gif", ".html":"text/html", ".jpg":"image/jpeg", ".js":"text/javascript", ".png":"image/png", ".svg":"image/svg+xml" };
-const staticCspLine = readFileSync("_headers", "utf8").split("\n").find(line => line.includes("Content-Security-Policy:")) || "";
-const staticCsp = staticCspLine.slice(staticCspLine.indexOf(":") + 1).trim();
-assert.ok(staticCsp.includes("https://checkout.razorpay.com") && staticCsp.includes("https://api.razorpay.com"), "Browser test server must apply the deployed Razorpay CSP");
 const root = resolve(".");
 const frameDir=mkdtempSync(join(tmpdir(),"do-unique-frames-"));
 const testFrame=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l2sAAAAASUVORK5CYII=","base64");
@@ -139,9 +163,7 @@ const server = createServer((request, response) => {
   if (target !== root && !target.startsWith(root + sep)) { response.writeHead(403).end("Forbidden"); return; }
   const file = target === root || pathname.endsWith("/") ? resolve(target, "index.html") : target;
   if (!existsSync(file)) { response.writeHead(404).end("Not found"); return; }
-  const responseHeaders = { "Content-Type": mimeTypes[extname(file)] || "application/octet-stream" };
-  if (pathname === "/") responseHeaders["Content-Security-Policy"] = staticCsp;
-  response.writeHead(200, responseHeaders);
+  response.writeHead(200, { "Content-Type": mimeTypes[extname(file)] || "application/octet-stream" });
   response.end(request.method==="HEAD"?undefined:readFileSync(file));
 });
 
@@ -163,7 +185,7 @@ try {
       return route.fulfill({status:201,contentType:"application/json",body:JSON.stringify({id:"b".repeat(24),ts:new Date().toISOString(),total:1499,lines:[],status:"awaiting_payment",upi:{id:"test@example",name:"DO"}})});
     }
     if (url.pathname === "/api/products") return route.fulfill({ status:200, contentType:"application/json", body:JSON.stringify([
-      { id:"browser-test-tee", name:"Browser Test Tee", code:"DO-TEST-001", price:1499, desc:"Headless storefront test product", status:"live", sizes:["S","M","L"], stock_by_size:{S:3,M:2,L:1}, images:["assets/images/3.png"] },
+      { id:"browser-test-tee", name:"Browser Test Tee", code:"DO-TEST-001", price:1499, desc:"Headless storefront test product", status:"live", sizes:["S","M","L"], stock_by_size:{S:3,M:2,L:1}, image_url:"assets/images/3.png", back_image_url:"assets/images/4.png", images:["assets/images/3.png"] },
       { id:"do-001", name:"Full-Sleeve T-Shirt", code:"DO-001", price:4999, status:"live", sizes:["S","M","L","XL","XXL"], images:["assets/images/3.png"] },
       { id:"do-002", name:"Joggers", code:"DO-002", price:9999, status:"live", sizes:["S","M","L","XL","XXL"], images:["assets/images/4.png"] },
       { id:"do-003", name:"Signature Hoodie", code:"DO-003", price:11999, status:"live", sizes:["S","M","L","XL","XXL"], images:["assets/images/5.png"] }
@@ -172,6 +194,10 @@ try {
     return route.fulfill({ status:200, contentType:"application/json", body:JSON.stringify({authenticated:false,user:null}) });
   });
   await page.goto("http://127.0.0.1:" + server.address().port + "/classic/", { waitUntil:"networkidle" });
+  const baseUrl="http://127.0.0.1:"+server.address().port;
+  const themeIdsForBrowser=["frequency","studio","jaipur","chrome","diwali","monsoon","holi","concrete","nightmarket","rose","ocean","forest","lavender","ember","arctic","cobalt","cocoa","sand","cyber","ruby","jade"];
+  const layoutIdsForBrowser=["drop","editorial","hype","swipe","split","mosaic","catalog","gallery","minimal","brutal","soft","luxe","sport","mono","neon","archive","runway","story","compact","showcase","asym"];
+
   await page.evaluate(()=>{CONFIG.WHATSAPP="919000000000"});
   await page.locator("#enter").click();
   await page.locator("#gate").waitFor({ state:"hidden" });
@@ -283,53 +309,71 @@ try {
   await page.waitForFunction(()=>document.querySelector("#toast")?.textContent.includes("NOT placed"));
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("do-orders")||"[]").some(o=>o.offline)),false,"Offline fallback must not save a fake manual order");
   assert.deepEqual(pageErrors, [], "The storefront must not raise uncaught page errors");
+
+  // Main DO storefront: exercise all 21 themes and layouts, including the animated jacket tint.
+  await page.goto(baseUrl+"/#/themes",{waitUntil:"networkidle"});
+  await page.waitForFunction(() => location.hash === "#/themes" && document.querySelectorAll("#app .theme-grid .theme-card").length === 21, { timeout: 45000 });
+  assert.equal(await page.locator("[data-theme-set]").count(),21,"All 21 theme controls must render");
+  assert.equal(await page.locator("[data-layout-set]").count(),21,"All 21 layout controls must render");
+  for(const id of themeIdsForBrowser){
+    await page.locator('[data-theme-set="'+id+'"]').click();
+    assert.equal(await page.locator("html").getAttribute("data-theme"),id,"Theme selection must apply "+id);
+    assert.ok(await page.locator("html").evaluate(el=>getComputedStyle(el).getPropertyValue("--accent").trim()),"Theme "+id+" must provide an accent token");
+  }
+  for(const id of layoutIdsForBrowser){
+    await page.locator('[data-layout-set="'+id+'"]').click();
+    assert.equal(await page.locator("html").getAttribute("data-layout"),id,"Layout selection must apply "+id);
+  }
+  await page.locator('[data-theme-set="rose"]').click();
+  await page.goto(baseUrl+"/",{waitUntil:"networkidle"});
+  const coverImage=page.locator(".do-cover .cover-art img");
+  await coverImage.waitFor({state:"visible"});
+  await page.waitForFunction(() => { const image=document.querySelector(".do-cover .cover-art img"); return !!image && image.complete && image.naturalWidth >= 1000; }, { timeout: 45000 });
+  assert.equal(await coverImage.count(),1,"Homepage must render exactly one DO cover image");
+  assert.ok((await coverImage.getAttribute("src")).endsWith("/assets/images/do-cover.png"),"Homepage cover must load the uploaded DO image");
+  const jacket=page.locator("[data-do-jacket]");
+  await jacket.waitFor({state:"visible"});
+  assert.ok((await jacket.getAttribute("src")).endsWith("/assets/images/7.gif"),"Main Unique DO stage must use the animated GIF");
+  assert.match(await jacket.evaluate(el=>getComputedStyle(el).filter),/hue-rotate\(340deg\)/,"Changing theme must tint the jacket GIF with the selected theme colour");
+  assert.equal(await page.locator("html").getAttribute("data-theme"),"rose","Theme choice must persist after navigation");
+
+  // Main storefront search must keep the live input mounted while results update.
+  await page.goto(baseUrl+"/#/shop",{waitUntil:"networkidle"});
+  const shopSearch=page.locator("#q");
+  await shopSearch.waitFor({state:"visible"});
+  await shopSearch.click();
+  await shopSearch.pressSequentially("hoodie");
+  await page.waitForFunction(()=>location.hash.includes("q=hoodie"));
+  assert.equal(await shopSearch.inputValue(),"hoodie","Typing must retain the complete product search query");
+  assert.equal(await shopSearch.evaluate(el=>document.activeElement===el),true,"Product search must retain focus while results update");
+  assert.ok(await page.locator("#shopResults").innerText().then(t=>/Premium Zipper Hoodie/i.test(t)),"Live product search must update matching results");
+  await shopSearch.press("Backspace");
+  await shopSearch.press("Backspace");
+  await page.waitForFunction(()=>!new URLSearchParams(location.hash.split("?")[1]||"").get("q")?.endsWith("ie"));
+  assert.equal(await shopSearch.evaluate(el=>document.activeElement===el),true,"Deleting search text must not drop focus");
+  await shopSearch.fill("");
+  await page.waitForFunction(()=>!new URLSearchParams(location.hash.split("?")[1]||"").has("q"));
+  await page.locator("#searchBtn").click();
+  const quickSearch=page.locator("#spInput");
+  await quickSearch.waitFor({state:"visible"});
+  await quickSearch.pressSequentially("joggers");
+  assert.equal(await quickSearch.inputValue(),"joggers","Quick search must retain sequentially typed text");
+  assert.equal(await quickSearch.evaluate(el=>document.activeElement===el),true,"Quick search must retain focus while suggestions refresh");
+  await quickSearch.fill("");
+  await page.locator("#searchPop").click({position:{x:2,y:2}});
+
+  // Phase 3: available-size filter must use live per-size stock, not just catalogue size labels.
+  await page.locator("#sizeFilter").selectOption("M");
+  await page.waitForFunction(() => new URLSearchParams(location.hash.split("?")[1] || "").get("size") === "M");
+  const sizeFilteredCards = page.locator("#shopResults .card");
+  assert.ok(await sizeFilteredCards.count() > 0, "Available-size filter should return products with M stock");
+  for (let i = 0; i < await sizeFilteredCards.count(); i++) {
+    assert.ok(await sizeFilteredCards.nth(i).locator('.qs[data-size="M"]:not([disabled])').count() > 0, "Every size-filtered product must have M available");
+  }
+  await page.locator("#sizeFilter").selectOption("all");
+  await page.waitForFunction(() => !new URLSearchParams(location.hash.split("?")[1] || "").has("size"));
+
   assert.deepEqual(consoleErrors, [], "The storefront must not write browser console errors");
-
-  // Main storefront Razorpay flow: flat create response, server verification, and deployed CSP.
-  const payPage = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-  const paymentCspErrors = [];
-  let razorpayVerifyCalled = false;
-  payPage.on("console", message => {
-    if (message.type() === "error" && /content security policy|refused to load/i.test(message.text())) paymentCspErrors.push(message.text());
-  });
-  payPage.on("pageerror", error => paymentCspErrors.push(error.message));
-  await payPage.addInitScript(() => {
-    localStorage.setItem("do-orders", JSON.stringify([{
-      id: "c".repeat(24), ts: new Date().toISOString(), total: 1499,
-      lines: [{ name: "Payment Test Tee", size: "M", qty: 1, price: 1499 }],
-      status: "awaiting_payment", hold_minutes: 120,
-      upi: { id: "manual-fallback@example", name: "DO" }, live: true
-    }]));
-    location.hash = "#/order/" + "c".repeat(24);
-  });
-  await payPage.route("https://checkout.razorpay.com/**", route => route.fulfill({
-    status: 200, contentType: "application/javascript",
-    body: "window.Razorpay = function(options) { this.on = function() {}; this.open = function() { Promise.resolve().then(function() { options.handler({ razorpay_order_id: 'order_teststub', razorpay_payment_id: 'pay_teststub', razorpay_signature: 'a'.repeat(64) }); }); }; };"
-  }));
-  await payPage.route("**/api/**", async route => {
-    const url = new URL(route.request().url());
-    if (url.pathname === "/api/products") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ products: [] }) });
-    if (url.pathname === "/api/checkout-config") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ razorpay_enabled: true, razorpay_key_id: "public_key_stub", upi_ready: true, order_hold_minutes: 120 }) });
-    if (url.pathname === "/api/order/" + "c".repeat(24)) return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id: "c".repeat(24), status: razorpayVerifyCalled ? "processing" : "awaiting_payment", payment_status: razorpayVerifyCalled ? "paid" : "pending", ts: new Date().toISOString(), hold_minutes: 120 }) });
-    if (url.pathname === "/api/order/razorpay/create") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ key_id: "public_key_stub", razorpay_order_id: "order_teststub", amount: 149900, currency: "INR", name: "DESI OFFICIALS", description: "DO order test", prefill: {}, theme: { color: "#b8ff24" } }) });
-    if (url.pathname === "/api/order/razorpay/verify") {
-      razorpayVerifyCalled = true;
-      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true, status: "processing", payment_status: "paid" }) });
-    }
-    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ authenticated: false, user: null }) });
-  });
-  await payPage.goto("http://127.0.0.1:" + server.address().port + "/", { waitUntil: "networkidle" });
-  await payPage.locator("#rzpBtn").waitFor({ state: "visible" });
-  assert.equal(await payPage.locator('a[href="https://razorpay.me/@dodesiofficials"]').count(), 1, "Razorpay.me manual fallback must be present");
-  await payPage.locator("details.manual-upi summary").click();
-  assert.match(await payPage.locator("details.manual-upi a").getAttribute("href"), /^upi:\/\/pay\?/, "Personal UPI intent must be inside the labelled manual fallback");
-  await payPage.locator("#rzpBtn").click();
-  await payPage.getByText("Paid · processing", { exact: true }).waitFor({ state: "visible" });
-  assert.equal(razorpayVerifyCalled, true, "Razorpay success handler must call server-side verification");
-  assert.deepEqual(paymentCspErrors, [], "Main checkout must not emit CSP errors");
-  await payPage.close();
-  console.log("PASS main storefront Razorpay: Standard Checkout, flat create response, server verification, manual fallbacks and CSP");
-
   console.log("PASS headless storefront: products, size selection, cart, header/dock controls, account and dialog close controls, Unique DO fallback and samples, no page or console errors");
 } finally {
   if (browser) await browser.close();
@@ -373,6 +417,9 @@ assert.ok(worker.includes("phone_last4") && worker.includes("substr(customer_pho
 assert.ok(worker.includes("ADMIN_EMAILS") && !worker.includes("const ADMIN_EMAILS = ["),"Admin allowlist must come from environment, not source");
 assert.ok(!worker.includes("/api/db-check"),"Database introspection endpoint must be removed");
 assert.ok(worker.includes("Content-Security-Policy") && worker.includes("X-Content-Type-Options") && worker.includes("X-Frame-Options") && worker.includes("Referrer-Policy") && worker.includes("Permissions-Policy"),"All Worker responses must receive security headers");
+assert.ok(worker.includes("Strict-Transport-Security") && worker.includes("max-age=31536000"),"HTTPS responses must enable HSTS");
+assert.ok(worker.includes("X-Permitted-Cross-Domain-Policies") && worker.includes("Origin-Agent-Cluster") && worker.includes("Cross-Origin-Opener-Policy"),"Worker must apply additional browser isolation headers");
+assert.ok(worker.includes('headers.set("Cache-Control", "no-store, private")') && worker.includes('headers.set("X-Robots-Tag", "noindex, nofollow, noarchive")'),"Private/API routes must not be cached or indexed");
 assert.ok(readFileSync("_headers","utf8").includes("Content-Security-Policy") && readFileSync("_headers","utf8").includes("X-Frame-Options"),"Static assets must receive security headers through the Cloudflare _headers file");
 assert.ok(worker.includes("HttpOnly; Secure; SameSite=Lax"),"Session cookies must remain HttpOnly, Secure and SameSite");
 assert.ok(!/UPI_ID\s*:\s*["'][^"']+/.test(readFileSync("classic/index.html","utf8")),"UPI address must not be hardcoded in static source");
@@ -385,32 +432,6 @@ const wranglerPaymentConfig=parseJsonc(readFileSync("wrangler.jsonc","utf8"),"wr
 assert.ok(wranglerPaymentConfig.triggers?.crons?.includes("0 * * * *"),"Hourly order expiry cron must be configured");
 assert.equal(String(wranglerPaymentConfig.vars?.ORDER_HOLD_MINUTES),"120","Default store order hold must be 120 minutes");
 console.log("PASS payment hardening contracts: reservations, expiry, state machine, rate limits, UTR uniqueness, admin review, tracking and security");
-assert.ok(worker.includes("async function createRazorpayOrder") && worker.includes("async function verifyRazorpayPayment"), "Razorpay order creation and verification endpoints must exist");
-assert.ok(worker.includes("crypto.subtle.verify") && worker.includes("payment?.status !== \"captured\"") && worker.includes("payment?.order_id !== razorpayOrderId"), "Razorpay HMAC, captured status and order association must be verified server-side");
-assert.ok(worker.includes("RAZORPAY_KEY_SECRET") && worker.includes("/api/order/razorpay/create") && worker.includes("/api/order/razorpay/verify"), "Razorpay secrets and routes must remain server-side");
-assert.ok(readFileSync("classic/index.html","utf8").includes("PAY SECURELY · UPI / CARD / NETBANKING") && readFileSync("classic/index.html","utf8").includes("loadRazorpay"), "Store checkout must offer Razorpay Standard Checkout");
-
-const mainAppSource = readFileSync("app.js", "utf8");
-const storeLayerSource = readFileSync("store.js", "utf8");
-const checkoutHeaders = readFileSync("_headers", "utf8");
-new Script(mainAppSource, { filename: "app.js" });
-new Script(storeLayerSource, { filename: "store.js" });
-assert.ok(mainAppSource.includes("S.razorpayCreate(o.id)") && mainAppSource.includes("S.razorpayVerify(o.id, resp)"), "Main storefront must create and server-verify Razorpay payments");
-assert.ok(mainAppSource.includes("Pay via Razorpay.me") && mainAppSource.includes("Manual UPI fallback"), "Main storefront must show Razorpay.me and clearly label personal UPI as manual fallback");
-assert.ok(storeLayerSource.includes("async razorpayCreate(id)") && storeLayerSource.includes("async razorpayVerify(id, resp)"), "Store adapter must expose Razorpay create and verify methods");
-assert.ok(checkoutHeaders.includes("script-src") && checkoutHeaders.includes("https://checkout.razorpay.com") && checkoutHeaders.includes("https://api.razorpay.com"), "Static CSP must allow Razorpay checkout resources");
-assert.ok(!mainAppSource.includes("const DO_UPI_ID") && !readFileSync("classic/index.html", "utf8").includes("const DO_UPI_ID"), "Personal UPI identifier must not be hardcoded in frontend text");
-assert.ok(!mainAppSource.includes("localhost") && !worker.includes("localhost"), "Production storefront and Worker must not hardcode localhost API URLs");
-const trackedPaymentFiles = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" }).split("\0").filter(Boolean);
-assert.ok(!trackedPaymentFiles.some(path => path.split("/").some(part => part === ".env" || part.startsWith(".env.") || part === ".dev.vars" || part.startsWith(".dev.vars."))), "No environment secret file may be tracked");
-for (const path of trackedPaymentFiles) {
-  const bytes = readFileSync(path);
-  if (bytes.includes(0)) continue;
-  const source = bytes.toString("utf8");
-  assert.ok(!/rzp_test_[A-Za-z0-9]{10,}/.test(source) && !/rzp_live_[A-Za-z0-9]{10,}/.test(source), "No complete Razorpay key may be committed: " + path);
-  assert.ok(!/RAZORPAY_KEY_SECRET\s*[:=]\s*["'][^"']{12,}["']/.test(source), "No Razorpay secret value may be committed: " + path);
-}
-
 
 const config = parseJsonc(readFileSync("wrangler.jsonc", "utf8"), "wrangler.jsonc");
 assert.ok(worker.includes("X-DO-Frame-Present") && worker.includes("env.ASSETS.fetch(request)"), "Worker must probe frame assets without browser-side 404s");
@@ -429,11 +450,18 @@ assert.notEqual(productionDb.database_id, previewDb.database_id, "Preview must n
 assert.equal(previewDb.database_id, migrationDb?.database_id, "Preview binding and migration config must target the same D1 database");
 assert.equal(previewDb.database_name, migrationDb?.database_name, "Preview binding and migration config database names must match");
 assert.equal(migrationDb?.migrations_dir, "migrations", "Preview migration directory must be explicit");
+const mediaBinding = config.r2_buckets?.find(bucket => bucket.binding === "DO_MEDIA");
+assert.equal(mediaBinding?.bucket_name, "do-product-media-test", "Development must write seller images only to the Preview R2 bucket");
+assert.equal(mediaBinding?.preview_bucket_name, "do-product-media-test", "Local Preview seller media must use the test bucket too");
+assert.ok(config.assets?.run_worker_first?.includes("/media/*"), "Seller media URLs must be served through the Worker");
+const previewWorkflow = readFileSync(".github/workflows/apply-preview-d1-migrations.yml", "utf8");
+assert.ok(previewWorkflow.includes("APPLY PREVIEW MIGRATIONS") && previewWorkflow.includes("do-improvements") && previewWorkflow.includes("wrangler.preview-migrations.jsonc") && previewWorkflow.includes("do-desiofficials-test"), "Manual migration workflow must be hard-gated to Preview D1");
+assert.ok(!existsSync(".github/workflows/apply-production-d1-migrations.yml"), "Stale migration workflow must not remain in the development branch");
 console.log("PASS Wrangler configs: isolated Preview D1 and migration target match");
 
 const migrations = readdirSync("migrations").filter(name => /^\d+_.+\.sql$/.test(name)).sort();
 assert.ok(migrations.length >= 3, "Expected migrations 0002–0004 were not found");
-for (const required of ["0001_base_schema.sql", "0002_store_orders.sql", "0003_product_inventory.sql", "0004_unique_store_payment_reference.sql", "0005_payments_hardening.sql", "0006_store_payment_metadata.sql", "0007_do_ids_and_sellers.sql", "0008_seller_plans_terms.sql", "0009_razorpay_checkout.sql"]) {
+for (const required of ["0001_base_schema.sql", "0002_store_orders.sql", "0003_product_inventory.sql", "0004_unique_store_payment_reference.sql", "0005_payments_hardening.sql", "0006_store_payment_metadata.sql", "0007_do_ids_and_sellers.sql", "0008_seller_plans_terms.sql", "0009_seller_commission_five_percent.sql", "0010_product_back_image.sql", "0011_razorpay_checkout.sql"]) {
   assert.ok(migrations.includes(required), "Missing migration: " + required);
   readFileSync("migrations/" + required, "utf8");
 }
@@ -458,30 +486,61 @@ console.log("PASS asset exclusions: build files and database migrations are not 
 
 // Regression suite updated for the public tracking test after the welcome gate.
 
-/* Admin-only studio, Sell on DO seller hub, DO2026 IDs and Unique DO 7.gif bid stage. */
+/* Admin-only studio, seller marketplace navigation, DO2026 IDs and Unique DO 7.gif bid stage. */
 for (const p of ["/studio", "/studio.html", "/studio/", "/store/admin", "/store/admin.html"]) {
   assert.ok(config.assets?.run_worker_first?.includes(p), "Studio path must run through the Worker gate: " + p);
 }
 assert.ok(worker.includes("STUDIO_PATHS.has(path)") && worker.includes("return studioGate(request, env)") && worker.includes('"/admin/?next=studio"'), "Studio must be gated server-side for admins only");
-assert.ok(!front.includes("Admin studio") && front.includes('href="/seller.html"'), "Footer must not advertise the admin studio and must link Sell on DO");
-assert.ok(frontApp.includes('"/seller.html", "Sell on DO"'), "Menu must offer Sell on DO");
+assert.ok(!front.includes("Admin studio") && front.includes('href="/seller.html"'), "Customer footer must expose the Seller Hub");
+assert.ok(frontApp.includes('"/seller.html"'), "Customer menu must expose Seller Hub");
+assert.ok(readFileSync("seller.html","utf8").includes('<meta name="robots" content="index,follow">'), "Seller Hub must be discoverable");
+assert.ok(readFileSync("seller.js","utf8").includes('name="front_upload"') && readFileSync("seller.js","utf8").includes('name="back_upload"'), "Seller editor must offer front and back photo uploads");
+assert.ok(frontApp.includes("data-product-side") && frontApp.includes("p.backImage") && readFileSync("store.js", "utf8").includes("backImage: p.back_image_url"), "Customer product pages must expose seller front/back views");
+assert.ok(frontApp.includes("availabilityFilter") && frontApp.includes("sourceFilter"), "Marketplace must filter by stock availability and seller source");
+assert.ok(frontApp.includes("Independent sellers") && frontApp.includes("DO originals"), "Marketplace filters must clearly distinguish DO originals and independent sellers");
+assert.ok(frontApp.includes("aSame - bSame") && frontApp.includes("S.priceInfo(a).amount"), "Related products must prioritize matching category and nearby price");
+assert.ok(worker.includes('path === "/api/seller/media"') && worker.includes("file.size > 8 * 1024 * 1024") && worker.includes("env.DO_MEDIA.put") && worker.includes("isJpeg") && worker.includes("isAvif"), "Seller media upload must enforce size/type/content checks and use R2");
+assert.ok(["desert", "editorial", "arcade", "botanical"].every(id => readFileSync("seller.js", "utf8").includes(id) && worker.includes(id) && frontApp.includes(id)), "Eight seller storefront templates must be supported across editor, API and public shop");
+assert.ok(!readFileSync("admin.html", "utf8").includes("commission_pct??10") && readFileSync("admin.html", "utf8").includes("Approve · 5%"), "Admin seller approval must use the fixed five percent commission");
 assert.ok(readFileSync("studio.js","utf8").includes('location.replace("/admin/?next=studio")'), "Studio must also check admin role in the browser");
 assert.ok(worker.includes('MEMBER_ID_PREFIX = "DO2026-"') && worker.includes("do_sequences") && worker.includes("member_id_history"), "DO IDs must be sequential DO2026-N with history kept");
-for (const f of ["seller.html", "seller.js", "seller.css", "img/unique-do.webp", "img/unique-do-poster.webp", "migrations/0007_do_ids_and_sellers.sql", "migrations/0008_seller_plans_terms.sql", "terms.html"]) assert.ok(existsSync(f), "Missing " + f);
+for (const f of ["seller.html", "seller.js", "seller.css", "img/unique-do.webp", "img/unique-do-poster.webp", "migrations/0007_do_ids_and_sellers.sql", "migrations/0008_seller_plans_terms.sql", "migrations/0009_seller_commission_five_percent.sql", "migrations/0010_product_back_image.sql", "migrations/0011_razorpay_checkout.sql", "terms.html", "img/do-upi-qr.webp"]) assert.ok(existsSync(f), "Missing " + f);
 {
   const w = readFileSync("worker.js", "utf8");
-  assert.ok(w.includes('function doUpiId(env) { return String(env.UPI_ID || "").trim(); }') && !w.includes("const DO_UPI_ID"), "Manual UPI ID must come only from the Cloudflare secret, never source");
-  assert.ok(w.includes('const mode = String(env.RAZORPAY_MODE || "").trim().toLowerCase()') && w.includes('mode === "test" ? "rzp_test_"') && w.includes('mode === "live" ? "rzp_live_"'), "Razorpay key mode must match the configured test/live environment");
-  assert.ok(w.includes('const rupees = Number(order.total_amount)') && w.includes('const amount = rupees * 100') && w.includes('Number.isSafeInteger(rupees)'), "Razorpay amount must be validated from the server order in rupees and converted to paise");
-  assert.ok(w.includes('upi: doUpiId(env) ? getManualUPIPaymentDetails(env, total, "DO ORDER " + id) : null'), "Order creation must not depend on manual UPI being configured");
-  assert.ok(w.includes('https://checkout.razorpay.com') && w.includes('https://api.razorpay.com') && w.includes('https://lumberjack.razorpay.com'), "Worker CSP must allow Razorpay Checkout and API traffic");
-  assert.ok(w.includes('path === "/api/order/razorpay/create" && method === "POST"') && w.includes('path === "/api/order/razorpay/verify" && method === "POST"') && w.includes('if (!checkOrigin(request))'), "Razorpay API routes must enforce same-origin POST requests");
+  assert.match(w, /function doUpiId\(env\)\s*\{\s*return String\(env\.UPI_ID \|\| ""\)\.trim\(\);\s*\}/, "UPI destination must come from the Cloudflare UPI_ID secret");
+  assert.ok(!/DO_UPI_ID\s*=/.test(w), "A personal UPI address must never be hardcoded in Worker source");
   assert.match(w, /seller_m1: \{[^}]*price: 999/, "DO Seller plan must be ₹999");
+  assert.match(w, /const DEFAULT_SELLER_COMMISSION = 5;/, "Default seller commission must be 5 percent");
+  assert.ok(w.includes("UPDATE sellers SET commission_pct = 5"), "Existing seller commissions must be normalized to 5 percent");
   assert.ok(w.includes("api\\/shops") && w.includes("TERMS_REQUIRED_ERROR"), "Seller shops and terms enforcement must exist");
   for (const f of ["store.js", "membership.js", "seller.js"]) assert.ok(readFileSync(f, "utf8").includes("accept_terms"), f + " must send accept_terms");
   assert.ok(readFileSync("terms.html", "utf8").includes("Rakesh Kumar"), "Terms must name the owner");
 }
-assert.ok(frontApp.includes("img/unique-do.webp") && frontApp.includes("/assets/images/7.gif") && readFileSync("store.js","utf8").includes('"/api/bids"'), "Unique DO bid stage must use 7.gif and place bids in-store");
+assert.ok(frontApp.includes('img src="/assets/images/7.gif"') && frontApp.includes("data-do-jacket") && readFileSync("store.js","utf8").includes('"/api/bids"'), "Unique DO stage must render the themed 7.gif directly");
+assert.ok(frontApp.includes('src="/assets/images/do-cover.png"') && !frontApp.includes("data-cover-slide") && !frontApp.includes("bindHomeCarousel"), "Homepage must use one static DO cover image without the old carousel");
+assert.ok(existsSync("assets/images/do-cover.png"), "The single DO cover image must exist in the published assets");
+assert.ok(readFileSync("styles.css","utf8").includes(".do-cover .cover-art img") && readFileSync("styles.css","utf8").includes("aspect-ratio:16 / 9") && readFileSync("styles.css","utf8").includes("do-cover-drift"), "DO cover must be responsive with a subtle motion effect");
 assert.ok(worker.includes('"/api/admin/sellers"') && adminSource.includes("loadSellers") && readFileSync("admin/index.html","utf8").includes("loadSellers"), "Admin panels must review sellers and listings");
 assert.ok(readFileSync("seller.html","utf8").includes('src="/seller.js"') || readFileSync("seller.html","utf8").includes('src="seller.js"'), "Seller hub must load seller.js");
-console.log("PASS seller hub: admin-only studio gate, Sell on DO menu, DO2026 IDs, seller/listing review, 7.gif bid stage");
+
+/* Search discovery and canonical SEO safeguards. */
+const homepageHtml = readFileSync("index.html", "utf8");
+const robotsTxt = readFileSync("robots.txt", "utf8");
+const sitemapXml = readFileSync("sitemap.xml", "utf8");
+assert.ok(homepageHtml.includes('<link rel="canonical" href="https://desiofficials.com/">'), "Homepage must use the chosen canonical domain");
+assert.ok(homepageHtml.includes('"@type": "Organization"') && homepageHtml.includes('"@type": "WebSite"') && homepageHtml.includes('"sameAs"'), "Homepage must describe the official brand and website with structured data");
+assert.ok(homepageHtml.includes("DESI OFFICIALS (DO)") && homepageHtml.includes('name="description"'), "Homepage must have a clear branded title and description");
+assert.ok(robotsTxt.includes("Sitemap: https://desiofficials.com/sitemap.xml") && robotsTxt.includes("Disallow: /api/"), "Robots policy must publish the sitemap and exclude private API routes");
+for (const url of ["https://desiofficials.com/", "https://desiofficials.com/seller.html", "https://desiofficials.com/terms.html", "https://desiofficials.com/classic/"]) assert.ok(sitemapXml.includes("<loc>" + url + "</loc>"), "XML sitemap must include " + url);
+assert.ok(!sitemapXml.includes("sitemap.html"), "XML sitemap must not advertise the retired human-readable sitemap route");
+assert.ok(sellMetaCheck(), "Seller Hub must declare its canonical URL");
+
+function sellMetaCheck(){const s=readFileSync("seller.html","utf8");return s.includes('rel="canonical" href="https://desiofficials.com/seller.html"') && s.includes('property="og:url" content="https://desiofficials.com/seller.html"')}
+
+assert.ok(frontApp.includes("https://razorpay.me/@dodesiofficials") && frontApp.includes("/img/do-upi-qr.webp"), "Store checkout must show the hosted Razorpay payment page and QR");
+assert.ok(readFileSync("membership.js", "utf8").includes("https://razorpay.me/@dodesiofficials") && readFileSync("seller.js", "utf8").includes("https://razorpay.me/@dodesiofficials"), "Membership and Seller plan screens must use the hosted Razorpay payment page");
+assert.ok(worker.includes("async function submitStoreOrderPayment") && worker.includes("payment_reference_guard"), "Manual UTR submission and duplicate protection must remain active");
+assert.ok(!worker.includes("async function createRazorpayOrder") && !worker.includes("async function verifyRazorpayPayment") && !sharedStore.includes("/api/create-order") && !sharedStore.includes("/api/verify-payment"), "Retired Standard Checkout API flow must not remain active");
+console.log("PASS Razorpay hosted payment link + QR, UTR submission and manual admin verification");
+console.log("PASS SEO: canonical brand identity, structured data, robots and XML/HTML sitemaps");
+console.log("PASS brand direction: Seller Hub is linked/indexable, 5% commission, DO2026 IDs and Unique DO 7.gif bid stage");

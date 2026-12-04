@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS sellers (
   about TEXT,
   status TEXT NOT NULL DEFAULT 'pending',
   admin_note TEXT,
-  commission_pct INTEGER NOT NULL DEFAULT 10,
+  commission_pct INTEGER NOT NULL DEFAULT 5,
   created_at TEXT NOT NULL,
   updated_at TEXT,
   decided_at TEXT

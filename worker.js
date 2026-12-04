@@ -16,7 +16,8 @@ const MEMBERSHIP_PLANS = {
 };
 const DAY_MS = 86400000;
 
-/* Manual UPI is an optional fallback. Keep the VPA in the Cloudflare UPI_ID secret only. */
+/* Payment destination is supplied only through the Cloudflare UPI_ID secret.
+   Never commit a personal UPI address or payment identifier to source control. */
 function doUpiId(env) { return String(env.UPI_ID || "").trim(); }
 
 /* Sell on DO: sellers need an active DO Seller plan to list and to keep listings visible. */
@@ -324,7 +325,33 @@ async function requireAdmin(request, env) {
    CUSTOMER DATABASE
 ========================================= */
 
+/* Customer activity counters: aggregate totals only; no IP, device fingerprint, or page history. */
+let customerMetricsReady = null;
+async function ensureCustomerMetricsSchema(env) {
+  if (!env.DB) return;
+  if (!customerMetricsReady) {
+    customerMetricsReady = (async () => {
+      const info = await env.DB.prepare("PRAGMA table_info(customers)").all();
+      const columns = new Set((info.results || []).map(column => column.name));
+      for (const [name, definition] of [
+        ["login_count", "INTEGER NOT NULL DEFAULT 0"],
+        ["visit_count", "INTEGER NOT NULL DEFAULT 0"],
+        ["last_visit_at", "TEXT"]
+      ]) {
+        if (columns.has(name)) continue;
+        try {
+          await env.DB.prepare(`ALTER TABLE customers ADD COLUMN ${name} ${definition}`).run();
+        } catch (error) {
+          if (!String(error.message || "").toLowerCase().includes("duplicate column")) throw error;
+        }
+      }
+    })().catch(error => { customerMetricsReady = null; throw error; });
+  }
+  return customerMetricsReady;
+}
+
 async function saveGoogleCustomer(env, googleUser) {
+  await ensureCustomerMetricsSchema(env);
   const email = String(
     googleUser.email || ""
   ).toLowerCase();
@@ -367,10 +394,6 @@ async function saveGoogleCustomer(env, googleUser) {
   ).first();
 
   if (existing) {
-    const identityLocked = Boolean(existing.member_id);
-    const storedName = identityLocked ? existing.full_name : fullName;
-    const storedEmail = identityLocked ? existing.email : email;
-
     await env.DB.prepare(`
       UPDATE customers
       SET
@@ -379,20 +402,21 @@ async function saveGoogleCustomer(env, googleUser) {
         email = ?,
         email_verified = 1,
         profile_photo_url = ?,
-        last_login_at = CURRENT_TIMESTAMP
+        last_login_at = CURRENT_TIMESTAMP,
+        login_count = COALESCE(login_count, 0) + 1
       WHERE id = ?
     `).bind(
       collectorId,
-      storedName,
-      storedEmail,
+      fullName,
+      email,
       profilePhoto,
       existing.id
     ).run();
 
     return {
       id: existing.id,
-      fullName: storedName,
-      email: storedEmail,
+      fullName,
+      email,
       phone: existing.phone || "",
       accountStatus: existing.account_status || "active",
       memberId: existing.member_id || await assignMemberId(env, existing.id),
@@ -412,11 +436,12 @@ async function saveGoogleCustomer(env, googleUser) {
       account_status,
       created_at,
       profile_photo_url,
-      last_login_at
+      last_login_at,
+      login_count
     )
     VALUES (
       ?, ?, ?, ?, 1, 'active',
-      CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP
+      CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP, 1
     )
   `).bind(
     customerId,
@@ -926,19 +951,14 @@ function getOrderHoldMinutes(env) {
 }
 
 function getCheckoutConfig(env) {
-  const gateway = razorpayAuth(env);
   return json({
     turnstile_site_key: env.TURNSTILE_SECRET ? (env.TURNSTILE_SITE_KEY || "") : "",
-    upi_ready: !!doUpiId(env),
-    razorpay_enabled: !!gateway,
-    razorpay_key_id: gateway ? gateway.keyId : "",
+    upi_ready: true,
     payment_link: "https://razorpay.me/@dodesiofficials",
-    payment_qr: "/assets/images/razorpay-qr.png",
-    payee: String(env.UPI_PAYEE_NAME || env.PAYEE_NAME || "DO DESI OFFICIALS"),
+    payment_qr: "/img/do-upi-qr.webp",
     order_hold_minutes: getOrderHoldMinutes(env)
   });
 }
-
 // Manual UPI adapter boundary. A future gateway can replace this adapter
 // and the shared reference-registration helper without changing order state logic.
 function getManualUPIPaymentDetails(env, amount = 0, note = "") {
@@ -960,7 +980,7 @@ function paymentReferenceInsertStatement(env, utr, source, recordId, submittedAt
 
 function getMembershipPlans(env) {
   const payment = getManualUPIPaymentDetails(env);
-  return json({ plans: MEMBERSHIP_PLANS, seller_plans: SELLER_PLANS, upi_id: payment.id, payee: payment.name, payment_method: payment.method, payment_link: "https://razorpay.me/@dodesiofficials", payment_qr: "/assets/images/razorpay-qr.png", terms_version: TERMS_VERSION });
+  return json({ plans: MEMBERSHIP_PLANS, seller_plans: SELLER_PLANS, upi_id: payment.id, payee: payment.name, payment_method: payment.method, terms_version: TERMS_VERSION });
 }
 
 async function submitMembershipPayment(request, env) {
@@ -1291,6 +1311,7 @@ async function createStoreOrder(request, env) {
   const phone = String(customer.phone || "").replace(/\D/g, "");
   const pin = String(customer.pin || "").trim();
   const address = String(customer.address || "").trim();
+  
   const items = Array.isArray(body.items) ? body.items : [];
   const limited = await rateLimitRequest(request, env, "order-create", 6, 600);
   if (!limited) return json({ error: "Too many order attempts. Please wait a few minutes and try again." }, 429);
@@ -1462,90 +1483,12 @@ async function createStoreOrder(request, env) {
     })),
     status: "awaiting_payment",
     hold_minutes: holdMinutes,
-    upi: doUpiId(env) ? getManualUPIPaymentDetails(env, total, "DO ORDER " + id) : null
+    upi: getManualUPIPaymentDetails(env, total, "DO ORDER " + id),
+    payment_link: "https://razorpay.me/@dodesiofficials",
+    payment_qr: "/img/do-upi-qr.webp"
   }, 201);
 }
 
-/* Razorpay Standard Checkout. Amount is derived from the saved D1 order. */
-function razorpayAuth(env) {
-  const keyId = String(env.RAZORPAY_KEY_ID || "").trim();
-  const secret = String(env.RAZORPAY_KEY_SECRET || "");
-  const mode = String(env.RAZORPAY_MODE || "").trim().toLowerCase();
-  const prefix = mode === "test" ? "rzp_test_" : mode === "live" ? "rzp_live_" : "";
-  if (!prefix || !keyId.startsWith(prefix) || !secret) return null;
-  return { keyId, mode, authorization: "Basic " + btoa(keyId + ":" + secret) };
-}
-async function createRazorpayOrder(request, env) {
-  if (!await rateLimitRequest(request, env, "razorpay-create", 8, 600)) return json({ error: "Too many payment attempts. Please wait and try again." }, 429);
-  const auth = razorpayAuth(env);
-  if (!auth) return json({ error: "Secure checkout is not configured yet. Use the UPI option below." }, 503);
-  let body;
-  try { body = await readJSON(request); } catch (error) { return json({ error: errorMessage(error) }, 400); }
-  const id = String(body.id || "").trim();
-  if (!/^[a-f0-9]{24}$/i.test(id)) return json({ error: "Invalid order ID." }, 400);
-  const order = await env.DB.prepare("SELECT id, customer_name, customer_phone, total_amount, order_status, payment_status, payment_reference, razorpay_order_id, payment_gateway, created_at, hold_minutes FROM store_orders WHERE id = ? LIMIT 1").bind(id).first();
-  if (!order) return json({ error: "Order not found." }, 404);
-  if (order.payment_status === "paid") return json({ error: "This order is already paid." }, 409);
-  if (order.order_status === "cancelled" || order.payment_reference) return json({ error: "This order is no longer available for online payment." }, 409);
-  const expiresAt = new Date(order.created_at).getTime() + (Number(order.hold_minutes) || 1440) * 60000;
-  if (Number.isFinite(expiresAt) && Date.now() >= expiresAt) return json({ error: "The stock reservation has expired. Contact DO before paying." }, 409);
-  const rupees = Number(order.total_amount);
-  if (!Number.isSafeInteger(rupees) || rupees < 1) return json({ error: "The order amount is invalid for online payment." }, 409);
-  const amount = rupees * 100;
-  if (!Number.isSafeInteger(amount)) return json({ error: "The order amount is outside the supported payment range." }, 409);
-  // Never reuse a provider order created with a different test/live key mode.
-  let razorpayOrderId = order.payment_gateway === "razorpay_" + auth.mode ? (order.razorpay_order_id || "") : "";
-  if (!razorpayOrderId) {
-    let response, data;
-    try {
-      response = await fetch("https://api.razorpay.com/v1/orders", { method: "POST", headers: { Authorization: auth.authorization, "Content-Type": "application/json" }, body: JSON.stringify({ amount, currency: "INR", receipt: id, notes: { do_order_id: id } }) });
-      data = await response.json();
-    } catch { return json({ error: "Payment service is temporarily unavailable. Please try again." }, 502); }
-    if (!response.ok || !data?.id || Number(data.amount) !== amount || data.currency !== "INR") {
-      console.error("Razorpay order creation failed:", response.status, data?.error?.code || "unknown");
-      return json({ error: "Could not start secure payment. Please try again or use UPI." }, 502);
-    }
-    razorpayOrderId = data.id;
-    await env.DB.prepare("UPDATE store_orders SET razorpay_order_id = ?, payment_gateway = ?, updated_at = ? WHERE id = ? AND payment_status = 'pending' AND payment_reference IS NULL AND order_status <> 'cancelled'").bind(razorpayOrderId, "razorpay_" + auth.mode, new Date().toISOString(), id).run();
-    const saved = await env.DB.prepare("SELECT razorpay_order_id FROM store_orders WHERE id = ?").bind(id).first();
-    if (saved?.razorpay_order_id !== razorpayOrderId) return json({ error: "Payment session changed. Refresh and try again." }, 409);
-  }
-  return json({ key_id: auth.keyId, razorpay_order_id: razorpayOrderId, amount, currency: "INR", name: "DESI OFFICIALS", description: "DO order " + id, prefill: { name: order.customer_name, contact: order.customer_phone }, theme: { color: "#b8ff24" } });
-}
-async function verifyRazorpayPayment(request, env) {
-  if (!await rateLimitRequest(request, env, "razorpay-verify", 10, 600)) return json({ error: "Too many verification attempts. Please wait and try again." }, 429);
-  const auth = razorpayAuth(env);
-  if (!auth) return json({ error: "Online payment verification is not configured." }, 503);
-  let body;
-  try { body = await readJSON(request); } catch (error) { return json({ error: errorMessage(error) }, 400); }
-  const id = String(body.id || "").trim(), paymentId = String(body.razorpay_payment_id || "").trim();
-  const razorpayOrderId = String(body.razorpay_order_id || "").trim(), signature = String(body.razorpay_signature || "").trim();
-  if (!/^[a-f0-9]{24}$/i.test(id) || !/^order_[A-Za-z0-9]+$/.test(razorpayOrderId) || !/^pay_[A-Za-z0-9]+$/.test(paymentId) || !/^[a-f0-9]{64}$/i.test(signature)) return json({ error: "Payment verification details are incomplete." }, 400);
-  const order = await env.DB.prepare("SELECT id, total_amount, order_status, payment_status, payment_reference, razorpay_order_id, created_at, hold_minutes FROM store_orders WHERE id = ? LIMIT 1").bind(id).first();
-  if (!order) return json({ error: "Order not found." }, 404);
-  if (order.payment_status === "paid") return json({ success: true, status: "processing", payment_status: "paid", already_paid: true });
-  if (order.order_status === "cancelled" || order.payment_reference || order.razorpay_order_id !== razorpayOrderId) return json({ error: "Payment does not match this active DO order." }, 409);
-  const expiresAt = new Date(order.created_at).getTime() + (Number(order.hold_minutes) || 1440) * 60000;
-  if (Number.isFinite(expiresAt) && Date.now() >= expiresAt) return json({ error: "The order reservation has expired. Contact DO with your Razorpay payment ID before taking any further action." }, 409);
-  const key = await crypto.subtle.importKey("raw", encoder.encode(String(env.RAZORPAY_KEY_SECRET)), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
-  const signatureBytes = Uint8Array.from(signature.match(/.{2}/g).map(x => parseInt(x, 16)));
-  if (!await crypto.subtle.verify("HMAC", key, signatureBytes, encoder.encode(razorpayOrderId + "|" + paymentId))) return json({ error: "Payment signature could not be verified." }, 400);
-  let paymentResponse, payment;
-  try {
-    paymentResponse = await fetch("https://api.razorpay.com/v1/payments/" + encodeURIComponent(paymentId), { headers: { Authorization: auth.authorization } });
-    payment = await paymentResponse.json();
-  } catch { return json({ error: "Payment confirmation is delayed. Retry verification; do not pay again." }, 502); }
-  const expectedPaise = Number(order.total_amount) * 100;
-  if (!paymentResponse.ok || payment?.order_id !== razorpayOrderId || Number(payment?.amount) !== expectedPaise || payment?.currency !== "INR" || payment?.status !== "captured" || payment?.captured !== true) return json({ error: "Payment is not yet captured for the exact DO order amount. Retry shortly; do not pay again." }, 409);
-  const now = new Date().toISOString();
-  const result = await env.DB.prepare("UPDATE store_orders SET payment_status = 'paid', order_status = 'processing', payment_gateway = 'razorpay', razorpay_payment_id = ?, razorpay_signature = ?, payment_verified_at = ?, updated_at = ? WHERE id = ? AND razorpay_order_id = ? AND payment_status = 'pending' AND payment_reference IS NULL AND order_status <> 'cancelled'").bind(paymentId, signature, now, now, id, razorpayOrderId).run();
-  if (!result?.meta?.changes) {
-    const current = await env.DB.prepare("SELECT payment_status FROM store_orders WHERE id = ?").bind(id).first();
-    if (current?.payment_status === "paid") return json({ success: true, status: "processing", already_paid: true });
-    return json({ error: "Order state changed before confirmation. Contact DO with payment ID: " + paymentId }, 409);
-  }
-  return json({ success: true, status: "processing", payment_status: "paid" });
-}
 
 async function submitStoreOrderPayment(request, env) {
   if (!await rateLimitRequest(request, env, "order-pay", 8, 600)) {
@@ -1566,20 +1509,10 @@ async function submitStoreOrderPayment(request, env) {
   if (paymentApp && !allowedApps.includes(paymentApp)) return json({ error: "Choose a valid UPI app." }, 400);
   if (paymentTime && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(paymentTime)) return json({ error: "Enter a valid approximate payment time." }, 400);
   if (payerLast4 && !/^\d{4}$/.test(payerLast4)) return json({ error: "Enter only the last four digits." }, 400);
-  let order;
-  try {
-    order = await env.DB.prepare(`
-      SELECT id, order_status, payment_status, payment_reference, razorpay_order_id, created_at, hold_minutes
-      FROM store_orders WHERE id = ? LIMIT 1
-    `).bind(id).first();
-  } catch (error) {
-    // Keep legacy manual UPI working during the short window before migration 0009 is applied.
-    if (!String(error?.message || "").includes("no such column: razorpay_order_id")) throw error;
-    order = await env.DB.prepare(`
-      SELECT id, order_status, payment_status, payment_reference, created_at, hold_minutes
-      FROM store_orders WHERE id = ? LIMIT 1
-    `).bind(id).first();
-  }
+  const order = await env.DB.prepare(`
+    SELECT id, order_status, payment_status, payment_reference, created_at, hold_minutes, razorpay_order_id
+    FROM store_orders WHERE id = ? LIMIT 1
+  `).bind(id).first();
   if (!order) return json({ error: "Order not found." }, 404);
   if (order.order_status === "cancelled") return json({ error: "This order is cancelled and cannot accept a payment reference." }, 409);
   if (order.payment_status === "paid") return json({ error: "This order has already been marked as paid." }, 409);
@@ -1587,7 +1520,8 @@ async function submitStoreOrderPayment(request, env) {
   if (Number.isFinite(expiresAt) && Date.now() >= expiresAt) {
     return json({ error: "The stock reservation has expired. Contact DO before attempting payment again." }, 409);
   }
-  if (order.payment_reference || order.razorpay_order_id) return json({ error: "A payment session has already been started for this order. Do not submit a second payment." }, 409);
+  if (order.payment_reference) return json({ error: "A payment reference has already been submitted for this order." }, 409);
+  if (order.razorpay_order_id) return json({ error: "A Razorpay payment session has already been created for this order. Continue with Razorpay or contact DO before switching methods." }, 409);
   const now = new Date().toISOString();
   try {
     const result = await env.DB.batch([
@@ -2806,7 +2740,7 @@ async function decideStoreOrder(request, env, id, adminEmail) {
 
 const MEMBER_ID_PREFIX = "DO2026-";
 const SELLER_SIZES = ["XS", "S", "M", "L", "XL", "XXL", "One Size"];
-const DEFAULT_SELLER_COMMISSION = 10;
+const DEFAULT_SELLER_COMMISSION = 5;
 const STUDIO_PATHS = new Set(["/studio", "/studio.html", "/studio/", "/store/admin", "/store/admin.html"]);
 
 const DO_SCHEMA_SQL = [
@@ -2834,7 +2768,7 @@ const DO_SCHEMA_SQL = [
     about TEXT,
     status TEXT NOT NULL DEFAULT 'pending',
     admin_note TEXT,
-    commission_pct INTEGER NOT NULL DEFAULT 10,
+    commission_pct INTEGER NOT NULL DEFAULT 5,
     created_at TEXT NOT NULL,
     updated_at TEXT,
     decided_at TEXT
@@ -2882,6 +2816,7 @@ const DO_SCHEMA_SQL = [
     accepted_at TEXT NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS idx_terms_customer ON terms_acceptances(customer_id, terms_version)`,
+  `UPDATE sellers SET commission_pct = 5 WHERE commission_pct <> 5`,
   /* One-time backfill: give every existing customer DO2026-1, DO2026-2 ... in join order.
      The old ID is kept in member_id_history. Guarded so it only ever runs once. */
   `INSERT OR IGNORE INTO member_id_history (customer_id, old_member_id, new_member_id)
@@ -3031,6 +2966,7 @@ function validateSellerProduct(body) {
     category: cleanText(body.category, 60),
     description: String(body.description || "").trim().slice(0, 4000),
     image_url: String(body.image_url || "").trim(),
+    back_image_url: String(body.back_image_url || "").trim(),
     price: Number(body.price),
     mrp: body.mrp === "" || body.mrp == null ? null : Number(body.mrp),
     stock_by_size: normalizeStockBySize(body.stock_by_size || {})
@@ -3041,6 +2977,7 @@ function validateSellerProduct(body) {
   if (!Number.isSafeInteger(data.price) || data.price < 49 || data.price > 200000) errors.price = "Price must be a whole number from ₹49 to ₹2,00,000.";
   if (data.mrp !== null && (!Number.isSafeInteger(data.mrp) || data.mrp < data.price)) errors.mrp = "MRP must be a whole number and not lower than the price.";
   if (!data.image_url || data.image_url.length > 2000 || !(/^https:\/\//i.test(data.image_url) || data.image_url.startsWith("/"))) errors.image_url = "Add an HTTPS image link (or a site path).";
+  if (data.back_image_url && (data.back_image_url.length > 2000 || !(/^https:\/\//i.test(data.back_image_url) || data.back_image_url.startsWith("/")))) errors.back_image_url = "Add a valid HTTPS image link or upload a back photo.";
   if (!data.stock_by_size) errors.stock = "Stock must be whole numbers from 0 to 9999.";
   return { data, errors };
 }
@@ -3179,7 +3116,11 @@ const COLLAB_TEMPLATES = {
   frequency: { label: "Frequency", bg: "#07090a", ink: "#f2f6ea" },
   studio: { label: "Studio White", bg: "#f4f2ee", ink: "#111111" },
   heritage: { label: "Desi Heritage", bg: "#2a0f12", ink: "#fbecd6" },
-  chrome: { label: "Midnight Chrome", bg: "#0d1020", ink: "#e8ecff" }
+  chrome: { label: "Midnight Chrome", bg: "#0d1020", ink: "#e8ecff" },
+  desert: { label: "Desert Modern", bg: "#261b13", ink: "#fff0d8" },
+  editorial: { label: "Editorial", bg: "#f7f4ed", ink: "#24201d" },
+  arcade: { label: "Arcade Neon", bg: "#160d25", ink: "#f6edff" },
+  botanical: { label: "Botanical", bg: "#10251c", ink: "#e6f4e8" }
 };
 
 function validateCollab(body) {
@@ -3247,7 +3188,7 @@ async function handleSellerRoute(request, env, path, method) {
         stats,
         plan: plan ? { ...plan, pending_payments: Number(pendingPlan?.total || 0) } : null,
         collab: seller ? await getCollab(env, seller.id) : null,
-        offer: { plans: SELLER_PLANS, upi_id: payment.id, payee: payment.name, payment_link: "https://razorpay.me/@dodesiofficials", payment_qr: "/assets/images/razorpay-qr.png" },
+        offer: { plans: SELLER_PLANS, upi_id: payment.id, payee: payment.name },
         terms: { version: TERMS_VERSION, accepted: await latestTermsAcceptance(env, customerId) }
       });
     }
@@ -3306,6 +3247,37 @@ async function handleSellerRoute(request, env, path, method) {
     const sellerPlan = await getSellerPlan(env, seller.id);
     const PLAN_REQUIRED = { error: "Activate the DO Seller plan (₹999 / month) to add and publish listings.", plan_required: true };
 
+    if (path === "/api/seller/media" && method === "POST") {
+      if (!sellerPlan.active) return json(PLAN_REQUIRED, 402);
+      if (!env.DO_MEDIA) return json({ error: "Image storage is not connected yet. You can paste an HTTPS image link for now." }, 503);
+      const requestBytes = Number(request.headers.get("Content-Length") || 0);
+      if (requestBytes > 9 * 1024 * 1024) return json({ error: "Each photo must be 8 MB or smaller." }, 413);
+      const form = await request.formData();
+      const file = form.get("image");
+      if (!(file instanceof File) || !file.size) return json({ error: "Choose an image to upload." }, 400);
+      if (file.size > 8 * 1024 * 1024) return json({ error: "Each photo must be 8 MB or smaller." }, 413);
+      const extensions = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif" };
+      const ext = extensions[file.type];
+      if (!ext) return json({ error: "Use a JPG, PNG, WebP or AVIF image." }, 415);
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const isJpeg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+      const isPng = bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+      const isWebp = String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" && String.fromCharCode(...bytes.slice(8, 12)) === "WEBP";
+      const isAvif = String.fromCharCode(...bytes.slice(4, 12)).includes("ftypavif") || String.fromCharCode(...bytes.slice(4, 12)).includes("ftypavis");
+      if (!(file.type === "image/jpeg" && isJpeg || file.type === "image/png" && isPng || file.type === "image/webp" && isWebp || file.type === "image/avif" && isAvif)) return json({ error: "The selected file does not match its image type." }, 415);
+      const key = "seller/" + seller.id + "/" + randomString(18) + "." + ext;
+      try {
+        await env.DO_MEDIA.put(key, bytes, {
+          httpMetadata: { contentType: file.type, cacheControl: "public, max-age=31536000, immutable" },
+          customMetadata: { sellerId: seller.id }
+        });
+      } catch (error) {
+        console.error("Seller media upload failed:", error);
+        return json({ error: "DO image storage is not ready. Check that the configured R2 bucket exists, then try again." }, 503);
+      }
+      return json({ success: true, url: "/media/" + key, size: file.size, type: file.type }, 201);
+    }
+
     if (path === "/api/seller/collab" && method === "POST") {
       if (!sellerPlan.active) return json({ ...PLAN_REQUIRED, error: "Activate the DO Seller plan (₹999 / month) to unlock your DO collab theme." }, 402);
       const body = await readJSON(request);
@@ -3330,9 +3302,9 @@ async function handleSellerRoute(request, env, path, method) {
       const slug = (slugify(data.name) || "item") + "-" + randomString(5).toLowerCase();
       await env.DB.batch([
         env.DB.prepare(`
-          INSERT INTO products (id, name, price, slug, description, category, image_url, starting_price, auction_start, auction_end, status)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft')
-        `).bind(id, data.name, data.price, slug, data.description, data.category, data.image_url, data.price, now.toISOString(), far.toISOString()),
+          INSERT INTO products (id, name, price, slug, description, category, image_url, back_image_url, starting_price, auction_start, auction_end, status)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft')
+        `).bind(id, data.name, data.price, slug, data.description, data.category, data.image_url, data.back_image_url || null, data.price, now.toISOString(), far.toISOString()),
         env.DB.prepare(`
           INSERT INTO seller_products (product_id, seller_id, review_status, mrp, submitted_at) VALUES (?, ?, 'review', ?, ?)
         `).bind(id, seller.id, data.mrp, now.toISOString())
@@ -3372,9 +3344,9 @@ async function handleSellerRoute(request, env, path, method) {
         if (Object.keys(errors).length) return json({ error: "Please fix the highlighted fields.", fields: errors }, 400);
         await env.DB.batch([
           env.DB.prepare(`
-            UPDATE products SET name = ?, price = ?, starting_price = ?, description = ?, category = ?, image_url = ?, status = 'draft'
+            UPDATE products SET name = ?, price = ?, starting_price = ?, description = ?, category = ?, image_url = ?, back_image_url = ?, status = 'draft'
             WHERE id = ?
-          `).bind(data.name, data.price, data.price, data.description, data.category, data.image_url, productId),
+          `).bind(data.name, data.price, data.price, data.description, data.category, data.image_url, data.back_image_url || null, productId),
           env.DB.prepare(`
             UPDATE seller_products SET review_status = 'review', review_note = NULL, mrp = ?, submitted_at = ?, decided_at = NULL
             WHERE product_id = ?
@@ -3475,12 +3447,10 @@ async function handleAdminSellerRoute(request, env, path, method, adminUser) {
       if (!next) return json({ error: "Unknown action." }, 400);
       const note = cleanText(body.note, 300) || null;
       if (next === "rejected" && !note) return json({ error: "Add a short reason so the seller knows what to fix." }, 400);
-      const pct = body.commission_pct === undefined ? null : Number(body.commission_pct);
-      if (pct !== null && (!Number.isInteger(pct) || pct < 0 || pct > 50)) return json({ error: "Commission must be 0–50%." }, 400);
       const result = await env.DB.prepare(`
-        UPDATE sellers SET status = ?, admin_note = ?, commission_pct = COALESCE(?, commission_pct), decided_at = ?, updated_at = ?
+        UPDATE sellers SET status = ?, admin_note = ?, commission_pct = 5, decided_at = ?, updated_at = ?
         WHERE id = ?
-      `).bind(next, note, pct, new Date().toISOString(), new Date().toISOString(), id).run();
+      `).bind(next, note, new Date().toISOString(), new Date().toISOString(), id).run();
       if (!result.meta?.changes) return json({ error: "Seller not found." }, 404);
       console.log("seller decision", { id, next, by: adminUser.email });
       return json({ success: true, status: next });
@@ -3513,14 +3483,32 @@ async function handleAdminSellerRoute(request, env, path, method, adminUser) {
   }
 }
 
+
 /* =========================================
    MAIN REQUEST ROUTER
 ========================================= */
+
+async function serveSellerMedia(request, env, path) {
+  if (request.method !== "GET" || !env.DO_MEDIA) return new Response("Not found", { status: 404 });
+  const key = path.slice("/media/".length);
+  if (!/^seller\/[A-Za-z0-9_-]{8,80}\/[A-Za-z0-9_-]{12,40}\.(?:jpg|png|webp|avif)$/.test(key)) return new Response("Not found", { status: 404 });
+  const object = await env.DO_MEDIA.get(key);
+  if (!object) return new Response("Not found", { status: 404 });
+  const headers = new Headers();
+  object.writeHttpMetadata(headers);
+  headers.set("Cache-Control", "public, max-age=31536000, immutable");
+  headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("Content-Disposition", "inline");
+  if (object.httpEtag) headers.set("ETag", object.httpEtag);
+  return new Response(object.body, { headers });
+}
 
 async function handleRequest(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
   const method = request.method.toUpperCase();
+
+  if (path.startsWith("/media/seller/")) return serveSellerMedia(request, env, path);
 
   /* Product studio and the old studio stub are for DO administrators only. */
   if (STUDIO_PATHS.has(path)) {
@@ -3578,6 +3566,7 @@ async function handleRequest(request, env) {
   /* CURRENT USER */
 
   if (path === "/api/me" && method === "GET") {
+    await ensureCustomerMetricsSchema(env);
     const user = await getCurrentUser(request, env);
 
     if (!user) {
@@ -3588,8 +3577,12 @@ async function handleRequest(request, env) {
 
     let memberId = null;
     try {
-      const row = await env.DB.prepare("SELECT member_id FROM customers WHERE id = ?").bind(user.customerId).first();
+      const row = await env.DB.prepare("SELECT member_id, full_name, email, login_count, visit_count FROM customers WHERE id = ?").bind(user.customerId).first();
       memberId = row?.member_id || null;
+      user.name = row?.full_name || user.name;
+      user.email = row?.email || user.email;
+      user.loginCount = Number(row?.login_count || 0);
+      user.visitCount = Number(row?.visit_count || 0);
     } catch { /* member ID is optional in this response */ }
 
     return json({
@@ -3600,11 +3593,25 @@ async function handleRequest(request, env) {
         name: user.name,
         picture: user.picture,
         memberId,
+        loginCount: Number(user.loginCount || 0),
+        visitCount: Number(user.visitCount || 0),
         role: env.ADMIN_EMAILS && isAdmin(user.email, env)
           ? "admin"
           : "customer"
       }
     });
+  }
+
+  /* One count per authenticated browser tab session. */
+  if (path === "/api/visit" && method === "POST") {
+    if (!checkOrigin(request)) return json({ error: "Invalid request origin." }, 403);
+    const auth = await requireCustomer(request, env);
+    if (auth.error) return auth.error;
+    await ensureCustomerMetricsSchema(env);
+    await env.DB.prepare(
+      "UPDATE customers SET visit_count = COALESCE(visit_count, 0) + 1, last_visit_at = CURRENT_TIMESTAMP WHERE id = ?"
+    ).bind(auth.user.customerId).run();
+    return json({ success: true });
   }
 
   /* LOGOUT */
@@ -3687,15 +3694,6 @@ async function handleRequest(request, env) {
       return json({ error: "Invalid request origin." }, 403);
     }
     return createStoreOrder(request, env);
-  }
-
-  if (path === "/api/order/razorpay/create" && method === "POST") {
-    if (!checkOrigin(request)) return json({ error: "Invalid request origin." }, 403);
-    return createRazorpayOrder(request, env);
-  }
-  if (path === "/api/order/razorpay/verify" && method === "POST") {
-    if (!checkOrigin(request)) return json({ error: "Invalid request origin." }, 403);
-    return verifyRazorpayPayment(request, env);
   }
 
   if (path === "/api/order/pay" && method === "POST") {
@@ -3984,13 +3982,36 @@ async function handleRequest(request, env) {
    WORKER ENTRY POINT
 ========================================= */
 
-function addSecurityHeaders(response) {
+function addSecurityHeaders(request, response) {
   const headers = new Headers(response.headers);
-  headers.set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://checkout.razorpay.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: https: blob:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://accounts.google.com https://oauth2.googleapis.com https://challenges.cloudflare.com https://api.razorpay.com https://lumberjack.razorpay.com https://lumberjack-cx.razorpay.com https://checkout.razorpay.com; frame-src https://challenges.cloudflare.com https://api.razorpay.com https://checkout.razorpay.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' https://accounts.google.com");
+  const url = new URL(request.url);
+  const path = url.pathname;
+  headers.set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: https: blob:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://accounts.google.com https://oauth2.googleapis.com https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' https://accounts.google.com");
   headers.set("X-Content-Type-Options", "nosniff");
   headers.set("X-Frame-Options", "DENY");
   headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  headers.set("X-Permitted-Cross-Domain-Policies", "none");
+  headers.set("X-DNS-Prefetch-Control", "off");
+  headers.set("Origin-Agent-Cluster", "?1");
+  headers.set("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
+
+  if (url.protocol === "https:") {
+    headers.set("Strict-Transport-Security", "max-age=31536000");
+  }
+
+  const privatePath = path.startsWith("/api/") ||
+    path.startsWith("/auth/") ||
+    path === "/admin" ||
+    path.startsWith("/admin/") ||
+    path === "/admin.html" ||
+    path === "/studio" ||
+    path.startsWith("/studio/");
+  if (privatePath) {
+    headers.set("Cache-Control", "no-store, private");
+    headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+  }
+
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
@@ -4011,6 +4032,6 @@ export default {
         ? json({ error: "Internal server error." }, 500)
         : new Response("Something went wrong. Please try again.", { status: 500 });
     }
-    return addSecurityHeaders(response);
+    return addSecurityHeaders(request, response);
   }
 };

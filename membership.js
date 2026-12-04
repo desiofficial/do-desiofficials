@@ -520,24 +520,19 @@
     const plan = S.cfg?.plans?.[key];
 
     if (!plan) return;
+    if (!["desiofficials.com", "www.desiofficials.com"].includes(location.hostname)) {
+      return modal("PREVIEW ONLY", h("p", {}, "Live Razorpay payments are disabled on preview deployments. Do not send money from a preview site."));
+    }
 
-    if (!S.cfg.upi_id && !S.cfg.payment_link) {
+    if (!S.cfg.payment_link) {
       return modal("PAYMENT CONFIGURATION",
         h("p", {},
-          "Membership payment is not configured yet. Please contact DESI OFFICIALS."
+          "Membership UPI payment is not configured yet. Please contact DESI OFFICIALS."
         )
       );
     }
 
-    const note = encodeURIComponent(`${S.user.do_id} ${plan.label}`);
-
-    const upi = `upi://pay?pa=${encodeURIComponent(S.cfg.upi_id)}&pn=${encodeURIComponent(S.cfg.payee || "DESI OFFICIALS")}&am=${plan.price}&cu=INR&tn=${note}`;
-
-    const canvas = h("canvas", {
-      class: "dm-qr",
-      width: "220",
-      height: "220"
-    });
+    const upi = S.cfg.payment_link;
 
     const msg = messageBox();
 
@@ -604,49 +599,13 @@
 
     modal(`${plan.label} · ₹${plan.price}`,
       h("p", { class: "dm-dim" },
-        "Pay using GPay, PhonePe, Paytm, BHIM or another UPI app. After paying, open transaction details and copy the 12-digit UTR / UPI Ref No."
+        "Pay exactly the plan amount using the DO Razorpay payment page or QR. After paying, copy the 12-digit UTR from transaction details."
       ),
 
-      S.cfg.upi_id ? canvas : null,
-
-      S.cfg.upi_id ? h("a", {
-        class: "dm-btn dm-mobile",
-        href: upi
-      }, `OPEN UPI APP · PAY ₹${plan.price}`) : null,
-
-      S.cfg.upi_id ? h("p", { class: "dm-upi", style: (typeof CONFIG !== "undefined" && !CONFIG.SHOW_UPI_ID) ? "display:none" : "" }, `UPI ID: ${S.cfg.upi_id}`) : null,
-
-      S.cfg.payment_link ? h("a", {
-        class: "dm-btn", href: S.cfg.payment_link, target: "_blank", rel: "noopener noreferrer",
-        style: "display:block;text-align:center;margin-top:12px"
-      }, `PAY ₹${plan.price} VIA RAZORPAY ↗`) : null,
-
-      S.cfg.payment_qr ? h("img", {
-        class: "dm-qr", src: S.cfg.payment_qr, alt: "DESI OFFICIALS Razorpay payment QR", width: "220", loading: "lazy",
-        style: "display:block;width:220px;max-width:100%;height:auto;margin:14px auto;background:#fff;padding:8px;border-radius:8px"
-      }) : null,
-
-      h("p", { class: "dm-dim" }, `Pay exactly ₹${plan.price} and include your DO ID / plan in the payment note where possible. Submit the 12-digit UTR below. DO verifies the credited transaction manually.`),
-      h("button", {
-        class: "dm-btn",
-        type: "button",
-        hidden: typeof CONFIG !== "undefined" && !CONFIG.SHOW_UPI_ID,
-        onclick: async () => {
-          try { await navigator.clipboard.writeText(S.cfg.upi_id); }
-          catch { msg.textContent = "Copy is unavailable on this device. Select the UPI ID above."; }
-        }
-      }, "COPY UPI ID"),
-
+      h("a", { class: "dm-btn", href: S.cfg.payment_link, target: "_blank", rel: "noopener noreferrer" }, `OPEN RAZORPAY · PAY ₹${plan.price} ↗`),
+      h("img", { class: "dm-qr", src: S.cfg.payment_qr || "/img/do-upi-qr.webp", alt: "DESI OFFICIALS Razorpay payment QR", width: "240", loading: "lazy" }),
       form
     );
-
-    loadQR()
-      .then(() => window.QRCode.toCanvas(canvas, upi, {
-        width: 220,
-        margin: 1
-      }))
-      .catch(() => canvas.remove());
-  }
 
   /* ================================
      MEMBERSHIP PLANS

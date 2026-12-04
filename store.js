@@ -39,7 +39,7 @@
       price: isAuction ? (Number(p.starting_price) || Number(p.price) || 0) : (Number(p.price) || 0), startingBid: Number(p.starting_price) || 0,
       currentBid: p.current_bid ? Number(p.current_bid) : null,
       auctionEnd: isAuction ? p.auction_end : null,
-      image: p.image_url || guessImage(p.name), description: p.description || "",
+      image: p.image_url || guessImage(p.name), backImage: p.back_image_url || "", description: p.description || "",
       stock: stock && typeof stock === "object" ? stock : {},
       status: p.status === "closed" ? "soldout" : (p.status || "draft"),
       createdAt: p.created_at || "",
@@ -150,12 +150,12 @@
     /* Orders */
     savedAddress() { return read(KEY.address, null); },
     saveAddress(a) { write(KEY.address, a); },
-    /* Checkout config from the Worker: Turnstile site key, UPI readiness, payee, hold minutes. */
+    /* Checkout config from the Worker: Turnstile and hosted Razorpay payment details. */
     async checkoutConfig() {
       await detect();
-      if (mode !== "live") return { demo: true, upi_ready: true, turnstile_site_key: "", payee: "DO DESI OFFICIALS", order_hold_minutes: 120 };
+      if (mode !== "live") return { demo: true, upi_ready: true, payment_link: "https://razorpay.me/@dodesiofficials", payment_qr: "/img/do-upi-qr.webp", turnstile_site_key: "", order_hold_minutes: 120 };
       try { const r = await fetch("/api/checkout-config", { credentials: "same-origin" }); if (r.ok) return await r.json(); } catch { }
-      return { upi_ready: true, turnstile_site_key: "", order_hold_minutes: 120 };
+      return { upi_ready: true, payment_link: "https://razorpay.me/@dodesiofficials", payment_qr: "/img/do-upi-qr.webp", turnstile_site_key: "", order_hold_minutes: 120 };
     },
     async placeOrder(customer, items, turnstileToken) {
       await detect();
@@ -185,24 +185,6 @@
       if (mode !== "live") return o;
       try { const r = await fetch("/api/order/" + encodeURIComponent(id)); if (r.ok) { const d = await r.json(); const merged = { ...(o || {}), id, status: d.status, payment_status: d.payment_status, ts: d.ts || o?.ts, hold_minutes: d.hold_minutes, expires_at: d.expires_at }; if (o) this.putOrder(merged); return merged; } } catch { }
       return o;
-    },
-    /* Razorpay Standard Checkout: create amounts only from the saved server order and verify on the Worker. */
-    async razorpayCreate(id) {
-      await detect();
-      if (mode !== "live") throw new Error("Online payment is not available in preview mode.");
-      const r = await fetch("/api/order/razorpay/create", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ id }) });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(d.error || "Could not start secure payment. Please try again or use the manual UPI fallback.");
-      return d;
-    },
-    async razorpayVerify(id, resp) {
-      await detect();
-      if (mode !== "live") throw new Error("Payment verification is unavailable in preview mode.");
-      const r = await fetch("/api/order/razorpay/verify", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, razorpay_order_id: resp.razorpay_order_id, razorpay_payment_id: resp.razorpay_payment_id, razorpay_signature: resp.razorpay_signature }) });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok || d.success !== true || (d.payment_status !== "paid" && d.already_paid !== true)) throw new Error(d.error || "Payment confirmation is delayed. Do not pay again; contact DO with your payment ID.");
-      const o = this.localOrder(id); if (o) this.putOrder({ ...o, status: d.status || "processing", payment_status: "paid", payment_gateway: "razorpay", razorpay_payment_id: resp.razorpay_payment_id });
-      return d;
     },
     /* Submit the 12-digit UPI reference (UTR) for verification by the DO team. */
     async submitPayment(id, data) {
@@ -284,8 +266,23 @@
         }, 1500);
       });
     },
+    async recordVisit() {
+      await detect();
+      if (mode !== "live") return false;
+      try {
+        if (sessionStorage.getItem("do-visit-recorded") === "1") return false;
+        const response = await fetch("/api/visit", {
+          method: "POST", credentials: "same-origin",
+          headers: { "content-type": "application/json" }, body: "{}"
+        });
+        if (!response.ok) return false;
+        sessionStorage.setItem("do-visit-recorded", "1");
+        return true;
+      } catch { return false; }
+    },
     async signOut() {
       await detect();
+      try { sessionStorage.removeItem("do-visit-recorded"); } catch { }
       if (mode === "demo") localStorage.removeItem(KEY.user);
       else { try { await fetch("/auth/logout", { method: "POST", credentials: "same-origin" }); } catch { } }
       document.dispatchEvent(new CustomEvent("auth:change", { detail: null }));
@@ -312,8 +309,9 @@
     async membershipCheckout() {
       await detect();
       const plans = await this.plans();
-      if (mode === "demo") return { plans, upi_id: "preview@upi", payee: "DO DESI OFFICIALS", demo: true };
-      try { const r = await fetch("/api/membership/plans"); const d = await r.json(); return { plans: d.plans || plans, upi_id: d.upi_id || "", payee: d.payee || "DESI OFFICIALS" }; } catch { return { plans, upi_id: "", payee: "DESI OFFICIALS" }; }
+      if (mode === "demo") return { plans, upi_id: "preview@upi", payee: "DO DESI OFFICIALS", demo: true, payment_link: "", payment_qr: "" };
+      try { const r = await fetch("/api/membership/plans"); const d = await r.json(); return { plans: d.plans || plans, upi_id: d.upi_id || "", payee: d.payee || "DESI OFFICIALS", payment_link: d.payment_link || "", payment_qr: d.payment_qr || "" }; }
+      catch { return { plans, upi_id: "", payee: "DESI OFFICIALS", payment_link: "", payment_qr: "" }; }
     },
     async payMembership(plan, utr) {
       await detect();

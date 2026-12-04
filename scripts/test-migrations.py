@@ -6,7 +6,9 @@ MIGRATIONS = ROOT / "migrations"
 FILES = [MIGRATIONS / f"{n:04d}_{name}.sql" for n, name in [
     (1, "base_schema"), (2, "store_orders"), (3, "product_inventory"),
     (4, "unique_store_payment_reference"), (5, "payments_hardening"),
-    (6, "store_payment_metadata"), (7, "do_ids_and_sellers"), (8, "seller_plans_terms"), (9, "razorpay_checkout")
+    (6, "store_payment_metadata"), (7, "do_ids_and_sellers"), (8, "seller_plans_terms"),
+    (9, "seller_commission_five_percent"), (10, "product_back_image"),
+    (11, "razorpay_checkout")
 ]]
 
 def apply(db, path):
@@ -29,8 +31,13 @@ def run_fresh():
     assert db.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='idx_store_orders_unique_payment_reference'").fetchone()[0] == 1
     columns = {row[1] for row in db.execute("PRAGMA table_info(store_orders)")}
     assert {"payment_app", "payment_time", "payer_last4", "hold_minutes", "razorpay_order_id", "razorpay_payment_id", "razorpay_signature", "payment_gateway"} <= columns
+    product_columns = {row[1] for row in db.execute("PRAGMA table_info(products)")}
+    assert "back_image_url" in product_columns
+    assert db.execute("SELECT commission_pct FROM sellers").fetchall() == [], "No seller rows should exist in a fresh schema"
+    default_pct = db.execute("SELECT dflt_value FROM pragma_table_info('sellers') WHERE name='commission_pct'").fetchone()[0]
+    assert default_pct == "5", f"new sellers must default to 5 percent, got {default_pct}"
     db.close()
-    print("PASS fresh Preview DB: 0001–0009 create 34 application tables, payment metadata and seller hub")
+    print("PASS fresh Preview DB: 0001–0011 create application tables, seller hub and five-percent commission migration")
 
 def run_existing_production_base():
     db = sqlite3.connect(":memory:")
@@ -43,10 +50,17 @@ def run_existing_production_base():
     after = db.execute("SELECT type,name,tbl_name,sql FROM sqlite_master WHERE type IN ('table','index') AND name NOT LIKE 'sqlite_%' ORDER BY type,name").fetchall()
     assert before == after, "0001 must be a schema no-op on an existing production base"
     assert db.execute("SELECT COUNT(*) FROM membership_payments WHERE id='keep-payment'").fetchone()[0] == 1
-    for path in FILES[1:]:
+    for path in FILES[1:-3]:
         apply(db, path)
+    db.execute("INSERT INTO sellers (id, customer_id, shop_name, shop_slug, phone, city, pincode, upi_id, commission_pct, created_at) VALUES ('seller-test', 'keep-customer', 'Test Shop', 'test-shop', '9876543210', 'Jaipur', '302001', 'seller@upi', 10, '2026-12-02')")
+    apply(db, FILES[-3])
+    assert db.execute("SELECT commission_pct FROM sellers WHERE id='seller-test'").fetchone()[0] == 5, "0009 must convert existing seller commission to 5 percent"
+    apply(db, FILES[-2])
+    assert "back_image_url" in {row[1] for row in db.execute("PRAGMA table_info(products)")}
+    apply(db, FILES[-1])
+    assert {"razorpay_order_id", "razorpay_payment_id", "razorpay_signature", "payment_gateway"} <= {row[1] for row in db.execute("PRAGMA table_info(store_orders)")}
     tables = app_tables(db)
-    assert len(tables) == 34, f"existing base + 0002–0008 expected 34 application tables, got {len(tables)}"
+    assert len(tables) == 34, f"existing base + 0002–0011 expected 34 application tables, got {len(tables)}"
     ids = dict(db.execute("SELECT id, member_id FROM customers"))
     assert ids == {"first-customer": "DO2026-1", "keep-customer": "DO2026-2"}, f"DO IDs must follow join order, got {ids}"
     assert db.execute("SELECT old_member_id FROM member_id_history WHERE customer_id='keep-customer'").fetchone()[0] == "DO-OLD111"
@@ -58,9 +72,9 @@ def run_existing_production_base():
     assert db.execute("SELECT value FROM do_sequences WHERE name='member'").fetchone()[0] == 3
     assert db.execute("SELECT COUNT(*) FROM payment_references WHERE utr='123456789012' AND source='membership'").fetchone()[0] == 1
     columns = {row[1] for row in db.execute("PRAGMA table_info(store_orders)")}
-    assert {"payment_app", "payment_time", "payer_last4", "hold_minutes", "razorpay_order_id", "razorpay_payment_id", "razorpay_signature", "payment_gateway"} <= columns
+    assert {"payment_app", "payment_time", "payer_last4", "hold_minutes"} <= columns
     db.close()
-    print("PASS existing production base: 0001 is a no-op; 0002–0008 apply, preserve records and number DO IDs once")
+    print("PASS existing production base: 0001 is a no-op; 0002–0011 apply, preserve records and number DO IDs once")
 
 if __name__ == "__main__":
     for path in FILES:
