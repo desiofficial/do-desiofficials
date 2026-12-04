@@ -1094,3 +1094,12 @@ button.plan:hover { transform: translateY(-2px); border-color: var(--accent); }
   .site-header .nav { display: flex; }
   .site-header .menu-btn { display: none; }
 }
+
+/* Theme tokens also drive cover copy, menu labels and shared page surfaces. */
+html[data-theme] .hero h1,html[data-theme] .hero .lede,html[data-theme] .hero-meta b,html[data-theme] .site-header,html[data-theme] .nav a,html[data-theme] .nav.open a,html[data-theme] .drawer,html[data-theme] .drawer a,html[data-theme] .drawer button,html[data-theme] .site-footer,html[data-theme] .site-footer a,html[data-theme] .mobile-shop-dock,html[data-theme] .section-head h2,html[data-theme] .section-head p{color:var(--text)}
+html[data-theme] .hero .lede,html[data-theme] .hero-meta span,html[data-theme] .nav a{color:var(--muted)}
+html[data-theme] .hero .accent,html[data-theme] .wordmark b span,html[data-theme] .site-footer a:hover{color:var(--accent)}
+html[data-theme] .nav.open,html[data-theme] .drawer,html[data-theme] .mobile-shop-dock{background:var(--surface);border-color:var(--line)}
+html[data-theme] .ticker{background:var(--accent);color:var(--accent-ink)}
+html[data-theme] .hero{border-color:var(--line)}
+html[data-theme] .hero-media::after{background:linear-gradient(90deg,var(--bg) 0%,color-mix(in srgb,var(--bg) 40%,transparent) 30%,transparent 60%),linear-gradient(0deg,var(--bg) 0%,transparent 30%)}

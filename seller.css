@@ -280,3 +280,31 @@ ul.perks span { color: var(--muted); font-size: 13.5px; }
 .collab-editorial{border-radius:4px}.collab-editorial .collab-h{font-family:Georgia,serif;font-weight:500;letter-spacing:-.04em;text-transform:none}.collab-editorial::before{background:linear-gradient(120deg,transparent 45%,color-mix(in srgb,var(--c-acc) 18%,transparent))}
 .collab-arcade::before{background:linear-gradient(135deg,color-mix(in srgb,var(--c-acc) 28%,transparent),transparent 55%),repeating-linear-gradient(90deg,transparent 0 34px,color-mix(in srgb,var(--c-acc) 8%,transparent) 34px 35px)}
 .collab-botanical::before{background:radial-gradient(70% 90% at 0 100%,color-mix(in srgb,var(--c-acc) 30%,transparent),transparent 70%),radial-gradient(60% 70% at 100% 0,rgba(255,255,255,.08),transparent 65%)}
+
+/* Shared DO theme bridge for Seller Hub. */
+html[data-theme]{--card:var(--surface);--ink:var(--text);--acc:var(--accent);--acc-ink:var(--accent-ink);--acc-deep:var(--accent);--side:var(--surface-2);--side-2:var(--surface);--side-ink:var(--text);--side-muted:var(--muted);--ok-bg:var(--accent-soft);--wait:var(--accent);--wait-bg:var(--accent-soft);--bad:var(--danger);--bad-bg:var(--accent-soft)}
+html[data-theme] body{background:var(--bg);color:var(--text)}
+html[data-theme] .sh-top{background:color-mix(in srgb,var(--surface) 92%,transparent);border-color:var(--line);color:var(--text)}
+html[data-theme] .sh-logo{background:var(--accent)}
+html[data-theme] .sh-btn{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+html[data-theme] .sh-btn.ghost{background:transparent;color:var(--text);border-color:var(--line)}
+html[data-theme] .sh-card,html[data-theme] .sh-steps li,html[data-theme] .sh-faq details,html[data-theme] .pcard,html[data-theme] .tpl{background:var(--surface);color:var(--text);border-color:var(--line)}
+html[data-theme] .sh-main .lede,html[data-theme] .sh-faq p,html[data-theme] .sh-steps span,html[data-theme] .pbody,html[data-theme] .note{color:var(--muted)}
+html[data-theme] .sh-main h1,html[data-theme] .sh-main h2,html[data-theme] .sh-main h3,html[data-theme] .sh-main b,html[data-theme] .sh-main strong{color:var(--text)}
+html[data-theme] .sh-side{background:var(--surface-2);color:var(--text)}
+html[data-theme] .sh-side li a{color:var(--muted)}
+html[data-theme] .sh-side li a[aria-current=page]{background:var(--accent);color:var(--accent-ink)}
+html[data-theme] .sh-shop,html[data-theme] .sh-side-foot{border-color:var(--line);background:var(--surface)}
+html[data-theme] .sh-side-foot b,html[data-theme] .sh-side .pill{color:var(--accent)}
+html[data-theme] input,html[data-theme] select,html[data-theme] textarea{background:var(--bg);color:var(--text);border-color:var(--line)}
+html[data-theme] .sh-burger{background:var(--surface);border-color:var(--line)}html[data-theme] .sh-burger span{background:var(--text)}
+html[data-theme] .sh-link,html[data-theme] .eyebrow{color:var(--accent)}
+html[data-theme] .sh-id{background:var(--accent);color:var(--accent-ink)}
+html[data-theme] .sh-mock{background:var(--surface-2)}
+html[data-theme] .sh-mock-kpis span,html[data-theme] .plan-banner{background:var(--surface);color:var(--text)}
+html[data-theme] .sh-mock-kpis b,html[data-theme] .plan-banner b{color:var(--accent)}
+html[data-theme] .sh-mock-bars i{background:var(--accent)}
+html[data-theme] .ship{background:var(--accent-soft);color:var(--text)}
+html[data-theme] .qrbox,html[data-theme] .upi code{background:#fff;color:#111}
+.listing-guide{display:grid;gap:7px;padding:14px 16px;margin:0 0 14px;border:1px solid var(--line);border-radius:var(--r);background:var(--side);color:var(--side-ink);font-size:13px}
+.listing-guide>b{color:var(--acc);font-size:10px;letter-spacing:.14em}.listing-guide small{color:var(--muted);line-height:1.5}
