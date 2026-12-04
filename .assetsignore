@@ -1,3 +1,7 @@
+bun.lock*
+*.map
+.wrangler/
+.git/
 worker.js
 wrangler.jsonc
 wrangler*.jsonc
