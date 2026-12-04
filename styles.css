@@ -756,7 +756,7 @@ kbd { font-family: ui-monospace, monospace; font-size: 11px; padding: 2px 6px; b
 @media (prefers-reduced-motion: reduce) { .splash-logo, .splash-bar i, .splash-enter, .splash-glow { animation: none; } }
 
 /* ---------- Menu follows the active theme ---------- */
-#menuDrawer { background: radial-gradient(120% 55% at 0% 0%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 62%), linear-gradient(180deg, color-mix(in srgb, var(--accent) 7%, var(--bg)), var(--bg) 70%); border-right-color: color-mix(in srgb, var(--accent) 35%, var(--line)); }
+#menuDrawer { background: radial-gradient(120% 55% at 0% 0%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 62%), linear-gradient(180deg, color-mix(in srgb, var(--accent) 2.5%, var(--bg)), var(--bg) 70%); border-right-color: color-mix(in srgb, var(--accent) 22%, var(--line)); }
 #menuDrawer .drawer-head, #menuDrawer .drawer-foot { border-color: color-mix(in srgb, var(--accent) 22%, var(--line)); }
 .m-theme { display: inline-flex; align-items: center; gap: 8px; margin: 14px 0 4px; padding: 4px 10px; border-radius: 99px; font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .m-theme i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px var(--accent); }
@@ -764,8 +764,8 @@ kbd { font-family: ui-monospace, monospace; font-size: 11px; padding: 2px 6px; b
 .mlist em { color: var(--accent); opacity: .85; }
 .mlist a:hover, .mlist a[aria-current="page"] { background: color-mix(in srgb, var(--accent) 10%, transparent); padding-left: 12px; }
 .mlist a[aria-current="page"] { box-shadow: inset 3px 0 0 var(--accent); }
-.m-join { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 16px 0 8px; padding: 16px 18px; border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--line)); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); color: var(--text); box-shadow: none; transition: background .2s ease, border-color .2s ease; }
-.m-join:hover { background: color-mix(in srgb, var(--accent) 11%, var(--surface)); border-color: color-mix(in srgb, var(--accent) 38%, var(--line)); }
+.m-join { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 16px 0 8px; padding: 16px 18px; border: 1px solid color-mix(in srgb, var(--accent) 20%, var(--line)); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--accent) 4%, var(--surface)); color: var(--text); box-shadow: none; transition: background .2s ease, border-color .2s ease; }
+.m-join:hover { background: color-mix(in srgb, var(--accent) 7%, var(--surface)); border-color: color-mix(in srgb, var(--accent) 30%, var(--line)); }
 .m-join em { color: var(--accent); }
 .m-join span { display: grid; gap: 2px; } .m-join small { font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; opacity: .8; }
 .m-join b { font-family: var(--font-display); font-size: 20px; text-transform: uppercase; line-height: 1.1; } .m-join em { font-style: normal; font-size: 24px; }
