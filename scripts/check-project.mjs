@@ -537,9 +537,10 @@ assert.ok(sellMetaCheck(), "Seller Hub must declare its canonical URL");
 
 function sellMetaCheck(){const s=readFileSync("seller.html","utf8");return s.includes('rel="canonical" href="https://desiofficials.com/seller.html"') && s.includes('property="og:url" content="https://desiofficials.com/seller.html"')}
 
-assert.ok(worker.includes("async function createRazorpayOrder") && worker.includes("async function verifyRazorpayPayment") && worker.includes("crypto.subtle.verify"), "Razorpay order creation and server-side HMAC verification must exist");
-assert.ok(!front.includes("RAZORPAY_KEY_SECRET") && !frontApp.includes("RAZORPAY_KEY_SECRET") && !storeSource.includes("RAZORPAY_KEY_SECRET"), "Razorpay secret must never appear in browser assets");
-assert.ok(frontApp.includes("checkout.razorpay.com/v1/checkout.js") && frontApp.includes("payment.failed") && frontApp.includes("ondismiss"), "Razorpay Standard Checkout must handle failure and dismissal");
-console.log("PASS Razorpay: server-side order amounts, signature verification and frontend modal handling");
+assert.ok(frontApp.includes("https://razorpay.me/@dodesiofficials") && frontApp.includes("/img/do-upi-qr.webp"), "Store checkout must show the hosted Razorpay payment page and QR");
+assert.ok(readFileSync("membership.js", "utf8").includes("https://razorpay.me/@dodesiofficials") && readFileSync("seller.js", "utf8").includes("https://razorpay.me/@dodesiofficials"), "Membership and Seller plan screens must use the hosted Razorpay payment page");
+assert.ok(worker.includes("async function submitStoreOrderPayment") && worker.includes("payment_reference_guard"), "Manual UTR submission and duplicate protection must remain active");
+assert.ok(!worker.includes("async function createRazorpayOrder") && !worker.includes("async function verifyRazorpayPayment") && !sharedStore.includes("/api/create-order") && !sharedStore.includes("/api/verify-payment"), "Retired Standard Checkout API flow must not remain active");
+console.log("PASS Razorpay hosted payment link + QR, UTR submission and manual admin verification");
 console.log("PASS SEO: canonical brand identity, structured data, robots and XML/HTML sitemaps");
 console.log("PASS brand direction: Seller Hub is linked/indexable, 5% commission, DO2026 IDs and Unique DO 7.gif bid stage");
