@@ -101,7 +101,7 @@
 
     const grid = make("div", "do-era-feature-grid");
     const features = [
-      { number: "02", tag: "CREATE", title: "Custom Studio", copy: "Explore the product studio and experiment with your next DO idea.", href: "/studio.html", action: "OPEN STUDIO ↗", className: "studio" },
+      { number: "02", tag: "CREATE", title: "Custom Studio", copy: "Design a personal garment concept with your DO account.", href: "/custom-studio.html", action: "CREATE YOUR DESIGN ↗", className: "studio" },
       { number: "03", tag: "LIMITED RELEASES", title: "Drop Radar", copy: "Track the Unique DO collection and discover limited releases listed by DO.", href: "#/shop?c=unique-do", action: "VIEW UNIQUE DO ↗", className: "radar" },
       { number: "04", tag: "YOUR IDENTITY", title: "DO ID Passport", copy: "Open your account for orders, saved pieces and available membership options.", href: "#/account", action: "OPEN MY DO ID ↗", className: "passport" },
       { number: "05", tag: "INDEPENDENT CREATORS", title: "Creator Market", copy: "Discover independent seller listings or learn how to open a store on DO.", href: "#/shop?source=sellers", action: "DISCOVER SELLERS ↗", className: "market" }
