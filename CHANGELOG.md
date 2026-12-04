@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-04 — Tone down menu membership highlight
+- **What:** Replace the solid theme-accent membership panel and neon glow with a muted surface, subtle accent border, and restrained hover state.
+- **Why:** The membership callout was overpowering the menu in bright themes; the revised treatment keeps it visible without competing with navigation.
+- **Files:** `styles.css`, `CHANGELOG.md`.
+- **Regression check:** Review the menu in the default neon theme and a light theme at mobile and desktop widths; confirm text contrast and keyboard focus remain clear.
+- **Rollback:** Revert this commit to restore the previous solid-accent panel.
+
+
 ## 2026-12-04 — Correct storefront search regression fixture
 - **What:** Update the live-search browser assertion to expect the actual seeded catalogue product, “Premium Zipper Hoodie”.
 - **Why:** The search implementation correctly filters the seeded catalogue; the previous test expected a product name that does not exist in the current seed data, creating a false CI failure.
