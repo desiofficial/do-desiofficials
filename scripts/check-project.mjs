@@ -105,7 +105,7 @@ assert.ok(storefront.includes('dialog [data-close]'), "Dialog close delegation m
 assert.ok(storefront.includes('data-sample="/assets/images/6.jpg"') && storefront.includes('data-sample="/assets/images/7.gif"'), "Both Unique DO sample assets must be wired");
 function scanJs(dir){let out=[];for(const entry of readdirSync(dir,{withFileTypes:true})){const p=join(dir,entry.name);if(entry.isDirectory())out=out.concat(scanJs(p));else if(entry.isFile()&&p.endsWith(".js"))out.push(p)}return out}
 for(const path of ["classic/index.html","membership.js",...scanJs("assets/js")]){const source=readFileSync(path,"utf8");assert.ok(!/(?<!\$)\$\([^)]*\)\s*\.forEach\s*\(/.test(source),path+" has no direct $().forEach");const re=/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*\$\([^)]*\)[\s\S]{0,1200}?\b\1\s*\.forEach\s*\(/;assert.ok(!re.test(source),path+" has no assigned $().forEach")}
-const front=readFileSync("index.html","utf8"), frontApp=readFileSync("app.js","utf8");
+const front=readFileSync("index.html","utf8"), frontApp=readFileSync("app.js","utf8"), storeSource=readFileSync("store.js","utf8");
 const styleCss=readFileSync("styles.css","utf8"), sharedStore=readFileSync("store.js","utf8");
 
 /* DO ID activity counters: authenticated aggregate metrics only. */
@@ -503,7 +503,7 @@ assert.ok(sellMetaCheck(), "Seller Hub must declare its canonical URL");
 function sellMetaCheck(){const s=readFileSync("seller.html","utf8");return s.includes('rel="canonical" href="https://desiofficials.com/seller.html"') && s.includes('property="og:url" content="https://desiofficials.com/seller.html"')}
 
 assert.ok(worker.includes("async function createRazorpayOrder") && worker.includes("async function verifyRazorpayPayment") && worker.includes("crypto.subtle.verify"), "Razorpay order creation and server-side HMAC verification must exist");
-assert.ok(!front.includes("RAZORPAY_KEY_SECRET") && !frontApp.includes("RAZORPAY_KEY_SECRET") && !store.includes("RAZORPAY_KEY_SECRET"), "Razorpay secret must never appear in browser assets");
+assert.ok(!front.includes("RAZORPAY_KEY_SECRET") && !frontApp.includes("RAZORPAY_KEY_SECRET") && !storeSource.includes("RAZORPAY_KEY_SECRET"), "Razorpay secret must never appear in browser assets");
 assert.ok(frontApp.includes("checkout.razorpay.com/v1/checkout.js") && frontApp.includes("payment.failed") && frontApp.includes("ondismiss"), "Razorpay Standard Checkout must handle failure and dismissal");
 console.log("PASS Razorpay: server-side order amounts, signature verification and frontend modal handling");
 console.log("PASS SEO: canonical brand identity, structured data, robots and XML/HTML sitemaps");
