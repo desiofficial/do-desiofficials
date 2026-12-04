@@ -337,6 +337,42 @@ try {
   assert.match(await jacket.evaluate(el=>getComputedStyle(el).filter),/hue-rotate\(340deg\)/,"Changing theme must tint the jacket GIF with the selected theme colour");
   assert.equal(await page.locator("html").getAttribute("data-theme"),"rose","Theme choice must persist after navigation");
 
+  // Main storefront search must keep the live input mounted while results update.
+  await page.goto(baseUrl+"/#/shop",{waitUntil:"networkidle"});
+  const shopSearch=page.locator("#q");
+  await shopSearch.waitFor({state:"visible"});
+  await shopSearch.click();
+  await shopSearch.pressSequentially("hoodie");
+  await page.waitForFunction(()=>location.hash.includes("q=hoodie"));
+  assert.equal(await shopSearch.inputValue(),"hoodie","Typing must retain the complete product search query");
+  assert.equal(await shopSearch.evaluate(el=>document.activeElement===el),true,"Product search must retain focus while results update");
+  assert.ok(await page.locator("#shopResults").innerText().then(t=>/Premium Zipper Hoodie/i.test(t)),"Live product search must update matching results");
+  await shopSearch.press("Backspace");
+  await shopSearch.press("Backspace");
+  await page.waitForFunction(()=>!new URLSearchParams(location.hash.split("?")[1]||"").get("q")?.endsWith("ie"));
+  assert.equal(await shopSearch.evaluate(el=>document.activeElement===el),true,"Deleting search text must not drop focus");
+  await shopSearch.fill("");
+  await page.waitForFunction(()=>!new URLSearchParams(location.hash.split("?")[1]||"").has("q"));
+  await page.locator("#searchBtn").click();
+  const quickSearch=page.locator("#spInput");
+  await quickSearch.waitFor({state:"visible"});
+  await quickSearch.pressSequentially("joggers");
+  assert.equal(await quickSearch.inputValue(),"joggers","Quick search must retain sequentially typed text");
+  assert.equal(await quickSearch.evaluate(el=>document.activeElement===el),true,"Quick search must retain focus while suggestions refresh");
+  await quickSearch.fill("");
+  await page.locator("#searchPop").click({position:{x:2,y:2}});
+
+  // Phase 3: available-size filter must use live per-size stock, not just catalogue size labels.
+  await page.locator("#sizeFilter").selectOption("M");
+  await page.waitForFunction(() => new URLSearchParams(location.hash.split("?")[1] || "").get("size") === "M");
+  const sizeFilteredCards = page.locator("#shopResults .card");
+  assert.ok(await sizeFilteredCards.count() > 0, "Available-size filter should return products with M stock");
+  for (let i = 0; i < await sizeFilteredCards.count(); i++) {
+    assert.ok(await sizeFilteredCards.nth(i).locator('.qs[data-size="M"]:not([disabled])').count() > 0, "Every size-filtered product must have M available");
+  }
+  await page.locator("#sizeFilter").selectOption("all");
+  await page.waitForFunction(() => !new URLSearchParams(location.hash.split("?")[1] || "").has("size"));
+
   assert.deepEqual(consoleErrors, [], "The storefront must not write browser console errors");
   console.log("PASS headless storefront: products, size selection, cart, header/dock controls, account and dialog close controls, Unique DO fallback and samples, no page or console errors");
 } finally {
@@ -491,13 +527,12 @@ assert.ok(readFileSync("seller.html","utf8").includes('src="/seller.js"') || rea
 const homepageHtml = readFileSync("index.html", "utf8");
 const robotsTxt = readFileSync("robots.txt", "utf8");
 const sitemapXml = readFileSync("sitemap.xml", "utf8");
-const htmlSitemap = readFileSync("sitemap.html", "utf8");
 assert.ok(homepageHtml.includes('<link rel="canonical" href="https://desiofficials.com/">'), "Homepage must use the chosen canonical domain");
 assert.ok(homepageHtml.includes('"@type": "Organization"') && homepageHtml.includes('"@type": "WebSite"') && homepageHtml.includes('"sameAs"'), "Homepage must describe the official brand and website with structured data");
 assert.ok(homepageHtml.includes("DESI OFFICIALS (DO)") && homepageHtml.includes('name="description"'), "Homepage must have a clear branded title and description");
 assert.ok(robotsTxt.includes("Sitemap: https://desiofficials.com/sitemap.xml") && robotsTxt.includes("Disallow: /api/"), "Robots policy must publish the sitemap and exclude private API routes");
-for (const url of ["https://desiofficials.com/", "https://desiofficials.com/seller.html", "https://desiofficials.com/terms.html", "https://desiofficials.com/classic/", "https://desiofficials.com/sitemap.html"]) assert.ok(sitemapXml.includes("<loc>" + url + "</loc>"), "XML sitemap must include " + url);
-assert.ok(htmlSitemap.includes('href="/classic/"') && htmlSitemap.includes('href="/seller.html"') && htmlSitemap.includes('href="/terms.html"'), "Human-readable sitemap must link to public site sections");
+for (const url of ["https://desiofficials.com/", "https://desiofficials.com/seller.html", "https://desiofficials.com/terms.html", "https://desiofficials.com/classic/"]) assert.ok(sitemapXml.includes("<loc>" + url + "</loc>"), "XML sitemap must include " + url);
+assert.ok(!sitemapXml.includes("sitemap.html"), "XML sitemap must not advertise the retired human-readable sitemap route");
 assert.ok(sellMetaCheck(), "Seller Hub must declare its canonical URL");
 
 function sellMetaCheck(){const s=readFileSync("seller.html","utf8");return s.includes('rel="canonical" href="https://desiofficials.com/seller.html"') && s.includes('property="og:url" content="https://desiofficials.com/seller.html"')}
