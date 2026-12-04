@@ -81,13 +81,13 @@ Only manually verified credited transactions are approved. Do not rely on the re
 
 ## Manual UPI payment runbook
 
-DO currently uses direct UPI intent + QR and manual UTR review. There is no payment gateway or automatic bank confirmation.
+DO uses the Razorpay hosted payment page and static QR. Customers may complete payment with a supported UPI app, then submit the UTR for manual reconciliation. The hosted page / static QR does not automatically update an order.
 
 ### Verify a payment
 
 1. Open **Admin → Orders** and note the expected amount, submitted 12-digit UTR, customer phone and submission time.
-2. Open the merchant bank / UPI app and search the exact UTR in credited transactions.
-3. Match the UTR, exact credited amount and credit time; confirm the payee account is the DO account.
+2. Open the Razorpay merchant dashboard / settlement transaction view and search the exact UTR in credited transactions.
+3. Match the UTR, exact credited amount and credit time; confirm the payee is the DO Razorpay account.
 4. Only when all details match, select **Verify**. A screenshot or customer message is not proof of credit.
 5. If any value does not match, select **Reject**, enter a reason, and contact the customer before taking further payment action.
 
@@ -101,7 +101,7 @@ Orders awaiting payment with no submitted UTR expire after 24 hours. The hourly 
 
 ## When DO gets a merchant account
 
-Keep the storefront and order state machine. Replace the UPI handoff and manual UTR review adapters with verified provider checkout/webhook events. Keep stock reservation, expiry, audit and fulfilment rules intact. Do not enable gateway payments until merchant onboarding, webhook signature verification, refunds and reconciliation are configured and tested.
+Keep the storefront and order state machine. Replace the hosted payment-link handoff and manual UTR review adapter with verified order-linked provider checkout / webhook events. Keep stock reservation, expiry, audit and fulfilment rules intact. Do not enable gateway payments until merchant onboarding, webhook signature verification, refunds and reconciliation are configured and tested.
 
 ## Automated validation
 
