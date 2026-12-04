@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-04 — Correct storefront search regression fixture
+- **What:** Update the live-search browser assertion to expect the actual seeded catalogue product, “Premium Zipper Hoodie”.
+- **Why:** The search implementation correctly filters the seeded catalogue; the previous test expected a product name that does not exist in the current seed data, creating a false CI failure.
+- **Files:** `scripts/check-project.mjs`, `CHANGELOG.md`.
+- **Regression check:** Run `npm run check`; confirm the search result appears after sequentially typing “hoodie” and focus remains on the input.
+- **Rollback:** Revert this commit; no storefront runtime code or production data changes are involved.
+
+
 ## 2026-12-04 — Preserve product search input while filtering
 - **What:** Keep the collection search input mounted while updating only product results and the visible result count; debounce input updates and respect IME composition.
 - **Why:** Rebuilding the entire storefront during typing can interrupt mobile keyboard focus and drop characters.

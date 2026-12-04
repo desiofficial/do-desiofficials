@@ -346,7 +346,7 @@ try {
   await page.waitForFunction(()=>location.hash.includes("q=hoodie"));
   assert.equal(await shopSearch.inputValue(),"hoodie","Typing must retain the complete product search query");
   assert.equal(await shopSearch.evaluate(el=>document.activeElement===el),true,"Product search must retain focus while results update");
-  assert.ok(await page.locator("#shopResults").innerText().then(t=>/Signature Hoodie/i.test(t)),"Live product search must update matching results");
+  assert.ok(await page.locator("#shopResults").innerText().then(t=>/Premium Zipper Hoodie/i.test(t)),"Live product search must update matching results");
   await shopSearch.press("Backspace");
   await shopSearch.press("Backspace");
   await page.waitForFunction(()=>!new URLSearchParams(location.hash.split("?")[1]||"").get("q")?.endsWith("ie"));
