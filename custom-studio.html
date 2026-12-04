@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#080a08">
+<title>DO Custom Studio · Desi Officials</title>
+<link rel="preload" href="/fonts/clash-display-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/custom-studio.css">
+<script src="/store.js"></script>
+<script src="/custom-studio.js" defer></script>
+</head>
+<body class="do-custom-studio">
+<header class="cs-header">
+<a class="cs-brand" href="/" aria-label="DO home"><span class="cs-mark">DO</span><span>DESI OFFICIALS<small>CUSTOM STUDIO</small></span></a>
+<a class="cs-back" href="/">← Back to DO</a>
+</header>
+<main class="cs-main">
+<section class="cs-intro">
+<p class="cs-kicker">YOUR IDEA. YOUR DO.</p>
+<h1>Make it <em>yours.</em></h1>
+<p>Build a first-look concept for your DO piece. Sign in with Google to open your personal studio.</p>
+</section>
+<section class="cs-auth" id="csAuth" aria-live="polite">
+<div class="cs-auth-mark">DO<span>+</span></div>
+<h2>Enter your Custom Studio</h2>
+<p>Your regular DO customer account is your studio access. No separate admin account is needed.</p>
+<button class="cs-google" id="csGoogle" type="button"><span aria-hidden="true">G</span> Continue with Google</button>
+<p class="cs-auth-note">Secure sign-in uses DO's existing Google customer login. Admin product controls remain private.</p>
+</section>
+<section class="cs-editor" id="csEditor" hidden>
+<div class="cs-editor-head"><div><p class="cs-kicker">CUSTOM STUDIO / PREVIEW 01</p><h2>Your design desk</h2></div><span class="cs-user" id="csUser"></span></div>
+<div class="cs-workspace">
+<div class="cs-preview-panel">
+<div class="cs-preview-top"><span>LIVE CONCEPT</span><span id="csGarmentLabel">TEE / FRONT</span></div>
+<div class="cs-stage">
+<svg class="cs-garment" id="csGarment" viewBox="0 0 360 390" role="img" aria-label="Customisable garment preview">
+<defs><linearGradient id="fabric" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#333"/><stop offset=".55" stop-color="#171917"/><stop offset="1" stop-color="#080908"/></linearGradient></defs>
+<path id="csGarmentShape" d="M112 42 145 25 Q180 48 215 25 L248 42 320 92 284 155 250 136 250 354 Q180 374 110 354 L110 136 76 155 40 92Z" fill="url(#fabric)" stroke="#555" stroke-width="2"/>
+<path d="M145 26 Q180 78 215 26" fill="none" stroke="#777" stroke-width="3"/>
+<path d="M110 136 110 354 M250 136 250 354" fill="none" stroke="#444" stroke-width="1.5" opacity=".55"/>
+<g id="csChestMark" class="cs-mark-position"><text x="0" y="0" text-anchor="middle" class="cs-do-logo">DO</text></g>
+<text id="csCustomText" x="180" y="220" text-anchor="middle" class="cs-print-text"></text>
+</svg>
+<div class="cs-stage-caption">CONCEPT PREVIEW · NOT A FINAL PRODUCT MOCKUP</div>
+</div>
+<div class="cs-preview-bottom"><span>DESI OFFICIALS</span><span>01 / 01</span></div>
+</div>
+<div class="cs-controls">
+<div class="cs-control-group"><label for="csType">GARMENT</label><select id="csType"><option value="tee">Classic T-shirt</option><option value="hoodie">Hoodie concept</option><option value="crew">Crewneck concept</option></select></div>
+<div class="cs-control-group"><label>BASE COLOUR</label><div class="cs-colours" id="csColours">
+<button type="button" data-colour="#171917" aria-label="Black" class="is-selected" style="--swatch:#171917"></button>
+<button type="button" data-colour="#e8e8e2" aria-label="Off white" style="--swatch:#e8e8e2"></button>
+<button type="button" data-colour="#183d2a" aria-label="Forest green" style="--swatch:#183d2a"></button>
+<button type="button" data-colour="#26364b" aria-label="Midnight blue" style="--swatch:#26364b"></button>
+<button type="button" data-colour="#6c2525" aria-label="Deep red" style="--swatch:#6c2525"></button>
+</div></div>
+<div class="cs-control-group"><label for="csPlacement">DO MARK PLACEMENT</label><select id="csPlacement"><option value="chest">Right chest</option><option value="center">Center chest</option><option value="lower">Lower front</option></select></div>
+<div class="cs-control-group"><label for="csText">YOUR TEXT <small>(OPTIONAL · UP TO 18 CHARACTERS)</small></label><input id="csText" maxlength="18" placeholder="Add a short word or phrase"></div>
+<div class="cs-control-group"><label for="csTextColour">PRINT COLOUR</label><select id="csTextColour"><option value="#b7ff36">DO neon green</option><option value="#f4f4ed">Soft white</option><option value="#111111">Black</option></select></div>
+<div class="cs-actions"><button class="cs-save" id="csSave" type="button">SAVE DESIGN ON THIS DEVICE</button><button class="cs-reset" id="csReset" type="button">RESET</button></div>
+<p class="cs-save-status" id="csStatus" role="status" aria-live="polite">Your concept is private to this browser until you choose to share it.</p>
+</div>
+</div>
+<div class="cs-footnote">This is an early design concept tool. Saving stores the design in this browser only; it does not submit an order, reserve stock, or send a production request.</div>
+</section>
+</main>
+<footer class="cs-footer"><span>© DO — DESI OFFICIALS</span><a href="/terms.html">Terms &amp; conditions</a></footer>
+</body>
+</html>
