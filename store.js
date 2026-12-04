@@ -309,8 +309,9 @@
     async membershipCheckout() {
       await detect();
       const plans = await this.plans();
-      if (mode === "demo") return { plans, upi_id: "preview@upi", payee: "DO DESI OFFICIALS", demo: true };
-      try { const r = await fetch("/api/membership/plans"); const d = await r.json(); return { plans: d.plans || plans, upi_id: d.upi_id || "", payee: d.payee || "DESI OFFICIALS" }; } catch { return { plans, upi_id: "", payee: "DESI OFFICIALS" }; }
+      if (mode === "demo") return { plans, upi_id: "preview@upi", payee: "DO DESI OFFICIALS", demo: true, payment_link: "", payment_qr: "" };
+      try { const r = await fetch("/api/membership/plans"); const d = await r.json(); return { plans: d.plans || plans, upi_id: d.upi_id || "", payee: d.payee || "DESI OFFICIALS", payment_link: d.payment_link || "", payment_qr: d.payment_qr || "" }; }
+      catch { return { plans, upi_id: "", payee: "DESI OFFICIALS", payment_link: "", payment_qr: "" }; }
     },
     async payMembership(plan, utr) {
       await detect();
