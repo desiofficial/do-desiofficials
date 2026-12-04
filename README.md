@@ -73,22 +73,11 @@ Preview variables and secrets are configured separately from Production. Keep OA
 
 ## Orders and payment methods
 
-The storefront creates orders using server-side product prices and checks per-size inventory. Razorpay Standard Checkout is enabled only when the Worker has `RAZORPAY_KEY_ID` (variable) and `RAZORPAY_KEY_SECRET` (encrypted secret). The server creates the Razorpay order from the saved DO order total, verifies the HMAC signature, then confirms the provider payment is captured and matches the expected amount and currency before marking the order paid. The secret never reaches browser code and the browser cannot set the payable amount.
+The storefront creates orders using server-side product prices and checks per-size inventory. DO uses the hosted Razorpay payment page `https://razorpay.me/@dodesiofficials` and the static QR at `/img/do-upi-qr.webp`. Customers pay the exact amount shown by DO, include the order / plan reference in the payment note where possible, and submit the 12-digit UTR. DO manually checks the credited transaction before approving an order or membership. The hosted link and static QR do not automatically confirm an order-specific amount or reference.
 
-### Razorpay setup (Cloudflare Workers)
+### Payment verification
 
-This project runs on Cloudflare Workers. It uses the Razorpay Orders/Payments REST API and Workers Web Crypto, so installing the Node `razorpay` SDK is unnecessary and adds a Node-runtime dependency.
-
-1. In Razorpay Dashboard, select **Test Mode** and create/rotate a fresh test API key pair. Do not reuse a key secret pasted into a chat.
-2. In Cloudflare Dashboard → Workers & Pages → `do-desiofficials` → Settings → Variables and Secrets, add `RAZORPAY_KEY_ID` as a variable and `RAZORPAY_KEY_SECRET` as an encrypted secret. Configure Preview first.
-3. For local Wrangler, copy `.dev.vars.example` to `.dev.vars`, fill in fresh test credentials, and keep `.dev.vars` untracked. Do not commit a real `.env` file.
-4. Apply migration `0011_razorpay_checkout.sql` to Preview D1 before testing.
-5. Test successful captured payments, failures, modal dismissal, signature mismatch and amount mismatch. Only captured, matching payments should become `processing / paid`.
-6. Configure live credentials and Production D1 separately only after Preview verification and explicit approval.
-
-Endpoints: `POST /api/create-order` accepts a DO order ID and derives amount from D1; `POST /api/verify-payment` verifies the checkout signature and confirms the captured payment with Razorpay. Both require same-origin requests.
-
-Manual UPI remains available when configured. A payment method is locked to the order once its payment reference/session has been created, preventing accidental dual-payment submissions.
+Only manually verified credited transactions are approved. Do not rely on the retired Standard Checkout API flow for this hosted-link workflow.
 
 ## Manual UPI payment runbook
 
