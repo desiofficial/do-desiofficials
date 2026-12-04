@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-04 — Phase 3: filter products by available size
+- **What:** Add a size filter to the storefront using each product's current per-size stock; unavailable sizes are excluded, and the selection is kept in the shop URL.
+- **Why:** Shoppers can narrow the catalogue to sizes they can actually add to the bag, without relying on static size labels.
+- **Files:** `app.js`, `scripts/check-project.mjs`, `CHANGELOG.md`.
+- **Regression check:** Playwright selects size M, verifies every displayed product has an enabled M quick-add control, and clears the filter again.
+- **Rollback:** Revert this commit to remove the size filter; existing category, seller, availability and sort filters remain unchanged.
+
+
 ## 2026-12-04 — Tone down menu membership highlight
 - **What:** Replace the solid theme-accent membership panel and neon glow with a muted surface, subtle accent border, and restrained hover state.
 - **Why:** The membership callout was overpowering the menu in bright themes; the revised treatment keeps it visible without competing with navigation.
