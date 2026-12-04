@@ -234,8 +234,8 @@
   function bindEditor(p) {
     const f = $("#prodForm"); if (!f) return;
     const turnImage = $("#turnPreviewImage"); let turnSide = "front";
-    const setTurnSide = side => { turnSide = side; const src = side === "back" ? f.elements.back_image_url.value : f.elements.image_url.value; if (src) turnImage.src = src; $("[data-turn-side]", f).forEach(b => b.setAttribute("aria-pressed", String(b.dataset.turnSide === side))); };
-    $("[data-turn-side]", f).forEach(b => b.addEventListener("click", () => setTurnSide(b.dataset.turnSide)));
+    const setTurnSide = side => { turnSide = side; const src = side === "back" ? f.elements.back_image_url.value : f.elements.image_url.value; if (src) turnImage.src = src; $$("[data-turn-side]", f).forEach(b => b.setAttribute("aria-pressed", String(b.dataset.turnSide === side))); };
+    $$("[data-turn-side]", f).forEach(b => b.addEventListener("click", () => setTurnSide(b.dataset.turnSide)));
     let turnStartX = null; $("#sellerTurn")?.addEventListener("pointerdown", e => { turnStartX = e.clientX; }); $("#sellerTurn")?.addEventListener("pointerup", e => { if (turnStartX !== null && Math.abs(e.clientX - turnStartX) > 24 && f.elements.back_image_url.value) setTurnSide(e.clientX < turnStartX ? "back" : "front"); turnStartX = null; });
     const upload = async (file, side) => {
       if (!file) return;
