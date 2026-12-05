@@ -1104,3 +1104,19 @@ html[data-theme] .nav.open,html[data-theme] .drawer,html[data-theme] .mobile-sho
 html[data-theme] .ticker{background:var(--accent);color:var(--accent-ink)}
 html[data-theme] .hero{border-color:var(--line)}
 html[data-theme] .hero-media::after{background:linear-gradient(90deg,var(--bg) 0%,color-mix(in srgb,var(--bg) 40%,transparent) 30%,transparent 60%),linear-gradient(0deg,var(--bg) 0%,transparent 30%)}
+
+
+/* Theme-reactive Beyond Fashion campaign artwork.
+   The image filter deliberately includes the lettering baked into the raster artwork. */
+.theme-artwork[data-theme-artwork="beyond-fashion"] {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  filter: hue-rotate(var(--do-campaign-hue, 0deg)) saturate(var(--do-campaign-saturation, 1));
+  transform: translateZ(0);
+  transition: filter .45s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .theme-artwork[data-theme-artwork="beyond-fashion"] { transition: none; }
+}
