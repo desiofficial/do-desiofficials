@@ -76,7 +76,16 @@ def run_existing_production_base():
     db.close()
     print("PASS existing production base: 0001 is a no-op; 0002–0011 apply, preserve records and number DO IDs once")
 
+def check_migration_folder():
+    actual = sorted(p.name for p in MIGRATIONS.glob("*.sql"))
+    expected = sorted(p.name for p in FILES)
+    assert actual == expected, f"migrations/ must match the tested list exactly: extra={sorted(set(actual) - set(expected))} missing={sorted(set(expected) - set(actual))}"
+    numbers = [name.split("_", 1)[0] for name in actual]
+    assert len(numbers) == len(set(numbers)), f"migration numbers must be unique, got {numbers}"
+
+
 if __name__ == "__main__":
+    check_migration_folder()
     for path in FILES:
         assert path.exists(), f"missing migration: {path}"
     run_fresh()
