@@ -33,10 +33,16 @@
     { id: "jade", name: "Jade Dynasty", tag: "Heritage", mood: "Deep jade, pale jade and antique gold.", sw: ["#0d211c", "#e9f5ed", "#63c6a2", "#b9954b"], names: ["Jade", "Porcelain", "Mint", "Antique gold"] }
   ];
   const JACKET_HUES = { frequency: 0, studio: 0, jaipur: 325, chrome: 185, diwali: 32, monsoon: 115, holi: 285, concrete: 18, nightmarket: 245, rose: 340, ocean: 190, forest: 105, lavender: 265, ember: 18, arctic: 195, cobalt: 225, cocoa: 28, sand: 24, cyber: 75, ruby: 345, jade: 145 };
+  const CAMPAIGN_SATURATION = { frequency: 1.04, studio: 0.62, jaipur: 1.2, chrome: 1.08, diwali: 1.2, monsoon: 1.08, holi: 1.16, concrete: 0.72, nightmarket: 1.22, rose: 1.04, ocean: 1.1, forest: 1.04, lavender: 1.1, ember: 1.14, arctic: 0.78, cobalt: 1.12, cocoa: 0.88, sand: 0.78, cyber: 1.2, ruby: 1.16, jade: 1.06 };
   function syncJacketTheme() {
     const theme = S.theme();
-    document.documentElement.style.setProperty("--do-jacket-hue", (JACKET_HUES[theme] ?? 0) + "deg");
-    document.documentElement.dataset.jacketTheme = theme;
+    const root = document.documentElement;
+    const hue = JACKET_HUES[theme] ?? 0;
+    root.dataset.theme = theme;
+    root.style.setProperty("--do-jacket-hue", hue + "deg");
+    root.style.setProperty("--do-campaign-hue", hue + "deg");
+    root.style.setProperty("--do-campaign-saturation", String(CAMPAIGN_SATURATION[theme] ?? 1));
+    root.dataset.jacketTheme = theme;
   }
   syncJacketTheme();
 
@@ -430,7 +436,7 @@
 
     <section class="section"><div class="wrap split">
       <div class="reveal"><p class="eyebrow">04 · Make it yours</p><h2 class="display">Your store, your mood.</h2><p>${THEMES.length} colour themes and ${LAYOUTS.length} storefront layouts. Mix any palette with any layout, then see the Unique DO jacket preview respond to your colour choice.</p><div class="hero-actions"><button class="btn" data-open-style>Change the style</button><button class="btn ghost" data-surprise>Surprise me</button></div><p class="note" style="margin-top:12px">Tip: press <kbd>/</kbd> anywhere to search.</p></div>
-      <img src="img/beyond.webp" alt="Beyond Fashion campaign artwork" loading="lazy" class="reveal">
+      <img src="img/beyond.webp" alt="Beyond Fashion campaign artwork" loading="lazy" class="reveal theme-artwork" data-theme-artwork="beyond-fashion">
     </div></section>`;
   }
 
