@@ -500,20 +500,6 @@
      QR PAYMENT
   ================================= */
 
-  function loadQR() {
-    if (window.QRCode) return Promise.resolve();
-
-    return new Promise((resolve, reject) => {
-      const script = h("script", {
-        src: "https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"
-      });
-
-      script.onload = resolve;
-      script.onerror = reject;
-      document.head.append(script);
-    });
-  }
-
   function openPay(key) {
     if (!S.user) return openAuth();
 
@@ -606,6 +592,7 @@
       h("img", { class: "dm-qr", src: S.cfg.payment_qr || "/img/do-upi-qr.webp", alt: "DESI OFFICIALS Razorpay payment QR", width: "240", loading: "lazy" }),
       form
     );
+  }
 
   /* ================================
      MEMBERSHIP PLANS
