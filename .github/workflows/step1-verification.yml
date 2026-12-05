@@ -1,0 +1,30 @@
+name: Step 1 requested verification
+
+on:
+  push:
+    branches:
+      - fix/step1
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check every JavaScript file
+        shell: bash
+        run: |
+          set -euo pipefail
+          count=0
+          while IFS= read -r -d '' file; do
+            node --check "$file"
+            count=$((count + 1))
+          done < <(find . -type f -name '*.js' -not -path './node_modules/*' -print0)
+          echo "PASS: node --check on $count JavaScript files"
+      - name: Test migration folder and fresh/existing schemas
+        run: python3 scripts/test-migrations.py
