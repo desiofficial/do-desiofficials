@@ -59,5 +59,12 @@
     "crons": [
       "0 * * * *"
     ]
-  }
+  },
+  "r2_buckets": [
+    {
+      "binding": "DO_MEDIA",
+      "bucket_name": "do-product-media-test",
+      "preview_bucket_name": "do-product-media-test"
+    }
+  ]
 }
