@@ -254,6 +254,7 @@
     [nameField,categoryField,descriptionField].forEach(el=>el&&panels[1].append(el));
     [priceField,mrpField,stockField,priceBreakdown].forEach(el=>el&&panels[2].append(el));
     if(submitButton)panels[3].append(submitButton);
+    if(submitRow)submitRow.remove();
     const actions=document.createElement("div");
     actions.className="wizard-actions full";
     actions.innerHTML='<button class="sh-btn ghost" type="button" id="wizardBack" disabled>Back</button><span id="wizardStepText" class="muted sm">Step 1 of 4</span><button class="sh-btn" type="button" id="wizardNext">Continue</button>';
