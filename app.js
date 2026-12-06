@@ -78,17 +78,59 @@
   const firstName = () => (user?.name || "").split(" ")[0] || "member";
   const initials = n => String(n || "DO").split(/\s+/).map(x => x[0]).join("").slice(0, 2).toUpperCase();
 
-  /* Full menu (all screen sizes). 09 = the classic DO store. */
-  const MENU = [["#/", "Home", "Back to the DO homepage"], ["#/account", "My profile", "Your DO ID, details and settings"], ["#/shop?c=unique-do", "Unique DO", "One-of-one pieces, bid with your DO ID"], ["#/account/orders", "Orders & tracking", "Pay by UPI, track status"], ["#/account/saved", "Saved", "Pieces you hearted"], ["#/themes", "Style & themes", "Colour themes and layouts"], ["/seller.html", "Sell on DO", "Create your seller ID and storefront"], ["#/account/membership", "Membership plans", "From ₹49 · lifetime or timed"]];
+  /* Explore-first menu: category imagery is sourced from the live DO catalogue. */
   function renderMenu() {
     const here = location.hash || "#/";
     const theme = THEMES.find(t => t.id === S.theme()) || THEMES[0];
-    $("#menuBody").innerHTML = `<p class="m-theme"><i></i>${esc(theme.name)} theme</p><nav class="mlist" aria-label="Menu">${MENU.map(([h, t, d], i) => `<a href="${h}" ${h === here ? 'aria-current="page"' : ""} data-close-panel><em>${String(i + 1).padStart(2, "0")}</em><span><b>${esc(t)}</b><small>${esc(d)}</small></span></a>`).join("")}</nav>
-      <a class="m-join" href="#/account/membership" data-close-panel><span><small>Join The DO</small><b>₹49 once · lifetime DO ID</b></span><em>→</em></a>`;
+    const live = catalog.filter(p => p.status === "live" && !isAuction(p));
+    const categories = [...new Set(live.map(p => p.category).filter(Boolean))];
+    const groups = [
+      { title: "Topwear", test: /topwear|shirt|t-?shirt|tee|hoodie|sweat|polo|jacket|layer/i },
+      { title: "Bottomwear", test: /bottomwear|jean|jogger|cargo|pant|short|trouser/i },
+      { title: "Accessories & more", test: /access|bag|cap|sneaker|shoe|perfume|personal care|wallet/i }
+    ];
+    const assigned = new Set();
+    const categoryGroup = groups.map(group => {
+      const items = categories.filter(category => group.test.test(category));
+      items.forEach(category => assigned.add(category));
+      return { ...group, items };
+    }).filter(group => group.items.length);
+    const other = categories.filter(category => !assigned.has(category));
+    if (other.length) categoryGroup.push({ title: "More collections", items: other });
+    const tile = category => {
+      const product = live.find(p => p.category === category && p.image);
+      const count = live.filter(p => p.category === category).length;
+      return `<a class="menu-category-tile" href="#/shop?c=${encodeURIComponent(slug(category))}" data-close-panel>
+        <span class="menu-category-image">${product ? `<img src="${esc(product.image)}" alt="" loading="lazy">` : `<span aria-hidden="true">✳</span>`}</span>
+        <b>${esc(category)}</b><small>${count} ${count === 1 ? "piece" : "pieces"}</small>
+      </a>`;
+    };
+    const utility = [
+      ["#/", "Home"], ["#/account", "My profile"], ["#/account/orders", "Orders & tracking"],
+      ["#/account/saved", "Saved"], ["#/themes", "Style & themes"], ["/seller.html", "Sell on DO"],
+      ["#/account/membership", "Membership"]
+    ];
+    $("#menuBody").innerHTML = `
+      <div class="menu-welcome"><div><p class="eyebrow">DESI OFFICIALS · EXPLORE</p><h2>Find your <span>DO.</span></h2><p>Collections, independent creations and everything that makes the DO experience.</p></div><span class="m-theme"><i></i>${esc(theme.name)} theme</span></div>
+      <section class="menu-featured" aria-label="Featured destinations">
+        <a class="menu-feature-tile menu-feature-unique" href="#/shop?c=unique-do" data-close-panel><span>LIMITED EDITION</span><b>Unique DO</b><small>One-of-one designs and live bids</small><em>Explore ↗</em></a>
+        <a class="menu-feature-tile menu-feature-look" href="#/lookbook" data-close-panel><span>CAMPAIGNS & STORIES</span><b>Lookbook</b><small>See the visual world of DO</small><em>View stories ↗</em></a>
+      </section>
+      <section class="menu-catalog" aria-label="Shop by category">
+        <div class="menu-section-heading"><div><p class="eyebrow">THE COLLECTIONS</p><h3>Shop by category</h3></div><span>${categories.length} categories</span></div>
+        ${categoryGroup.map((group, index) => `<details class="menu-category-group" ${index === 0 ? "open" : ""}><summary><b>${esc(group.title)}</b><span>${group.items.length} categories</span><i aria-hidden="true">⌄</i></summary><div class="menu-category-grid">${group.items.map(tile).join("")}</div></details>`).join("")}
+        ${!categoryGroup.length ? '<p class="menu-empty">New collections are being prepared. Check back soon.</p>' : ""}
+      </section>
+      <section class="menu-quick-links" aria-label="Your DO and more">
+        <div class="menu-section-heading"><div><p class="eyebrow">YOUR DO</p><h3>Account & community</h3></div></div>
+        <div class="menu-link-grid">${utility.map(([href, label]) => `<a href="${href}" ${href === here ? 'aria-current="page"' : ""} data-close-panel><span>${esc(label)}</span><em>↗</em></a>`).join("")}</div>
+      </section>`;
     $("#menuFoot").innerHTML = user
-      ? `<div class="m-user">${avatar(user, 36)}<div><b>${esc(user.name)}</b><span>${esc(user.email || "")}</span></div></div><button class="btn block" type="button" data-signout>Sign out</button>`
+      ? `<div class="m-user">${avatar(user, 36)}<div><b>${esc(user.name)}</b><span>${esc(user.email || user.memberId || "")}</span></div></div><button class="btn block" type="button" data-signout>Sign out</button>`
       : `<button class="btn solid block" type="button" data-signin>Sign in / Create DO ID</button>`;
   }
+  $("#menuBtn").addEventListener("click", () => { renderMenu(); openPanel("#menuDrawer"); $("#menuBtn").setAttribute("aria-expanded", "true"); });
+
   $("#menuBtn").addEventListener("click", () => { renderMenu(); openPanel("#menuDrawer"); $("#menuBtn").setAttribute("aria-expanded", "true"); });
 
   /* ---------- Panels (bag, style) ---------- */
