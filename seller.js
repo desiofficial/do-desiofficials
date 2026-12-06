@@ -242,7 +242,7 @@
     const submitButton=submitRow?.querySelector('button[type="submit"]');
     const priceBreakdown=submitRow?.querySelector(".seller-price-breakdown");
     const wizard=document.createElement("div");
-    wizard.className="listing-wizard";
+    wizard.className="listing-wizard full";
     wizard.id="listingWizard";
     wizard.innerHTML='<div class="wizard-progress"><div class="wizard-track"><i id="wizardProgress"></i></div><div class="wizard-steps"><span class="is-active" data-wizard-label="1"><b>01</b><small>Photos</small></span><span data-wizard-label="2"><b>02</b><small>Details</small></span><span data-wizard-label="3"><b>03</b><small>Price &amp; stock</small></span><span data-wizard-label="4"><b>04</b><small>Review</small></span></div></div>';
     const panels=[1,2,3,4].map(n=>{const el=document.createElement("section");el.className="listing-step full";el.dataset.stepPanel=String(n);if(n!==1)el.hidden=true;return el;});
@@ -291,7 +291,7 @@
     };
     $("#wizardNext",actions).addEventListener("click",()=>{if(stepValid(wizardStep)){wizardStep=Math.min(4,wizardStep+1);updateWizard();}});
     $("#wizardBack",actions).addEventListener("click",()=>{wizardStep=Math.max(1,wizardStep-1);updateWizard();});
-    labels.forEach(label=>label.addEventListener("click",()=>{const target=Number(label.dataset.wizardLabel);if(target<=wizardStep)return;for(let n=wizardStep;n<target;n++)if(!stepValid(n))return;wizardStep=target;updateWizard();}));
+    labels.forEach(label=>{label.setAttribute("role","button");label.tabIndex=0;const go=()=>{const target=Number(label.dataset.wizardLabel);if(target<=wizardStep)return;for(let n=wizardStep;n<target;n++)if(!stepValid(n))return;wizardStep=target;updateWizard();};label.addEventListener("click",go);label.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();go();}});});
     updateWizard();
     const turnImage = $("#turnPreviewImage"); let turnSide = "front";
     const setTurnSide = side => { turnSide = side; const src = side === "back" ? f.elements.back_image_url.value : f.elements.image_url.value; if (src) turnImage.src = src; $$("[data-turn-side]", f).forEach(b => b.setAttribute("aria-pressed", String(b.dataset.turnSide === side))); };
