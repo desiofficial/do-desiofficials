@@ -310,7 +310,7 @@ html[data-theme] .qrbox,html[data-theme] .upi code{background:#fff;color:#111}
 .listing-guide>b{color:var(--acc);font-size:10px;letter-spacing:.14em}.listing-guide small{color:var(--muted);line-height:1.5}
 
 /* DO theme palette values for the standalone Seller Hub (no storefront CSS dependency). */
-html[data-theme="frequency"]{--bg:#0a0a0a;--surface:#131313;--surface-2:#1b1b1b;--line:#2a2a2a;--text:#f2f0eb;--muted:#8f8c85;--accent:#c6ff1a;--accent-ink:#0a0a0a;--accent-soft:rgba(198,255,26,.12);--danger:#ff5a4f;--ok:#c6ff1a;color-scheme:dark}
+html[data-theme="frequency"]{--bg:#10110e;--surface:#191a16;--surface-2:#22241e;--line:#34362e;--text:#f1f0e9;--muted:#a09f94;--accent:#aab58b;--accent-ink:#171910;--accent-soft:rgba(170,181,139,.13);--danger:#df7468;--ok:#aab58b;color-scheme:dark}
 html[data-theme="studio"]{--bg:#f4f2ee;--surface:#fff;--surface-2:#ebe8e2;--line:#d9d5cd;--text:#111;--muted:#6b675f;--accent:#111;--accent-ink:#f4f2ee;--accent-soft:rgba(17,17,17,.06);--danger:#c2321f;--ok:#2f7d32;color-scheme:light}
 html[data-theme="jaipur"]{--bg:#170c11;--surface:#221219;--surface-2:#2d1820;--line:#43242f;--text:#fbeee6;--muted:#b08f8a;--accent:#ff7aa2;--accent-ink:#170c11;--accent-soft:rgba(255,122,162,.12);--danger:#ff6a3d;--ok:#ffb020;color-scheme:dark}
 html[data-theme="chrome"]{--bg:#0f1115;--surface:#161a20;--surface-2:#1e232b;--line:#2c333d;--text:#e6ebf0;--muted:#8691a0;--accent:#46e0ff;--accent-ink:#0f1115;--accent-soft:rgba(70,224,255,.12);--danger:#ff5f6d;--ok:#46e0ff;color-scheme:dark}
