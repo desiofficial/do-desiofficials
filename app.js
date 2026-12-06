@@ -79,7 +79,7 @@
   const initials = n => String(n || "DO").split(/\s+/).map(x => x[0]).join("").slice(0, 2).toUpperCase();
 
   /* Full menu (all screen sizes). 09 = the classic DO store. */
-  const MENU = [["#/shop", "Shop all", "Every live piece"], ["#/shop?c=unique-do", "Unique DO", "One-of-one pieces, bid with your DO ID"], ["#/lookbook", "Lookbook", "The campaigns"], ["#/account/orders", "Orders & tracking", "Pay by UPI, track status"], ["#/account/saved", "Saved", "Pieces you hearted"], ["#/themes", "Style & themes", "Colour themes and layouts"], ["/seller.html", "Sell on DO", "Create your seller ID and storefront"], ["#/account", "My DO ID", "Account, bids and settings"], ["#/account/membership", "Membership plans", "From ₹49 · lifetime or timed"]];
+  const MENU = [["#/", "Home", "Back to the DO homepage"], ["#/account", "My profile", "Your DO ID, details and settings"], ["#/shop?c=unique-do", "Unique DO", "One-of-one pieces, bid with your DO ID"], ["#/account/orders", "Orders & tracking", "Pay by UPI, track status"], ["#/account/saved", "Saved", "Pieces you hearted"], ["#/themes", "Style & themes", "Colour themes and layouts"], ["/seller.html", "Sell on DO", "Create your seller ID and storefront"], ["#/account/membership", "Membership plans", "From ₹49 · lifetime or timed"]];
   function renderMenu() {
     const here = location.hash || "#/";
     const theme = THEMES.find(t => t.id === S.theme()) || THEMES[0];
