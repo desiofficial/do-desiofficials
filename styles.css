@@ -1238,3 +1238,15 @@ html[data-theme] .hero-media::after{background:linear-gradient(90deg,var(--bg) 0
 .checkout .summary .btn.solid:focus-visible,
 .drawer-foot .btn.solid:focus-visible,
 .pay .btn.solid:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+
+
+/* Menu brand lockup: DO mark with its full name beneath */
+#menuDrawer .drawer-head { min-height:82px; align-items:center; }
+.menu-brand { display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:7px; min-width:0; }
+.menu-brand .menu-logo { width:66px; height:28px; }
+.menu-brand-name { color:var(--muted); font-size:9px; font-weight:700; line-height:1; letter-spacing:.24em; text-transform:uppercase; }
+@media(max-width:600px) {
+  #menuDrawer .drawer-head { min-height:78px; }
+  .menu-brand .menu-logo { width:62px; height:26px; }
+  .menu-brand-name { font-size:8px; letter-spacing:.22em; }
+}
