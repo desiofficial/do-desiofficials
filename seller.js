@@ -297,7 +297,9 @@
       const price = Number(f.elements.price.value || 0), mrp = Number(f.elements.mrp.value || 0), pct = state.seller?.commission_pct ?? 5;
       $("#pvName").textContent = f.elements.name.value || "Product name"; $("#pvCat").textContent = f.elements.category.value;
       $("#pvPrice").innerHTML = price ? inr(price) + (mrp > price ? ` <s>${inr(mrp)}</s> <em>${Math.round((1 - price / mrp) * 100)}% off</em>` : "") : "₹ —";
-      $("#earn").textContent = price ? inr(Math.round(price * (100 - pct) / 100)) : "—";
+      const fee = Math.round(price * pct / 100), net = price - fee;
+      $("#earn").textContent = price ? inr(net) + " estimated to you" : "—";
+      $("#commissionPreview").textContent = price ? "Buyer price " + inr(price) + " · DO commission (" + pct + "%) " + inr(fee) + " · estimated seller amount " + inr(net) + "." : "Enter a selling price to see the " + pct + "% DO commission and your estimated amount.";
       const img = $("#pvImg"); if (img.getAttribute("src") !== f.elements.image_url.value) img.src = f.elements.image_url.value;
       if (turnImage) { $(`[data-turn-side="back"]`, f).disabled = !f.elements.back_image_url.value; if (turnSide === "front" && f.elements.image_url.value) turnImage.src = f.elements.image_url.value; else if (turnSide === "back" && f.elements.back_image_url.value) turnImage.src = f.elements.back_image_url.value; }
     };
