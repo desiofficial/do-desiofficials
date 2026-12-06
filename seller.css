@@ -331,3 +331,7 @@ html[data-theme="sand"]{--bg:#eee3d2;--surface:#f8f1e6;--surface-2:#c8b397;--lin
 html[data-theme="cyber"]{--bg:#090f0b;--surface:#14231a;--surface-2:#1c4230;--line:#28523c;--text:#efffe9;--muted:#a4c2a9;--accent:#b8ff00;--accent-ink:#090f0b;--accent-soft:rgba(184,255,0,.13);--danger:#ff5b5b;--ok:#b8ff00;color-scheme:dark}
 html[data-theme="ruby"]{--bg:#250c17;--surface:#3a1725;--surface-2:#64243b;--line:#73324a;--text:#fff0f0;--muted:#c7a1aa;--accent:#ef4567;--accent-ink:#250c17;--accent-soft:rgba(239,69,103,.13);--danger:#ff6b73;--ok:#ef4567;color-scheme:dark}
 html[data-theme="jade"]{--bg:#0d211c;--surface:#19352d;--surface-2:#294d41;--line:#3a6254;--text:#e9f5ed;--muted:#a1bcb0;--accent:#63c6a2;--accent-ink:#0d211c;--accent-soft:rgba(99,198,162,.13);--danger:#ff6a68;--ok:#63c6a2;color-scheme:dark}
+
+
+/* Live product photo capture */
+.camera-tools{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.seller-camera{width:100%;max-height:340px;aspect-ratio:4/3;object-fit:cover;background:#080a08;border:1px solid var(--line);border-radius:12px;margin:8px 0}.seller-camera[hidden]{display:none}
