@@ -312,6 +312,18 @@
       const stock=SIZES.map(sz=>[sz,Number(f.elements["stock_"+sz.replace(" ","_")].value||0)]).filter(x=>x[1]>0);
       const total=stock.reduce((sum,x)=>sum+x[1],0);
       box.innerHTML='<div><small>PRODUCT</small><b>'+esc(f.elements.name.value||"Untitled product")+'</b><span>'+esc(f.elements.category.value)+'</span></div><div><small>PRICE</small><b>'+inr(f.elements.price.value||0)+'</b><span>'+(f.elements.mrp.value?"MRP "+inr(f.elements.mrp.value):"No MRP supplied")+'</span></div><div><small>AVAILABLE STOCK</small><b>'+total+' units</b><span>'+(stock.length?stock.map(x=>esc(x[0])+" × "+x[1]).join(" · "):"No stock entered")+'</span></div><div><small>PHOTOS</small><b>'+(f.elements.back_image_url.value?"Front + back photo":"Front photo added")+'</b><span>Sent with this listing for DO review</span></div><div class="review-description"><small>DESCRIPTION</small><p>'+esc(f.elements.description.value||"No description added.")+'</p></div>';
+      const title=f.elements.name.value.trim(), category=f.elements.category.value.trim(), description=f.elements.description.value.trim();
+      const checks=[
+        {label:"Clear product title",ok:title.length>=10,points:20,tip:"Use a descriptive title with product type, style or material."},
+        {label:"Product category",ok:!!category,points:10,tip:"Choose the closest accurate category."},
+        {label:"Useful description",ok:description.length>=80,points:20,tip:"Add fit, fabric or material, features, care and what is included."},
+        {label:"Front product photo",ok:!!f.elements.image_url.value.trim(),points:25,tip:"Add a clear front photo with the product easy to see."},
+        {label:"Additional photo",ok:!!f.elements.back_image_url.value.trim(),points:10,tip:"Add a back or detail photo so buyers can inspect more."},
+        {label:"Price and stock",ok:Number(f.elements.price.value)>=49&&total>0,points:15,tip:"Check the selling price and enter available size-wise stock."}
+      ];
+      const score=checks.reduce((n,x)=>n+(x.ok?x.points:0),0), missing=checks.filter(x=>!x.ok);
+      const tips=missing.length?missing.slice(0,3).map(x=>"<li>"+esc(x.tip)+"</li>").join(""):"<li>Your key listing details are in place. Check spelling, photos and stock before submitting.</li>";
+      box.insertAdjacentHTML("beforeend",'<section class="listing-coach"><div class="coach-top"><div><p class="eyebrow">DO LISTING COACH</p><h3>Listing readiness</h3><small>Practical checks on this device. Not a Google ranking prediction.</small></div><strong class="coach-score">'+score+'<small>/100</small></strong></div><div class="coach-meter"><i style="width:'+score+'%"></i></div><div class="coach-checks">'+checks.map(x=>'<span class="'+(x.ok?"is-ok":"")+'"><b>'+(x.ok?"✓":"·")+'</b>'+esc(x.label)+'</span>').join("")+'</div><div class="coach-tips"><b>'+(missing.length?"Improve before publishing":"Good listing foundation")+'</b><ul>'+tips+'</ul></div><div class="coach-search"><small>BUYER-FACING TITLE PREVIEW</small><b>'+esc(title||"Your product title")+'</b><span>'+esc(category||"Product")+" · "+inr(f.elements.price.value||0)+'</span></div></section>');
     };
     const updateWizard=()=>{
       panels.forEach((panel,i)=>panel.hidden=i+1!==wizardStep);
