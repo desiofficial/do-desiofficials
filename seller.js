@@ -261,7 +261,7 @@
     wizard.append(...panels);
     f.prepend(wizard,actions);
     let wizardStep=1;
-    const labels=$("[data-wizard-label]",wizard), progress=$("#wizardProgress",wizard);
+    const labels=$$("[data-wizard-label]",wizard), progress=$("#wizardProgress",wizard);
     const stepValid=step=>{
       if(step===1&&!f.elements.image_url.value.trim()){showErrors(f,{image_url:"Add a clear front photo before continuing."});toast("Add the front product photo first.",true);return false;}
       if(step===2&&!f.elements.name.value.trim()){showErrors(f,{name:"Enter a product name."});f.elements.name.focus();return false;}
