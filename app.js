@@ -411,83 +411,82 @@
   /* ---------- Pages ---------- */
   function home() {
     const live = catalog.filter(p => p.status === "live");
-    const featured = live.filter(p => !isAuction(p)).slice(0, 8);
-    const unique = live.find(isAuction);
-    const cats = [...new Set(live.map(p => p.category).filter(Boolean))];
-    const lay = S.layout();
-    const nextDrop = unique?.auctionEnd || new Date(Date.now() + 3 * 864e5).toISOString();
-    const spotlight = featured[0] || null;
-    const shelf = (eyebrow, title, items, href = "#/shop", linkText = "View all") => items.length ? `
-      <section class="section do-shelf">
-        <div class="wrap">
-          <div class="section-head"><div><p class="eyebrow">${eyebrow}</p><h2 class="display">${title}</h2></div><a class="shelf-link" href="${href}">${linkText} <span aria-hidden="true">↗</span></a></div>
-          <div class="product-rail" aria-label="${title}">${items.map(card).join("")}</div>
-        </div>
-      </section>` : "";
+    const buy = live.filter(p => !isAuction(p));
+    const auctions = live.filter(isAuction);
+    const categories = [...new Set(buy.map(p => p.category).filter(Boolean))];
+    const unique = auctions[0] || null;
+    const cfg = window.DO_HOME_CONTENT || {};
+    const promo = Array.isArray(cfg.promos) ? cfg.promos : [];
+    const editorial = Array.isArray(cfg.editorial) ? cfg.editorial : [];
+    const productShelf = (eyebrow, title, items, href = "#/shop", linkText = "Explore all") => items.length ? `
+      <section class="section do-home-shelf"><div class="wrap">
+        <div class="section-head"><div><p class="eyebrow">${esc(eyebrow)}</p><h2 class="display">${esc(title)}</h2></div><a class="shelf-link" href="${href}">${esc(linkText)} ↗</a></div>
+        <div class="product-rail" aria-label="${esc(title)}">${items.map(card).join("")}</div>
+      </div></section>` : "";
+    const promoCards = promo.slice(0,4).map((p,idx)=>`
+      <a class="do-promo-card do-promo-${idx+1}" href="${esc(p.href || "#/shop")}" aria-label="${esc(p.title)}">
+        <img src="${esc(p.image)}" alt="${esc(p.alt || p.title)}" loading="lazy">
+        <span class="do-promo-shade"></span><span class="do-promo-copy"><small>${esc(p.kicker || "EXPLORE DO")}</small><b>${esc(p.title)}</b><em>${esc(p.cta || "Explore ↗")}</em></span>
+      </a>`).join("");
+    const categoryCards = categories.map((name,idx)=>{
+      const p=buy.find(x=>x.category===name);
+      return `<a class="do-category-card" href="#/shop?c=${encodeURIComponent(slug(name))}">
+        <span class="do-category-image">${p?.image ? `<img src="${esc(p.image)}" alt="${esc(name)}" loading="lazy">` : ""}</span>
+        <span class="do-category-copy"><small>COLLECTION 0${idx+1}</small><b>${esc(name)}</b><em>Explore ↗</em></span>
+      </a>`;
+    }).join("");
+    const editorialCards = editorial.slice(0,3).map((p,idx)=>`
+      <a class="do-editorial-card do-editorial-card-${idx+1}" href="${esc(p.href || "#/shop")}">
+        <img src="${esc(p.image)}" alt="${esc(p.alt || p.title)}" loading="lazy">
+        <span><small>${esc(p.kicker || "THE DO JOURNAL")}</small><b>${esc(p.title)}</b><em>${esc(p.cta || "Discover ↗")}</em></span>
+      </a>`).join("");
     return `
-    <section class="hero do-cover" aria-label="DO signature cover">
+    <section class="hero do-cover do-home-hero" aria-label="DO signature cover">
       <div class="cover-art" aria-hidden="true"><img src="/assets/images/do-cover.png" alt="" fetchpriority="high" decoding="async"></div>
       <div class="wrap cover-content">
         <p class="eyebrow">${user ? `Welcome back, ${esc(firstName())} · ${esc(user.memberId || "DO ID active")}` : "DESI OFFICIALS · THE NEW FORM"}</p>
         <h1 class="display">Beyond <span>fashion.</span></h1>
-        <p class="lede">Don't follow the drop. Become it. Limited streetwear, one-of-one designs and a new uniform for people who move differently.</p>
-        <div class="hero-actions"><a class="btn solid" href="#/shop">Explore the collection <span aria-hidden="true">↗</span></a>${user ? '<a class="btn" href="#/account">My DO ID</a>' : '<button class="btn" data-signin>Sign in / Create DO ID</button>'}</div>
-        <div class="hero-meta"><div><b>${live.length}</b><span>Pieces live</span></div><div><b>${cats.length}</b><span>Collections</span></div><div><b>UPI</b><span>Checkout options</span></div></div>
+        <p class="lede">Discover independent drops, considered essentials and a new uniform for people who move differently.</p>
+        <div class="hero-actions"><a class="btn solid" href="#/shop">Explore the collection ↗</a>${user ? '<a class="btn" href="#/account">My DO ID</a>' : '<button class="btn" data-signin>Sign in / Create DO ID</button>'}</div>
+        <div class="hero-meta"><div><b>${live.length}</b><span>Pieces live</span></div><div><b>${categories.length}</b><span>Collections</span></div><div><b>UPI</b><span>Checkout options</span></div></div>
       </div>
     </section>
-    <div class="ticker" aria-hidden="true"><div class="ticker-track">${Array(2).fill(["Beyond fashion", "✳", "Limited drops", "✳", "Till infinite", "✳", "Made in India", "✳", "Enter the frequency", "✳"].map(t => `<span>${t}</span>`).join("")).join("")}</div></div>
+    <div class="ticker" aria-hidden="true"><div class="ticker-track">${Array(2).fill(["Beyond fashion","✳","Limited drops","✳","Till infinite","✳","Made in India","✳"].map(t=>`<span>${t}</span>`).join("")).join("")}</div></div>
 
-    <section class="do-discovery" aria-label="Shop by collection"><div class="wrap">
-      <div class="discovery-head"><div><p class="eyebrow">Find your frequency</p><h2>Explore DO</h2></div><a href="#/shop">All pieces <span aria-hidden="true">↗</span></a></div>
-      <div class="category-rail">
-        <a class="category-tile category-all" href="#/shop"><span class="category-symbol">✳</span><b>Shop all</b><small>Every live piece</small></a>
-        <a class="category-tile" href="#/shop?c=unique-do"><span class="category-symbol">◇</span><b>Unique DO</b><small>One of one</small></a>
-        ${cats.slice(0, 7).map((c, i) => `<a class="category-tile" href="#/shop?c=${encodeURIComponent(slug(c))}"><span class="category-symbol">${["◈","◉","✦","⌁","▧","✳","◇"][i % 7]}</span><b>${esc(c)}</b><small>Explore collection</small></a>`).join("")}
-        <a class="category-tile" href="#/lookbook"><span class="category-symbol">▤</span><b>Lookbook</b><small>Campaign stories</small></a>
-      </div>
+    <section class="do-home-promos" aria-label="Discover DO collections"><div class="wrap">
+      <div class="do-home-section-head"><div><p class="eyebrow">A WORLD TO EXPLORE</p><h2 class="display">Find your next <span>favourite.</span></h2></div><a href="#/shop">View collection ↗</a></div>
+      <div class="do-promo-grid">${promoCards}</div>
     </div></section>
 
-    ${spotlight ? `<section class="do-editorial" aria-label="The DO edit">
-      <div class="wrap do-editorial-grid">
-        <a class="do-editorial-image" href="#/p/${encodeURIComponent(spotlight.id)}" aria-label="View ${esc(spotlight.name)}"><img src="${esc(spotlight.image)}" alt="${esc(spotlight.name)}" loading="lazy"></a>
-        <div class="do-editorial-copy"><p class="eyebrow">The DO edit · In rotation now</p><h2 class="display">Less noise.<br><span>More identity.</span></h2><p class="do-editorial-note">A closer look at a piece from the current DO collection.</p><div class="do-editorial-product"><div><b>${esc(spotlight.name)}</b><small>${esc(spotlight.category)}</small></div><strong>${S.priceHTML(spotlight)}</strong></div><a class="btn" href="#/p/${encodeURIComponent(spotlight.id)}">View this piece ↗</a></div>
-      </div>
-    </section>` : ""}
+    ${categories.length ? `<section class="do-home-categories"><div class="wrap">
+      <div class="do-home-section-head"><div><p class="eyebrow">SHOP THE COLLECTIONS</p><h2 class="display">Explore by category.</h2></div><a href="#/shop">All products ↗</a></div>
+      <div class="do-category-grid">${categoryCards}</div>
+    </div></section>` : ""}
 
-    ${lay === "hype" ? `<div class="drop-timer"><div class="wrap"><span class="eyebrow">Unique DO auction closes in</span><b data-countdown="${nextDrop}">${timeLeft(nextDrop)}</b><a href="#/shop?c=unique-do" class="btn small solid">View</a></div></div>` : ""}
+    ${productShelf("THE CURRENT SELECTION","Pieces in rotation",buy.slice(0,8),"#/shop","Shop all pieces")}
 
-    ${shelf("01 · The DO uniform", "Latest drop", featured.filter(p => p.id !== spotlight?.id), "#/shop", "Shop all pieces")}
-
-    <section class="do-value-strip" aria-label="The DO experience"><div class="wrap">
-      <div><span>01</span><b>Curated drops</b><small>Focused collections, not endless clutter</small></div>
-      <div><span>02</span><b>Clear product details</b><small>Choose your piece and size with confidence</small></div>
-      <div><span>03</span><b>Your DO ID</b><small>Keep your account, orders and saved pieces together</small></div>
+    <section class="do-home-editorial"><div class="wrap">
+      <div class="do-home-section-head"><div><p class="eyebrow">IDEAS · CULTURE · DESIGN</p><h2 class="display">More than a <span>store.</span></h2></div><a href="#/lookbook">Explore the lookbook ↗</a></div>
+      <div class="do-editorial-grid-cards">${editorialCards}</div>
     </div></section>
 
-    <section class="section unique-home"><div class="wrap split">
-      ${uniqueStage(unique, "reveal")}
-      <div class="reveal"><p class="eyebrow">02 · Limited edition · Member access</p><h2 class="display">Not everyone gets a <span class="accent">Unique DO.</span></h2>
-        <p>${unique ? esc(unique.description) : "One-of-one pieces for DO ID holders. The next Unique DO drop is on the way."}</p>
-        ${unique ? `<div class="hero-meta" style="margin:0 0 28px"><div><b>${S.inr(S.priceInfo(unique).amount)}</b><span>${S.priceInfo(unique).label}</span></div><div><b>${unique.bidCount || 0}</b><span>Bids</span></div><div><b data-countdown="${esc(unique.auctionEnd || "")}">${unique.auctionEnd ? timeLeft(unique.auctionEnd) : "Open"}</b><span>Closes in</span></div></div><a class="btn solid" href="#/p/${encodeURIComponent(unique.id)}">Discover this piece →</a>` : `<a class="btn solid" href="#/account/membership">Get my DO ID →</a>`}
+    ${unique ? `<section class="do-home-auction"><div class="wrap do-auction-grid">
+      <a class="do-auction-image" href="#/p/${encodeURIComponent(unique.id)}"><img src="${esc(unique.image)}" alt="${esc(unique.name)}" loading="lazy"></a>
+      <div class="do-auction-copy"><p class="eyebrow">THE ONE-OF-ONE SERIES · UNIQUE DO</p><h2 class="display">A different kind of <span>rare.</span></h2><p>${esc(unique.description || "A limited creation from the Unique DO collection.")}</p>
+        <div class="do-auction-meta"><div><b>${S.inr(S.priceInfo(unique).amount)}</b><small>${esc(S.priceInfo(unique).label)}</small></div><div><b>${unique.bidCount || 0}</b><small>Current bids</small></div><div><b data-countdown="${esc(unique.auctionEnd || "")}">${unique.auctionEnd ? timeLeft(unique.auctionEnd) : "Open"}</b><small>Time remaining</small></div></div>
+        <a class="btn solid" href="#/p/${encodeURIComponent(unique.id)}">Enter Unique DO ↗</a>
       </div>
-    </div></section>
+    </div></section>` : ""}
 
-    <section class="section"><div class="wrap">
-      <div class="section-head"><div><p class="eyebrow">03 · Why DO</p><h2 class="display">Built to stand out</h2></div></div>
-      <div class="pillars reveal">
-        <div><span class="num">01</span><b>Premium cotton</b><p>Heavyweight fabrics that hold their shape wash after wash.</p></div>
-        <div><span class="num">02</span><b>Limited runs</b><p>Every drop is numbered. When a size is gone, it's gone.</p></div>
-        <div><span class="num">03</span><b>Thoughtful design</b><p>Clear details, considered finishes and purposeful design.</p></div>
-        <div><span class="num">04</span><b>Desi by design</b><p>Designed in India, for the new generation.</p></div>
+    <section class="do-home-explore"><div class="wrap">
+      <div class="do-home-section-head"><div><p class="eyebrow">MAKE IT YOURS</p><h2 class="display">Explore the DO experience.</h2></div></div>
+      <div class="do-explore-grid">
+        <a href="#/themes" class="do-explore-card"><span>01 / PERSONALISE</span><b>Set your store mood.</b><small>Choose a visual theme and layout.</small><em>Explore styles ↗</em></a>
+        <a href="/seller.html" class="do-explore-card"><span>02 / CREATE</span><b>Bring your work to DO.</b><small>Build your seller space and list your creations.</small><em>Sell on DO ↗</em></a>
+        <a href="#/account/membership" class="do-explore-card"><span>03 / BELONG</span><b>Your DO ID.</b><small>Keep your account, orders and saved pieces together.</small><em>Explore membership ↗</em></a>
       </div>
-    </div></section>
-
-    <section class="section"><div class="wrap split">
-      <div class="reveal"><p class="eyebrow">04 · Make it yours</p><h2 class="display">Your store, your mood.</h2><p>${THEMES.length} colour themes and ${LAYOUTS.length} storefront layouts. Mix any palette with any layout, then preview your storefront in the colour choice you select.</p><div class="hero-actions"><button class="btn" data-open-style>Change the style</button><button class="btn ghost" data-surprise>Surprise me</button></div><p class="note" style="margin-top:12px">Tip: press <kbd>/</kbd> anywhere to search.</p></div>
-      <img src="img/beyond.webp" alt="Beyond Fashion campaign artwork" loading="lazy" class="reveal theme-artwork" data-theme-artwork="beyond-fashion">
     </div></section>`;
   }
-
   function shop(params) {
     const cats = [...new Set(catalog.map(p => p.category))];
     const c = params.get("c") || "all"; const q = (params.get("q") || "").trim().toLowerCase(); const sort = params.get("s") || "new";
