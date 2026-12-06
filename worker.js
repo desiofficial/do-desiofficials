@@ -3809,6 +3809,36 @@ async function handleRequest(request, env) {
       }, 403);
     }
 
+    if (path === "/api/admin/media" && method === "POST") {
+      if (!env.DO_MEDIA) return json({ error: "DO image storage is not connected. Check the R2 bucket binding." }, 503);
+      const requestBytes = Number(request.headers.get("Content-Length") || 0);
+      if (requestBytes > 9 * 1024 * 1024) return json({ error: "Each image must be 8 MB or smaller." }, 413);
+      const form = await request.formData();
+      const file = form.get("image");
+      if (!(file instanceof File) || !file.size) return json({ error: "Choose an image to upload." }, 400);
+      if (file.size > 8 * 1024 * 1024) return json({ error: "Each image must be 8 MB or smaller." }, 413);
+      const extensions = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif" };
+      const ext = extensions[file.type];
+      if (!ext) return json({ error: "Use a JPG, PNG, WebP or AVIF image." }, 415);
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const isJpeg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+      const isPng = bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+      const isWebp = String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" && String.fromCharCode(...bytes.slice(8, 12)) === "WEBP";
+      const isAvif = String.fromCharCode(...bytes.slice(4, 12)).includes("ftypavif") || String.fromCharCode(...bytes.slice(4, 12)).includes("ftypavis");
+      if (!(file.type === "image/jpeg" && isJpeg || file.type === "image/png" && isPng || file.type === "image/webp" && isWebp || file.type === "image/avif" && isAvif)) return json({ error: "The selected file does not match its image type." }, 415);
+      const key = "admin/" + randomString(18) + "." + ext;
+      try {
+        await env.DO_MEDIA.put(key, bytes, {
+          httpMetadata: { contentType: file.type, cacheControl: "public, max-age=31536000, immutable" },
+          customMetadata: { uploadedBy: String(auth.user.email || "").toLowerCase() }
+        });
+      } catch (error) {
+        console.error("Admin product image upload failed:", error);
+        return json({ error: "DO image storage is not ready. Check the configured R2 bucket." }, 503);
+      }
+      return json({ success: true, url: "/media/" + key, size: file.size, type: file.type }, 201);
+    }
+
     if (
       path === "/api/admin/overview" &&
       method === "GET"
