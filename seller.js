@@ -122,7 +122,7 @@
   function bindApply() {
     const f = $("#applyForm"); if (!f) return;
     f.addEventListener("submit", async e => {
-      e.preventDefault(); showErrors(f);
+      e.preventDefault(); if (wizardStep !== 4) { toast("Complete the four listing steps before submitting.", true); return; } showErrors(f);
       if (!f.elements.agree.checked) { toast("Please confirm you sell original products.", true); return; }
       if (f.elements.accept_terms && !f.elements.accept_terms.checked) { toast("Please accept the DO Terms & Conditions.", true); return; }
       const body = Object.fromEntries(new FormData(f)); delete body.agree;
@@ -233,6 +233,65 @@
   }
   function bindEditor(p) {
     const f = $("#prodForm"); if (!f) return;
+    // Reorganise the existing, validated form into a guided four-step flow.
+    const getField = name => f.elements[name]?.closest(".fld");
+    const nameField=getField("name"), categoryField=getField("category"), priceField=getField("price"), mrpField=getField("mrp");
+    const frontField=getField("image_url"), backField=getField("back_image_url"), descriptionField=getField("description");
+    const stockField=f.querySelector("fieldset.fld");
+    const submitRow=f.querySelector(".full.row");
+    const submitButton=submitRow?.querySelector('button[type="submit"]');
+    const priceBreakdown=submitRow?.querySelector(".seller-price-breakdown");
+    const wizard=document.createElement("div");
+    wizard.className="listing-wizard";
+    wizard.id="listingWizard";
+    wizard.innerHTML='<div class="wizard-progress"><div class="wizard-track"><i id="wizardProgress"></i></div><div class="wizard-steps"><span class="is-active" data-wizard-label="1"><b>01</b><small>Photos</small></span><span data-wizard-label="2"><b>02</b><small>Details</small></span><span data-wizard-label="3"><b>03</b><small>Price &amp; stock</small></span><span data-wizard-label="4"><b>04</b><small>Review</small></span></div></div>';
+    const panels=[1,2,3,4].map(n=>{const el=document.createElement("section");el.className="listing-step full";el.dataset.stepPanel=String(n);if(n!==1)el.hidden=true;return el;});
+    panels[0].innerHTML='<div class="wizard-intro"><p class="eyebrow">Step 01 / Visuals</p><h2>Show the product clearly</h2><p class="muted">Start with a clean front photo. A back photo is optional.</p></div>';
+    panels[1].innerHTML='<div class="wizard-intro"><p class="eyebrow">Step 02 / Identity</p><h2>Give it a clear identity</h2><p class="muted">Use a clear name and only describe details you can confirm.</p></div>';
+    panels[2].innerHTML='<div class="wizard-intro"><p class="eyebrow">Step 03 / Commercial details</p><h2>Set price and availability</h2><p class="muted">Check what buyers pay and the sizes you can fulfil.</p></div>';
+    panels[3].innerHTML='<div class="wizard-intro"><p class="eyebrow">Step 04 / Final check</p><h2>Ready for DO review?</h2><p class="muted">Check your details before submitting. Your product is not live until approved by DO.</p></div><div class="wizard-review full" id="listingReview" aria-live="polite"></div><div class="note full">By submitting, you confirm that the product details, photos, price and stock are accurate and that you have permission to use the images.</div>';
+    [frontField,backField].forEach(el=>el&&panels[0].append(el));
+    [nameField,categoryField,descriptionField].forEach(el=>el&&panels[1].append(el));
+    [priceField,mrpField,stockField,priceBreakdown].forEach(el=>el&&panels[2].append(el));
+    if(submitButton)panels[3].append(submitButton);
+    const actions=document.createElement("div");
+    actions.className="wizard-actions full";
+    actions.innerHTML='<button class="sh-btn ghost" type="button" id="wizardBack" disabled>Back</button><span id="wizardStepText" class="muted sm">Step 1 of 4</span><button class="sh-btn" type="button" id="wizardNext">Continue</button>';
+    wizard.append(...panels);
+    f.prepend(wizard,actions);
+    let wizardStep=1;
+    const labels=$("[data-wizard-label]",wizard), progress=$("#wizardProgress",wizard);
+    const stepValid=step=>{
+      if(step===1&&!f.elements.image_url.value.trim()){showErrors(f,{image_url:"Add a clear front photo before continuing."});toast("Add the front product photo first.",true);return false;}
+      if(step===2&&!f.elements.name.value.trim()){showErrors(f,{name:"Enter a product name."});f.elements.name.focus();return false;}
+      if(step===3){
+        const price=Number(f.elements.price.value),mrp=Number(f.elements.mrp.value||0);
+        if(!price||price<49||price>200000){showErrors(f,{price:"Enter a selling price between ₹49 and ₹2,00,000."});f.elements.price.focus();return false;}
+        if(mrp&&mrp<price){showErrors(f,{mrp:"MRP must be equal to or higher than the selling price."});f.elements.mrp.focus();return false;}
+        const badStock=SIZES.some(sz=>{const n=Number(f.elements["stock_"+sz.replace(" ","_")].value);return !Number.isInteger(n)||n<0||n>9999;});
+        if(badStock){showErrors(f,{stock:"Stock must be a whole number from 0 to 9,999 for every size."});return false;}
+      }
+      return true;
+    };
+    const updateReview=()=>{
+      const box=$("#listingReview",wizard);if(!box)return;
+      const stock=SIZES.map(sz=>[sz,Number(f.elements["stock_"+sz.replace(" ","_")].value||0)]).filter(x=>x[1]>0);
+      const total=stock.reduce((sum,x)=>sum+x[1],0);
+      box.innerHTML='<div><small>PRODUCT</small><b>'+esc(f.elements.name.value||"Untitled product")+'</b><span>'+esc(f.elements.category.value)+'</span></div><div><small>PRICE</small><b>'+inr(f.elements.price.value||0)+'</b><span>'+(f.elements.mrp.value?"MRP "+inr(f.elements.mrp.value):"No MRP supplied")+'</span></div><div><small>AVAILABLE STOCK</small><b>'+total+' units</b><span>'+(stock.length?stock.map(x=>esc(x[0])+" × "+x[1]).join(" · "):"No stock entered")+'</span></div><div><small>PHOTOS</small><b>'+(f.elements.back_image_url.value?"Front + back photo":"Front photo added")+'</b><span>Sent with this listing for DO review</span></div><div class="review-description"><small>DESCRIPTION</small><p>'+esc(f.elements.description.value||"No description added.")+'</p></div>';
+    };
+    const updateWizard=()=>{
+      panels.forEach((panel,i)=>panel.hidden=i+1!==wizardStep);
+      labels.forEach(label=>{const n=Number(label.dataset.wizardLabel);label.classList.toggle("is-active",n===wizardStep);label.classList.toggle("is-done",n<wizardStep);});
+      progress.style.width=((wizardStep-1)/3*100)+"%";
+      $("#wizardBack",actions).disabled=wizardStep===1;
+      $("#wizardNext",actions).hidden=wizardStep===4;
+      $("#wizardStepText",actions).textContent="Step "+wizardStep+" of 4";
+      if(wizardStep===4)updateReview();
+    };
+    $("#wizardNext",actions).addEventListener("click",()=>{if(stepValid(wizardStep)){wizardStep=Math.min(4,wizardStep+1);updateWizard();}});
+    $("#wizardBack",actions).addEventListener("click",()=>{wizardStep=Math.max(1,wizardStep-1);updateWizard();});
+    labels.forEach(label=>label.addEventListener("click",()=>{const target=Number(label.dataset.wizardLabel);if(target<=wizardStep)return;for(let n=wizardStep;n<target;n++)if(!stepValid(n))return;wizardStep=target;updateWizard();}));
+    updateWizard();
     const turnImage = $("#turnPreviewImage"); let turnSide = "front";
     const setTurnSide = side => { turnSide = side; const src = side === "back" ? f.elements.back_image_url.value : f.elements.image_url.value; if (src) turnImage.src = src; $$("[data-turn-side]", f).forEach(b => b.setAttribute("aria-pressed", String(b.dataset.turnSide === side))); };
     $$("[data-turn-side]", f).forEach(b => b.addEventListener("click", () => setTurnSide(b.dataset.turnSide)));
@@ -303,7 +362,7 @@
       const img = $("#pvImg"); if (img.getAttribute("src") !== f.elements.image_url.value) img.src = f.elements.image_url.value;
       if (turnImage) { $(`[data-turn-side="back"]`, f).disabled = !f.elements.back_image_url.value; if (turnSide === "front" && f.elements.image_url.value) turnImage.src = f.elements.image_url.value; else if (turnSide === "back" && f.elements.back_image_url.value) turnImage.src = f.elements.back_image_url.value; }
     };
-    f.addEventListener("input", sync); sync();
+    f.addEventListener("input", () => { sync(); if (wizardStep === 4) updateReview(); }); sync();
     f.addEventListener("submit", async e => {
       e.preventDefault(); showErrors(f);
       const fd = Object.fromEntries(new FormData(f)); delete fd.front_upload; delete fd.back_upload; const stock = {};
