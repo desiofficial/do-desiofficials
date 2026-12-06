@@ -413,7 +413,16 @@
     const live = catalog.filter(p => p.status === "live");
     const featured = live.filter(p => !isAuction(p)).slice(0, 8);
     const unique = live.find(isAuction);
-    const cats = [...new Set(live.map(p => p.category).filter(Boolean))];
+    const cats = [...new Set(live.map(p => p.category).filter(Boolean))].filter(category => slug(category) !== "unique-do");
+    const categoryTiles = cats.map((category, i) => {
+      const items = live.filter(p => p.category === category && !isAuction(p));
+      const image = items.find(p => p.image)?.image || "";
+      const symbols = ["◈","◉","✦","⌁","▧","✳","◇"];
+      return `<a class="category-tile category-image-tile" href="#/shop?c=${encodeURIComponent(slug(category))}" aria-label="Explore ${esc(category)}, ${items.length} products">
+        <span class="category-image-wrap">${image ? `<img src="${esc(image)}" alt="" loading="lazy" decoding="async">` : `<span class="category-symbol">${symbols[i % symbols.length]}</span>`}</span>
+        <b>${esc(category)}</b><small>${items.length} ${items.length === 1 ? "piece" : "pieces"}</small>
+      </a>`;
+    });
     const lay = S.layout();
     const nextDrop = unique?.auctionEnd || new Date(Date.now() + 3 * 864e5).toISOString();
     const spotlight = featured[0] || null;
@@ -442,7 +451,7 @@
       <div class="category-rail">
         <a class="category-tile category-all" href="#/shop"><span class="category-symbol">✳</span><b>Shop all</b><small>Every live piece</small></a>
         <a class="category-tile" href="#/shop?c=unique-do"><span class="category-symbol">◇</span><b>Unique DO</b><small>One of one</small></a>
-        ${cats.slice(0, 7).map((c, i) => `<a class="category-tile" href="#/shop?c=${encodeURIComponent(slug(c))}"><span class="category-symbol">${["◈","◉","✦","⌁","▧","✳","◇"][i % 7]}</span><b>${esc(c)}</b><small>Explore collection</small></a>`).join("")}
+        ${categoryTiles.join("")}
         <a class="category-tile" href="#/lookbook"><span class="category-symbol">▤</span><b>Lookbook</b><small>Campaign stories</small></a>
       </div>
     </div></section>
