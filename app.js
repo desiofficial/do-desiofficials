@@ -114,7 +114,7 @@
       <div class="menu-welcome"><div><p class="eyebrow">DESI OFFICIALS · EXPLORE</p><h2>Find your <span>DO.</span></h2><p>Collections, independent creations and everything that makes the DO experience.</p></div><span class="m-theme"><i></i>${esc(theme.name)} theme</span></div>
       <section class="menu-featured" aria-label="Featured destinations">
         <a class="menu-feature-tile menu-feature-unique" href="#/shop?c=unique-do" data-close-panel><span>LIMITED EDITION</span><b>Unique DO</b><small>One-of-one designs and live bids</small><em>Explore ↗</em></a>
-        <a class="menu-feature-tile menu-feature-look" href="#/lookbook" data-close-panel><span>CAMPAIGNS & STORIES</span><b>Lookbook</b><small>See the visual world of DO</small><em>View stories ↗</em></a>
+        <a class="menu-feature-tile menu-feature-look" href="#/shop?s=new" data-close-panel><span>JUST RELEASED</span><b>New arrivals</b><small>See the latest pieces added to DO</small><em>Explore latest ↗</em></a>
       </section>
       <section class="menu-catalog" aria-label="Shop by category">
         <div class="menu-section-heading"><div><p class="eyebrow">THE COLLECTIONS</p><h3>Shop by category</h3></div><span>${categories.length} categories</span></div>
