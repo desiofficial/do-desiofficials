@@ -1004,6 +1004,14 @@ button.plan:hover { transform: translateY(-2px); border-color: var(--accent); }
 .category-tile { min-height:116px; padding:14px 13px; display:flex; flex-direction:column; justify-content:space-between; gap:7px; border:1px solid var(--line); border-radius:var(--radius-lg); background:var(--bg); transition:border-color .2s,transform .2s; }
 .category-tile:hover { border-color:var(--accent); transform:translateY(-2px); }
 .category-symbol { font-size:23px; color:var(--accent); line-height:1; }
+.category-image-tile { min-height:168px; padding:0 0 13px; overflow:hidden; justify-content:flex-start; gap:8px; }
+.category-image-wrap { display:grid; place-items:center; width:100%; height:108px; overflow:hidden; background:var(--surface-2); }
+.category-image-wrap img { display:block; width:100%; height:100%; object-fit:cover; transition:transform .35s ease; }
+.category-image-tile:hover .category-image-wrap img { transform:scale(1.045); }
+.category-image-tile b,.category-image-tile small { margin-inline:12px; }
+.category-image-tile b { margin-top:3px; }
+.category-image-tile small { margin-top:auto; }
+.category-image-tile .category-symbol { font-size:30px; }
 .category-tile b { font-size:13px; text-transform:uppercase; line-height:1.1; }
 .category-tile small { color:var(--muted); font-size:11px; }
 .category-all { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
