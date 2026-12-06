@@ -3491,7 +3491,9 @@ async function handleAdminSellerRoute(request, env, path, method, adminUser) {
 async function serveSellerMedia(request, env, path) {
   if (request.method !== "GET" || !env.DO_MEDIA) return new Response("Not found", { status: 404 });
   const key = path.slice("/media/".length);
-  if (!/^seller\/[A-Za-z0-9_-]{8,80}\/[A-Za-z0-9_-]{12,40}\.(?:jpg|png|webp|avif)$/.test(key)) return new Response("Not found", { status: 404 });
+  const sellerKey = /^seller\/[A-Za-z0-9_-]{8,80}\/[A-Za-z0-9_-]{12,40}\.(?:jpg|png|webp|avif)$/.test(key);
+  const adminKey = /^admin\/[A-Za-z0-9_-]{12,40}\.(?:jpg|png|webp|avif)$/.test(key);
+  if (!sellerKey && !adminKey) return new Response("Not found", { status: 404 });
   const object = await env.DO_MEDIA.get(key);
   if (!object) return new Response("Not found", { status: 404 });
   const headers = new Headers();
@@ -3508,7 +3510,7 @@ async function handleRequest(request, env) {
   const path = url.pathname;
   const method = request.method.toUpperCase();
 
-  if (path.startsWith("/media/seller/")) return serveSellerMedia(request, env, path);
+  if (path.startsWith("/media/seller/") || path.startsWith("/media/admin/")) return serveSellerMedia(request, env, path);
 
   /* Product studio and the old studio stub are for DO administrators only. */
   if (STUDIO_PATHS.has(path)) {
