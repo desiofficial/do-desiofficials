@@ -446,16 +446,20 @@
     const availability = params.get("availability") || "all";
     const source = params.get("source") || "all";
     const size = params.get("size") || "all";
+    const minPrice = Math.max(0, Number(params.get("min") || 0));
+    const maxPrice = Math.max(0, Number(params.get("max") || 0));
     const sizeOptions = ["XS", "S", "M", "L", "XL", "XXL", "One Size"].filter(value => catalog.some(p => Number(p.stock?.[value] || 0) > 0));
     const matchesQuery = p => !q || (p.name + " " + p.category + " " + p.description + " " + (p.sellerName || "")).toLowerCase().includes(q);
+    const pr = p => S.priceInfo(p).amount;
     let list = catalog.filter(p =>
       (c === "all" || slug(p.category) === c) &&
       matchesQuery(p) &&
       (availability !== "stock" || S.totalStock(p) > 0) &&
       (source === "all" || (source === "do" ? !p.sellerName : !!p.sellerName)) &&
-      (size === "all" || Number(p.stock?.[size] || 0) > 0)
+      (size === "all" || Number(p.stock?.[size] || 0) > 0) &&
+      (!minPrice || pr(p) >= minPrice) &&
+      (!maxPrice || pr(p) <= maxPrice)
     );
-    const pr = p => S.priceInfo(p).amount;
     const cmp = { new: (a, b) => String(b.createdAt).localeCompare(String(a.createdAt)), low: (a, b) => pr(a) - pr(b), high: (a, b) => pr(b) - pr(a), stock: (a, b) => S.totalStock(b) - S.totalStock(a) }[sort];
     list.sort(cmp);
     const link = (k, v) => { const p = new URLSearchParams(params); if (v === "all" || v === "") p.delete(k); else p.set(k, v); const s = p.toString(); return "#/shop" + (s ? "?" + s : ""); };
@@ -470,6 +474,8 @@
         <label><span class="sr-only">Availability</span><select class="sort" id="availabilityFilter" aria-label="Availability"><option value="all" ${availability === "all" ? "selected" : ""}>All availability</option><option value="stock" ${availability === "stock" ? "selected" : ""}>In stock only</option></select></label>
         <label><span class="sr-only">Seller</span><select class="sort" id="sourceFilter" aria-label="Seller"><option value="all" ${source === "all" ? "selected" : ""}>All sellers</option><option value="do" ${source === "do" ? "selected" : ""}>DO originals</option><option value="sellers" ${source === "sellers" ? "selected" : ""}>Independent sellers</option></select></label>
         <label><span class="sr-only">Size</span><select class="sort" id="sizeFilter" aria-label="Available size"><option value="all" ${size === "all" ? "selected" : ""}>All sizes</option>${sizeOptions.map(value => `<option value="${esc(value)}" ${size === value ? "selected" : ""}>Size ${esc(value)}</option>`).join("")}</select></label>
+        <label><span class="sr-only">Minimum price in rupees</span><input class="sort price-filter" id="minPriceFilter" type="number" min="0" inputmode="numeric" placeholder="Min ₹" aria-label="Minimum price" value="${minPrice || ""}"></label>
+        <label><span class="sr-only">Maximum price in rupees</span><input class="sort price-filter" id="maxPriceFilter" type="number" min="0" inputmode="numeric" placeholder="Max ₹" aria-label="Maximum price" value="${maxPrice || ""}"></label>
         <label><span class="sr-only">Sort</span><select class="sort" id="sort">
           <option value="new" ${sort === "new" ? "selected" : ""}>Newest</option><option value="low" ${sort === "low" ? "selected" : ""}>Price: low to high</option><option value="high" ${sort === "high" ? "selected" : ""}>Price: high to low</option><option value="stock" ${sort === "stock" ? "selected" : ""}>Most in stock</option></select></label>
       </div>
@@ -508,6 +514,8 @@
     $("#availabilityFilter")?.addEventListener("change", e => updateFilter("availability", e.target.value));
     $("#sourceFilter")?.addEventListener("change", e => updateFilter("source", e.target.value));
     $("#sizeFilter")?.addEventListener("change", e => updateFilter("size", e.target.value));
+    $("#minPriceFilter")?.addEventListener("change", e => updateFilter("min", e.target.value));
+    $("#maxPriceFilter")?.addEventListener("change", e => updateFilter("max", e.target.value));
     $("#sort")?.addEventListener("change", e => updateFilter("s", e.target.value));
   }
 
