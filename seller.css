@@ -441,7 +441,7 @@ html[data-theme="jade"] { --bg:#0d211c; --surface:#153029; --surface-2:#1f4035; 
 .wizard-steps .is-active small{color:var(--text);font-weight:700}
 .wizard-steps small{font-size:11px;white-space:nowrap}
 .listing-step{display:grid;grid-template-columns:1fr 1fr;gap:14px 16px;min-width:0}
-.listing-step[hidden]{display:none}
+.listing-step[hidden]{display:none!important}
 .wizard-intro{grid-column:1/-1;margin:0 0 4px}
 .wizard-intro h2{font-size:clamp(22px,3vw,30px);margin:0 0 5px}
 .wizard-intro p{margin:0}
