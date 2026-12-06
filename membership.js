@@ -621,6 +621,7 @@
       }, "PAY WITH UPI APP ↗"),
       form
     );
+  }
 
   /* ================================
      MEMBERSHIP PLANS
