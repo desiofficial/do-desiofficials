@@ -290,6 +290,7 @@
     });
     cameraStop?.addEventListener("click", stopCamera);
     window.addEventListener("pagehide", stopCamera, { once: true });
+    window.addEventListener("hashchange", stopCamera, { once: true });
     f.elements.front_upload.addEventListener("change", () => upload(f.elements.front_upload.files[0], "front"));
     f.elements.back_upload.addEventListener("change", () => upload(f.elements.back_upload.files[0], "back"));
     const sync = () => {
