@@ -222,7 +222,7 @@
           <label class="fld"><span>Category</span><select name="category">${CATEGORIES.map(c => `<option ${c === v.category ? "selected" : ""}>${c}</option>`).join("")}</select><small class="err" data-err="category"></small></label>
           ${field("price", "Selling price (₹)", v.price, 'required type="number" min="49" max="200000" step="1" inputmode="numeric"', "What the buyer pays.")}
           ${field("mrp", "MRP (₹, optional)", v.mrp || "", 'type="number" min="49" step="1" inputmode="numeric"', "Shows a strike-through and % off.")}
-          <label class="fld full"><span>Front photo · required</span><input name="image_url" value="${esc(v.image_url)}" required placeholder="Paste HTTPS link or upload a front photo" inputmode="url"><input class="file-input" type="file" name="front_upload" accept="image/jpeg,image/png,image/webp,image/avif"><small class="hint" data-upload-status="front">Choose a JPG, PNG, WebP or AVIF photo (max 8 MB), or paste an HTTPS image link.</small><small class="err" data-err="image_url"></small></label>
+          <label class="fld full"><span>Front photo · required</span><input name="image_url" value="${esc(v.image_url)}" required placeholder="Paste HTTPS link or upload a front photo" inputmode="url"><input class="file-input" type="file" name="front_upload" accept="image/jpeg,image/png,image/webp,image/avif"><div class="camera-tools"><button class="sh-btn ghost sm" type="button" id="cameraStart">Use live camera</button><button class="sh-btn ghost sm" type="button" id="cameraCapture" disabled>Capture photo</button><button class="sh-btn ghost sm" type="button" id="cameraStop" disabled>Stop camera</button></div><video id="sellerCamera" class="seller-camera" autoplay muted playsinline hidden></video><small class="hint" data-upload-status="front">Choose a JPG, PNG, WebP or AVIF photo (max 8 MB), paste an HTTPS image link, or capture a live photo. Camera starts only after you tap Use live camera.</small><small class="err" data-err="image_url"></small></label>
           <label class="fld full"><span>Back photo · optional, recommended for spin preview</span><input name="back_image_url" value="${esc(v.back_image_url || "")}" placeholder="Paste HTTPS link or upload a back photo" inputmode="url"><input class="file-input" type="file" name="back_upload" accept="image/jpeg,image/png,image/webp,image/avif"><small class="hint" data-upload-status="back">Optional: add a back photo for a second product view. One clear front photo is enough to submit.</small><small class="err" data-err="back_image_url"></small></label>
           <label class="fld full"><span>Description</span><textarea name="description" rows="4" maxlength="4000" placeholder="Fabric, GSM, fit, wash care…">${esc(v.description)}</textarea></label>
           <fieldset class="fld full"><legend>Stock by size</legend><div class="sizes">${SIZES.map(sz => `<label><span>${sz}</span><input type="number" min="0" max="9999" step="1" name="stock_${sz.replace(" ", "_")}" value="${Number((v.stock_by_size || {})[sz] || 0)}"></label>`).join("")}</div><small class="err" data-err="stock"></small></fieldset>
@@ -252,6 +252,44 @@
         sync();
       } catch (error) { status.textContent = error.message; toast(error.message, true); }
     };
+    let cameraStream = null;
+    const cameraVideo = $("#sellerCamera");
+    const cameraStart = $("#cameraStart"), cameraCapture = $("#cameraCapture"), cameraStop = $("#cameraStop");
+    const stopCamera = () => {
+      if (cameraStream) cameraStream.getTracks().forEach(track => track.stop());
+      cameraStream = null;
+      if (cameraVideo) { cameraVideo.srcObject = null; cameraVideo.hidden = true; }
+      if (cameraStart) cameraStart.disabled = false;
+      if (cameraCapture) cameraCapture.disabled = true;
+      if (cameraStop) cameraStop.disabled = true;
+    };
+    cameraStart?.addEventListener("click", async () => {
+      if (!navigator.mediaDevices?.getUserMedia) { toast("Live camera is not supported here. Use the photo upload button.", true); return; }
+      try {
+        cameraStart.disabled = true;
+        cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1600 } }, audio: false });
+        cameraVideo.srcObject = cameraStream; cameraVideo.hidden = false;
+        await cameraVideo.play();
+        cameraCapture.disabled = false; cameraStop.disabled = false;
+        $("[data-upload-status=front]", f).textContent = "Live camera ready. Frame the product and tap Capture photo.";
+      } catch (error) {
+        stopCamera();
+        toast(error.name === "NotAllowedError" ? "Camera permission was denied. Allow camera access in your browser settings." : "Could not start the camera. Use photo upload instead.", true);
+      }
+    });
+    cameraCapture?.addEventListener("click", () => {
+      if (!cameraVideo?.videoWidth || !cameraStream) return;
+      const canvas = document.createElement("canvas");
+      canvas.width = cameraVideo.videoWidth; canvas.height = cameraVideo.videoHeight;
+      canvas.getContext("2d").drawImage(cameraVideo, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob(blob => {
+        if (!blob) { toast("Could not capture this photo. Try again.", true); return; }
+        const file = new File([blob], "do-product-" + Date.now() + ".jpg", { type: "image/jpeg" });
+        stopCamera(); upload(file, "front");
+      }, "image/jpeg", 0.9);
+    });
+    cameraStop?.addEventListener("click", stopCamera);
+    window.addEventListener("pagehide", stopCamera, { once: true });
     f.elements.front_upload.addEventListener("change", () => upload(f.elements.front_upload.files[0], "front"));
     f.elements.back_upload.addEventListener("change", () => upload(f.elements.back_upload.files[0], "back"));
     const sync = () => {
