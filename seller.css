@@ -427,3 +427,30 @@ html[data-theme="jade"] { --bg:#0d211c; --surface:#153029; --surface-2:#1f4035; 
 .seller-price-breakdown>span{font-size:10px;font-weight:800;letter-spacing:.13em;text-transform:uppercase;color:var(--muted)}
 .seller-price-breakdown>strong{font-size:20px;color:var(--accent)}
 .seller-price-breakdown>small{font-size:11px;line-height:1.55;color:var(--muted)}
+
+
+/* DO Smart Listing Studio — guided mobile-first product creation */
+.listing-wizard{scroll-margin-top:82px}
+.wizard-progress{padding:14px 16px;margin:0 0 16px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
+.wizard-track{height:4px;background:var(--line);border-radius:99px;overflow:hidden;margin-bottom:12px}
+.wizard-track i{display:block;width:0;height:100%;background:var(--accent);transition:width .2s}
+.wizard-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.wizard-steps span{display:grid;gap:3px;color:var(--muted);font-size:11px;cursor:pointer}
+.wizard-steps b{font-size:13px;color:var(--muted)}
+.wizard-steps .is-active b,.wizard-steps .is-done b{color:var(--accent)}
+.wizard-steps .is-active small{color:var(--text);font-weight:700}
+.wizard-steps small{font-size:11px;white-space:nowrap}
+.listing-step{display:grid;grid-template-columns:1fr 1fr;gap:14px 16px;min-width:0}
+.listing-step[hidden]{display:none}
+.wizard-intro{grid-column:1/-1;margin:0 0 4px}
+.wizard-intro h2{font-size:clamp(22px,3vw,30px);margin:0 0 5px}
+.wizard-intro p{margin:0}
+.wizard-actions{display:flex;align-items:center;gap:12px;padding-top:14px;border-top:1px solid var(--line)}
+.wizard-actions #wizardStepText{margin-right:auto}
+.wizard-review{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.wizard-review>div{display:grid;gap:4px;padding:13px;border:1px solid var(--line);border-radius:12px;background:var(--bg);min-width:0}
+.wizard-review small{font-size:10px;letter-spacing:.12em;color:var(--muted);font-weight:700}
+.wizard-review b{overflow-wrap:anywhere}
+.wizard-review span,.wizard-review p{font-size:13px;color:var(--muted);margin:0;overflow-wrap:anywhere}
+.wizard-review .review-description{grid-column:1/-1}
+@media(max-width:600px){.wizard-progress{padding:12px}.wizard-steps{gap:2px}.wizard-steps small{font-size:9px;white-space:normal}.listing-step{grid-template-columns:1fr}.wizard-review{grid-template-columns:1fr 1fr}.wizard-actions .sh-btn{min-width:96px}.wizard-actions{gap:8px}}
