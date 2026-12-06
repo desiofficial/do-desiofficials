@@ -375,6 +375,7 @@
     const viewed = S.viewed().map(byId).filter(Boolean).slice(0, 6);
     const lay = S.layout();
     const nextDrop = unique?.auctionEnd || new Date(Date.now() + 3 * 864e5).toISOString();
+    const spotlight = featured[0] || null;
     const shelf = (eyebrow, title, items, href = "#/shop", linkText = "View all") => items.length ? `
       <section class="section do-shelf">
         <div class="wrap">
@@ -404,6 +405,24 @@
         <a class="category-tile" href="#/lookbook"><span class="category-symbol">▤</span><b>Lookbook</b><small>Campaign stories</small></a>
       </div>
     </div></section>
+
+    <section class="do-home-paths" aria-label="Explore DO">
+      <div class="wrap">
+        <div class="do-home-paths-head"><div><p class="eyebrow">A world beyond the usual</p><h2 class="display">Choose your DO path.</h2></div><p>Discover a piece, explore a one-of-one drop, or build something with us.</p></div>
+        <div class="do-path-grid">
+          <a class="do-path-card do-path-shop" href="#/shop"><span>01 / DISCOVER</span><b>Find your next uniform.</b><small>Explore the pieces and collections currently live.</small><strong>Explore the shop ↗</strong></a>
+          <a class="do-path-card do-path-unique" href="#/shop?c=unique-do"><span>02 / DISTINCTIVE</span><b>One piece. One identity.</b><small>Enter the world of Unique DO and limited designs.</small><strong>Discover Unique DO ↗</strong></a>
+          <a class="do-path-card do-path-build" href="/seller.html"><span>03 / CREATE</span><b>Bring your label to DO.</b><small>Build your seller account and list your products.</small><strong>Sell on DO ↗</strong></a>
+        </div>
+      </div>
+    </section>
+
+    ${spotlight ? `<section class="do-editorial" aria-label="The DO edit">
+      <div class="wrap do-editorial-grid">
+        <a class="do-editorial-image" href="#/p/${encodeURIComponent(spotlight.id)}" aria-label="View ${esc(spotlight.name)}"><img src="${esc(spotlight.image)}" alt="${esc(spotlight.name)}" loading="lazy"></a>
+        <div class="do-editorial-copy"><p class="eyebrow">The DO edit · In rotation now</p><h2 class="display">Less noise.<br><span>More identity.</span></h2><p class="do-editorial-note">A closer look at a piece from the current DO collection.</p><div class="do-editorial-product"><div><b>${esc(spotlight.name)}</b><small>${esc(spotlight.category)}</small></div><strong>${S.priceHTML(spotlight)}</strong></div><a class="btn" href="#/p/${encodeURIComponent(spotlight.id)}">View this piece ↗</a></div>
+      </div>
+    </section>` : ""}
 
     ${viewed.length ? shelf("Pick up where you left off", "Recently viewed", viewed, "#/account/saved", "Your saved pieces") : ""}
     ${lay === "hype" ? `<div class="drop-timer"><div class="wrap"><span class="eyebrow">Unique DO auction closes in</span><b data-countdown="${nextDrop}">${timeLeft(nextDrop)}</b><a href="#/shop?c=unique-do" class="btn small solid">View</a></div></div>` : ""}
