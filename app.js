@@ -372,7 +372,6 @@
     const featured = live.filter(p => !isAuction(p)).slice(0, 8);
     const unique = live.find(isAuction);
     const cats = [...new Set(live.map(p => p.category).filter(Boolean))];
-    const viewed = S.viewed().map(byId).filter(Boolean).slice(0, 6);
     const lay = S.layout();
     const nextDrop = unique?.auctionEnd || new Date(Date.now() + 3 * 864e5).toISOString();
     const spotlight = featured[0] || null;
@@ -406,17 +405,6 @@
       </div>
     </div></section>
 
-    <section class="do-home-paths" aria-label="Explore DO">
-      <div class="wrap">
-        <div class="do-home-paths-head"><div><p class="eyebrow">A world beyond the usual</p><h2 class="display">Choose your DO path.</h2></div><p>Discover a piece, explore a one-of-one drop, or build something with us.</p></div>
-        <div class="do-path-grid">
-          <a class="do-path-card do-path-shop" href="#/shop"><span>01 / DISCOVER</span><b>Find your next uniform.</b><small>Explore the pieces and collections currently live.</small><strong>Explore the shop ↗</strong></a>
-          <a class="do-path-card do-path-unique" href="#/shop?c=unique-do"><span>02 / DISTINCTIVE</span><b>One piece. One identity.</b><small>Enter the world of Unique DO and limited designs.</small><strong>Discover Unique DO ↗</strong></a>
-          <a class="do-path-card do-path-build" href="/seller.html"><span>03 / CREATE</span><b>Bring your label to DO.</b><small>Build your seller account and list your products.</small><strong>Sell on DO ↗</strong></a>
-        </div>
-      </div>
-    </section>
-
     ${spotlight ? `<section class="do-editorial" aria-label="The DO edit">
       <div class="wrap do-editorial-grid">
         <a class="do-editorial-image" href="#/p/${encodeURIComponent(spotlight.id)}" aria-label="View ${esc(spotlight.name)}"><img src="${esc(spotlight.image)}" alt="${esc(spotlight.name)}" loading="lazy"></a>
@@ -424,10 +412,9 @@
       </div>
     </section>` : ""}
 
-    ${viewed.length ? shelf("Pick up where you left off", "Recently viewed", viewed, "#/account/saved", "Your saved pieces") : ""}
     ${lay === "hype" ? `<div class="drop-timer"><div class="wrap"><span class="eyebrow">Unique DO auction closes in</span><b data-countdown="${nextDrop}">${timeLeft(nextDrop)}</b><a href="#/shop?c=unique-do" class="btn small solid">View</a></div></div>` : ""}
 
-    ${shelf("01 · The DO uniform", "Latest drop", featured, "#/shop", "Shop all pieces")}
+    ${shelf("01 · The DO uniform", "Latest drop", featured.filter(p => p.id !== spotlight?.id), "#/shop", "Shop all pieces")}
 
     <section class="do-value-strip" aria-label="The DO experience"><div class="wrap">
       <div><span>01</span><b>Curated drops</b><small>Focused collections, not endless clutter</small></div>
@@ -448,13 +435,13 @@
       <div class="pillars reveal">
         <div><span class="num">01</span><b>Premium cotton</b><p>Heavyweight fabrics that hold their shape wash after wash.</p></div>
         <div><span class="num">02</span><b>Limited runs</b><p>Every drop is numbered. When a size is gone, it's gone.</p></div>
-        <div><span class="num">03</span><b>One-of-one</b><p>Distinctive pieces made to feel individual.</p></div>
+        <div><span class="num">03</span><b>Thoughtful design</b><p>Clear details, considered finishes and purposeful design.</p></div>
         <div><span class="num">04</span><b>Desi by design</b><p>Designed in India, for the new generation.</p></div>
       </div>
     </div></section>
 
     <section class="section"><div class="wrap split">
-      <div class="reveal"><p class="eyebrow">04 · Make it yours</p><h2 class="display">Your store, your mood.</h2><p>${THEMES.length} colour themes and ${LAYOUTS.length} storefront layouts. Mix any palette with any layout, then see the Unique DO jacket preview respond to your colour choice.</p><div class="hero-actions"><button class="btn" data-open-style>Change the style</button><button class="btn ghost" data-surprise>Surprise me</button></div><p class="note" style="margin-top:12px">Tip: press <kbd>/</kbd> anywhere to search.</p></div>
+      <div class="reveal"><p class="eyebrow">04 · Make it yours</p><h2 class="display">Your store, your mood.</h2><p>${THEMES.length} colour themes and ${LAYOUTS.length} storefront layouts. Mix any palette with any layout, then preview your storefront in the colour choice you select.</p><div class="hero-actions"><button class="btn" data-open-style>Change the style</button><button class="btn ghost" data-surprise>Surprise me</button></div><p class="note" style="margin-top:12px">Tip: press <kbd>/</kbd> anywhere to search.</p></div>
       <img src="img/beyond.webp" alt="Beyond Fashion campaign artwork" loading="lazy" class="reveal theme-artwork" data-theme-artwork="beyond-fashion">
     </div></section>`;
   }
