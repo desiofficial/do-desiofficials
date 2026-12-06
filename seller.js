@@ -215,7 +215,7 @@
     const v = p || { name: "", category: CATEGORIES[0], price: "", mrp: "", image_url: "", back_image_url: "", description: "", stock_by_size: {} };
     return `<div class="sh-head"><div><p class="eyebrow">${p ? "Edit listing" : "Add listing"}</p><h1 class="h1">${p ? esc(p.name) : "New product"}</h1></div><a class="sh-btn ghost" href="#/listings">Cancel</a></div>
       ${p && p.review_status === "approved" ? `<div class="note">Saving changes to name, price, photo or description sends the listing back to DO review and hides it until approved. To change only stock, use <b>Stock</b> on the listings page.</div>` : ""}
-      <div class="listing-guide"><b>LIST A PRODUCT IN 3 STEPS</b><span>1. Add the product name, category and price.</span><span>2. Add one clear front photo (upload or paste an HTTPS image link).</span><span>3. Enter available sizes and stock, preview it, then send it to DO for review.</span><small>Only regular colour products are accepted here. Unique DO drops and auctions are managed separately by DO.</small></div><p class="note">No per-product listing fee. The ₹999 / 30-day store plan unlocks seller tools and themes; DO commission is 5% of each paid sale.</p>
+      <div class="listing-guide"><b>DO SMART LISTING STUDIO</b><span>1. Add clear product photos.</span><span>2. Enter the product name, category and accurate description.</span><span>3. Set price and stock, then review before submitting to DO.</span><small>Only regular colour products are accepted here. Unique DO drops and auctions are managed separately by DO.</small></div><p class="note">No per-product listing fee. The ₹999 / 30-day store plan unlocks seller tools and themes; DO commission is 5% of each paid sale.</p>
       <div class="editor">
         <form id="prodForm" class="sh-card grid2" novalidate>
           ${field("name", "Product name", v.name, 'required maxlength="120" placeholder="Oversized acid-wash tee"')}
@@ -365,7 +365,7 @@
     };
     f.addEventListener("input", () => { sync(); if (wizardStep === 4) updateReview(); }); sync();
     f.addEventListener("submit", async e => {
-      e.preventDefault(); showErrors(f);
+      e.preventDefault(); if (wizardStep !== 4) { toast("Complete the four listing steps before submitting.", true); return; } showErrors(f);
       const fd = Object.fromEntries(new FormData(f)); delete fd.front_upload; delete fd.back_upload; const stock = {};
       SIZES.forEach(sz => { const k = "stock_" + sz.replace(" ", "_"); stock[sz] = Number(fd[k] || 0); delete fd[k]; });
       const body = { ...fd, price: Number(fd.price), mrp: fd.mrp ? Number(fd.mrp) : null, stock_by_size: stock };
