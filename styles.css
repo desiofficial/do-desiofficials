@@ -4,19 +4,19 @@
 :root { --radius: 4px; --radius-lg: 10px; }
 :root,
 [data-theme="frequency"] {
-  --bg: #10110e;
-  --surface: #191a16;
-  --surface-2: #22241e;
-  --line: #34362e;
-  --text: #f1f0e9;
-  --muted: #a09f94;
-  --accent: #aab58b;
-  --accent-ink: #171910;
-  --accent-soft: rgba(170, 181, 139, 0.13);
-  --danger: #df7468;
-  --ok: #aab58b;
-  --hero-overlay: linear-gradient(90deg, rgba(16,17,14,.94) 0%, rgba(16,17,14,.62) 55%, rgba(16,17,14,.12) 100%);
-  --glow: none;
+  --bg: #0a0a0a;
+  --surface: #131313;
+  --surface-2: #1b1b1b;
+  --line: #2a2a2a;
+  --text: #f2f0eb;
+  --muted: #8f8c85;
+  --accent: #c6ff1a;
+  --accent-ink: #0a0a0a;
+  --accent-soft: rgba(198, 255, 26, 0.12);
+  --danger: #ff5a4f;
+  --ok: #c6ff1a;
+  --hero-overlay: linear-gradient(90deg, rgba(10,10,10,.92) 0%, rgba(10,10,10,.55) 55%, rgba(10,10,10,.1) 100%);
+  --glow: 0 0 40px rgba(198, 255, 26, 0.25);
   color-scheme: dark;
 }
 
