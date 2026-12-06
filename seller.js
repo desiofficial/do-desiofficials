@@ -149,6 +149,38 @@
       <div class="row center"><a class="sh-btn ghost" href="#/listings">See my listings</a><a class="sh-btn ghost" href="#/orders">See orders</a></div></section>`;
   }
 
+  /* ---------- DO Seller Intelligence: local insights from existing seller data ---------- */
+  function sellerIntelligence() {
+    const products = state.products || [], orders = state.orders || [];
+    const paid = orders.filter(o => o.payment_status === "paid" && o.order_status !== "cancelled");
+    const now = new Date(), months = [];
+    for (let offset = 5; offset >= 0; offset--) { const d = new Date(now.getFullYear(), now.getMonth() - offset, 1); months.push({ key: d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0"), label: d.toLocaleDateString("en-IN",{month:"short"}), total:0, orders:0 }); }
+    const monthMap = new Map(months.map(m => [m.key,m]));
+    paid.forEach(o => { const raw=String(o.created_at||""); const d=new Date(raw.replace(" ","T") + (/[zZ]|[+-]\d\d:?\d\d$/.test(raw)?"":"Z")); if(!Number.isNaN(d.getTime())) { const m=monthMap.get(d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")); if(m){m.total+=Number(o.seller_total||0);m.orders++;} } });
+    const maxMonth=Math.max(1,...months.map(m=>m.total));
+    const topProducts=[...products].sort((a,b)=>Number(b.units_sold||0)-Number(a.units_sold||0)).slice(0,4);
+    const live=products.filter(p=>p.review_status==="approved"&&p.status==="live");
+    const lowStock=live.map(p=>({...p,stockTotal:Object.values(p.stock_by_size||{}).reduce((n,v)=>n+Math.max(0,Number(v||0)),0)})).filter(p=>p.stockTotal<=5).sort((a,b)=>a.stockTotal-b.stockTotal);
+    const totalUnits=products.reduce((n,p)=>n+Number(p.units_sold||0),0);
+    const sumWindow=(days,older)=>paid.filter(o=>{const raw=String(o.created_at||"");const t=new Date(raw.replace(" ","T")+(/[zZ]|[+-]\d\d:?\d\d$/.test(raw)?"":"Z")).getTime();return Number.isFinite(t)&&t>=now.getTime()-older*86400000&&t<now.getTime()-days*86400000;}).reduce((n,o)=>n+Number(o.seller_total||0),0);
+    const recent30=sumWindow(0,30),prev30=sumWindow(30,60),trend=prev30>0?Math.round((recent30-prev30)/prev30*100):null;
+    const recentOrders=paid.filter(o=>{const raw=String(o.created_at||"");const t=new Date(raw.replace(" ","T")+(/[zZ]|[+-]\d\d:?\d\d$/.test(raw)?"":"Z")).getTime();return Number.isFinite(t)&&t>=now.getTime()-30*86400000;}).length;
+    const insight=[];
+    if(lowStock.length)insight.push({tone:"warn",title:"Restock opportunity",text:lowStock.length+" live product"+(lowStock.length===1?" has":"s have")+" five or fewer units. Check sizes before the next order.",href:"#/listings",action:"Review stock"});
+    if(topProducts[0]&&Number(topProducts[0].units_sold||0)>0)insight.push({tone:"good",title:"Your leading product",text:topProducts[0].name+" has sold "+Number(topProducts[0].units_sold)+" unit"+(Number(topProducts[0].units_sold)===1?"":"s")+". Keep its best-selling sizes available.",href:"#/listings",action:"View listings"});
+    const incomplete=live.filter(p=>!p.description||!p.back_image_url).length;
+    if(incomplete)insight.push({tone:"info",title:"Improve product pages",text:incomplete+" live listing"+(incomplete===1?" could":"s could")+" benefit from a fuller description or an extra product photo.",href:"#/listings",action:"Improve listings"});
+    if(!paid.length)insight.push({tone:"info",title:"Your first sale starts with discovery",text:"Share your live shop and product pages. Verified orders will reveal sales and product patterns here.",href:"#/listings",action:"View live products"});
+    const bars=months.map(m=>"<div class=\"si-bar-col\" title=\""+esc(m.label)+" · "+inr(m.total)+" · "+m.orders+" paid orders\"><b>"+(m.total?inr(m.total):"—")+"</b><span class=\"si-bar\"><i style=\"height:"+Math.max(m.total?5:0,Math.round(m.total/maxMonth*100))+"%\"></i></span><small>"+esc(m.label)+"</small></div>").join("");
+    const productsHtml=topProducts.length?topProducts.map((p,i)=>"<div class=\"si-product\"><span class=\"si-rank\">"+String(i+1).padStart(2,"0")+"</span><div class=\"si-product-info\"><b>"+esc(p.name)+"</b><small>"+esc(p.category||"Product")+" · "+Number(p.units_sold||0)+" sold</small></div><strong>"+Number(p.units_sold||0)+" <small>units</small></strong></div>").join(""):"<p class=\"muted sm\">Product performance will appear after sales.</p>";
+    const advice=insight.slice(0,3).map(x=>"<article class=\"si-signal "+x.tone+"\"><div><b>"+esc(x.title)+"</b><p>"+esc(x.text)+"</p></div><a href=\""+x.href+"\">"+esc(x.action)+" →</a></article>").join("");
+    return "<section class=\"sh-card seller-intel\"><div class=\"si-heading\"><div><p class=\"eyebrow\">DO SELLER INTELLIGENCE</p><h2>Know what is working.</h2><p class=\"muted sm\">Practical insights calculated from your existing listings and verified orders. No external analytics service.</p></div><span class=\"si-live\"><i></i> LIVE DATA</span></div>"+
+      "<div class=\"si-summary\"><div><small>PAID ORDERS · LAST 30 DAYS</small><b>"+recentOrders+"</b></div><div><small>SALES · LAST 30 DAYS</small><b>"+inr(recent30)+"</b><em class=\""+(trend===null?"":trend>=0?"up":"down")+"\">"+(trend===null?"Comparison building":(trend>=0?"+":"")+trend+"% vs previous 30 days")+"</em></div><div><small>UNITS SOLD · ALL TIME</small><b>"+totalUnits+"</b></div></div>"+
+      "<div class=\"si-grid\"><section class=\"si-panel\"><div class=\"si-panel-head\"><div><h3>Sales rhythm</h3><small>Verified sales · last 6 calendar months</small></div><b>"+inr(months.reduce((n,m)=>n+m.total,0))+"</b></div><div class=\"si-chart\">"+bars+"</div><p class=\"si-foot\">Based on the latest 300 orders available in Seller Hub. Empty months mean no recorded paid sales.</p></section>"+
+      "<section class=\"si-panel\"><div class=\"si-panel-head\"><div><h3>Products customers choose</h3><small>Ranked by units sold</small></div><a href=\"#/listings\">All products →</a></div><div class=\"si-products\">"+productsHtml+"</div></section></div>"+
+      "<div class=\"si-advice\"><div class=\"si-advice-title\"><span>DO</span><div><b>Action signals</b><small>Simple suggestions from your shop data</small></div></div><div class=\"si-signals\">"+advice+"</div></div>"+
+      "<p class=\"si-disclaimer\">Insights are descriptive, not sales forecasts. DO only uses seller data already available in your account.</p></section>";
+  }
   /* ---------- Dashboard ---------- */
   function dashboard() {
     const st = state.stats || {}, s = state.seller;
@@ -169,6 +201,7 @@
         <div class="kpi ${st.to_ship ? "warn" : ""}"><span>Orders to ship</span><b>${st.to_ship || 0}</b><small>${st.awaiting_payment || 0} awaiting payment</small></div>
         <div class="kpi"><span>Live listings</span><b>${st.live || 0}</b><small>${st.in_review || 0} in review · ${st.listings || 0} total</small></div>
       </div>
+      ${sellerIntelligence()}
       <div class="cols">
         <section class="sh-card"><h2>To do</h2>${todo.length ? `<ul class="todo">${todo.map(([t, h, a]) => `<li><span>${t}</span><a class="sh-btn ghost sm" href="${h}">${a}</a></li>`).join("")}</ul>` : `<p class="muted">All caught up. Nice.</p>`}</section>
         <section class="sh-card"><h2>Recent orders</h2>${recent.length ? `<ul class="mini">${recent.map(o => `<li><div><b>#${esc(o.id)}</b><small>${fmtDate(o.created_at)} · ${o.items.length} item${o.items.length > 1 ? "s" : ""}</small></div>${pill(o.payment_status === "paid" ? (o.fulfil_status || o.order_status) : o.payment_status)}<b>${inr(o.seller_total)}</b></li>`).join("")}</ul><a class="sh-link" href="#/orders">All orders →</a>` : `<p class="muted">No orders yet. Share your listings on WhatsApp and Instagram to get the first one.</p>`}</section>
