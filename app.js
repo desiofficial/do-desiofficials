@@ -78,10 +78,20 @@
   const firstName = () => (user?.name || "").split(" ")[0] || "member";
   const initials = n => String(n || "DO").split(/\s+/).map(x => x[0]).join("").slice(0, 2).toUpperCase();
 
-  /* Explore-first menu: category imagery is sourced from the live DO catalogue. */
-  function renderMenu() {
-    const here = location.hash || "#/";
-    const theme = THEMES.find(t => t.id === S.theme()) || THEMES[0];
+  /* Smart Menu — buyer, seller and member views share the original drawer content. */
+  let menuTab = "shop", menuMembership = null, menuMembershipLoaded = false, menuSeller = null, menuSellerLoading = false;
+  function menuLiveStrip() {
+    const next = catalog.filter(p => p.status === "live" && isAuction(p) && p.auctionEnd && new Date(p.auctionEnd) > new Date()).sort((a,b) => new Date(a.auctionEnd)-new Date(b.auctionEnd))[0];
+    const order = user?.latestOrder || user?.lastOrder || null;
+    const expiry = menuMembership?.membership?.expires_at;
+    const days = expiry ? Math.max(0, Math.ceil((new Date(expiry)-Date.now())/86400000)) : null;
+    const bits = [];
+    if (next) bits.push(`<a class="sm-live-item" href="#/p/${encodeURIComponent(next.id)}"><span class="sm-live-dot"></span><span>Next drop</span><b data-countdown="${esc(next.auctionEnd)}">${timeLeft(next.auctionEnd)}</b></a>`);
+    if (order && (order.id || order.order_id)) bits.push(`<a class="sm-live-item" href="#/account/orders"><span>Latest order</span><b>${esc(order.status || order.payment_status || "View update")}</b></a>`);
+    if (days !== null && menuMembership?.membership?.status === "ACTIVE") bits.push(`<a class="sm-live-item" href="#/account/membership"><span>Membership</span><b>${days} days left</b></a>`);
+    return bits.length ? `<div class="sm-live-strip" aria-label="Live DO updates">${bits.join("")}</div>` : "";
+  }
+  function menuCategories() {
     const live = catalog.filter(p => p.status === "live" && !isAuction(p));
     const categories = [...new Set(live.map(p => p.category).filter(Boolean))];
     const groups = [
@@ -105,29 +115,75 @@
         <b>${esc(category)}</b><small>${count} ${count === 1 ? "piece" : "pieces"}</small>
       </a>`;
     };
-    const utility = [
-      ["#/", "Home"], ["#/account", "My profile"], ["#/account/orders", "Orders & tracking"],
-      ["#/account/saved", "Saved"], ["#/themes", "Style & themes"], ["/seller.html", "Sell on DO"],
-      ["#/account/membership", "Membership"]
-    ];
-    $("#menuBody").innerHTML = `
-      <div class="menu-welcome"><div><p class="eyebrow">DESI OFFICIALS · EXPLORE</p><h2>Find your <span>DO.</span></h2><p>Collections, independent creations and everything that makes the DO experience.</p></div><span class="m-theme"><i></i>${esc(theme.name)} theme</span></div>
+    return categoryGroup.map((group,index) => `<details class="menu-category-group" ${index===0?"open":""}><summary><b>${esc(group.title)}</b><span>${group.items.length} categories</span><i aria-hidden="true">⌄</i></summary><div class="menu-category-grid">${group.items.map(tile).join("")}</div></details>`).join("") || '<p class="menu-empty">New collections are being prepared. Check back soon.</p>';
+  }
+  function menuShopPanel(here) {
+    const live = catalog.filter(p => p.status === "live" && !isAuction(p));
+    const creators = [...new Map(live.filter(p => p.sellerSlug && p.sellerName).map(p => [p.sellerSlug,p])).values()].slice(0,8);
+    const creatorsHtml = creators.length ? `<section class="sm-creators"><div class="menu-section-heading"><div><p class="eyebrow">INDEPENDENT LABELS</p><h3>Creators</h3></div><span>${creators.length} shops</span></div><div class="sm-creator-rail">${creators.map(p=>`<a class="sm-creator" href="#/shop/${encodeURIComponent(p.sellerSlug)}" data-close-panel><span>${esc(initials(p.sellerName))}</span><b>${esc(p.sellerName)}</b><small>Explore shop ↗</small></a>`).join("")}</div></section>` : "";
+    const utility = [["#/","Home"],["#/account","My profile"],["#/account/orders","Orders & tracking"],["#/account/saved","Saved"],["#/themes","Style & themes"],["/seller.html","Sell on DO"],["#/account/membership", "Membership"]];
+    return `
+      <label class="sm-search"><span aria-hidden="true">⌕</span><input id="smSearch" type="search" placeholder="Search products and collections" aria-label="Search DO products"><kbd>/</kbd></label>
+      <div class="sm-search-results" id="smSearchResults" aria-live="polite"></div>
+      <section class="sm-occasions" aria-label="Shop by occasion"><p class="eyebrow">SHOP BY MOMENT</p><div class="sm-chip-row">${["Festive","College","Gym","Night out","Gift"].map(v=>`<a href="#/shop?q=${encodeURIComponent(v)}" data-close-panel>${v}</a>`).join("")}</div></section>
+      ${creatorsHtml}
       <section class="menu-featured" aria-label="Featured destinations">
         <a class="menu-feature-tile menu-feature-unique" href="#/shop?c=unique-do" data-close-panel><span>LIMITED EDITION</span><b>Unique DO</b><small>One-of-one designs and live bids</small><em>Explore ↗</em></a>
         <a class="menu-feature-tile menu-feature-look" href="#/shop?s=new" data-close-panel><span>JUST RELEASED</span><b>New arrivals</b><small>See the latest pieces added to DO</small><em>Explore latest ↗</em></a>
       </section>
-      <section class="menu-catalog" aria-label="Shop by category">
-        <div class="menu-section-heading"><div><p class="eyebrow">THE COLLECTIONS</p><h3>Shop by category</h3></div><span>${categories.length} categories</span></div>
-        ${categoryGroup.map((group, index) => `<details class="menu-category-group" ${index === 0 ? "open" : ""}><summary><b>${esc(group.title)}</b><span>${group.items.length} categories</span><i aria-hidden="true">⌄</i></summary><div class="menu-category-grid">${group.items.map(tile).join("")}</div></details>`).join("")}
-        ${!categoryGroup.length ? '<p class="menu-empty">New collections are being prepared. Check back soon.</p>' : ""}
-      </section>
-      <section class="menu-quick-links" aria-label="Your DO and more">
-        <div class="menu-section-heading"><div><p class="eyebrow">YOUR DO</p><h3>Account & community</h3></div></div>
-        <div class="menu-link-grid">${utility.map(([href, label]) => `<a href="${href}" ${href === here ? 'aria-current="page"' : ""} data-close-panel><span>${esc(label)}</span><em>↗</em></a>`).join("")}</div>
-      </section>`;
-    $("#menuFoot").innerHTML = user
-      ? `<div class="m-user">${avatar(user, 36)}<div><b>${esc(user.name)}</b><span>${esc(user.email || user.memberId || "")}</span></div></div><button class="btn block" type="button" data-signout>Sign out</button>`
-      : `<button class="btn solid block" type="button" data-signin>Sign in / Create DO ID</button>`;
+      <section class="menu-catalog" aria-label="Shop by category"><div class="menu-section-heading"><div><p class="eyebrow">THE COLLECTIONS</p><h3>Shop by category</h3></div><span>${[...new Set(live.map(p=>p.category).filter(Boolean))].length} categories</span></div>${menuCategories()}</section>
+      <section class="menu-quick-links" aria-label="Your DO and more"><div class="menu-section-heading"><div><p class="eyebrow">EXPLORE DO</p><h3>More destinations</h3></div></div><div class="menu-link-grid">${utility.map(([href,label])=>`<a href="${href}" ${href===here?'aria-current="page"':""} data-close-panel><span>${esc(label)}</span><em>↗</em></a>`).join("")}</div></section>`;
+  }
+  function menuSellPanel() {
+    if (!user) return `<section class="sm-sell-start"><p class="eyebrow">INDEPENDENT ON DO</p><h3>Your label deserves<br>its own stage.</h3><p>Create a seller identity, list original products and build your own DO shop.</p><a class="btn solid block" href="/seller.html">Start selling on DO ↗</a></section>`;
+    if (menuSellerLoading) return '<p class="menu-empty" role="status">Checking your seller space…</p>';
+    if (!menuSeller || String(menuSeller.seller?.status||"").toLowerCase()!=="approved") return `<section class="sm-sell-start"><p class="eyebrow">INDEPENDENT ON DO</p><h3>Your label deserves<br>its own stage.</h3><p>Apply to become a DO seller and build your own shop.</p><a class="btn solid block" href="/seller.html">Start selling on DO ↗</a></section>`;
+    const s=menuSeller.seller||{}, stats=menuSeller.stats||{}, plan=menuSeller.plan||{};
+    const low=Number(stats.low_stock||stats.lowStock||0);
+    const days=plan.expires_at?Math.max(0,Math.ceil((new Date(plan.expires_at)-Date.now())/86400000)):null;
+    return `<section class="sm-seller-card"><div class="sm-seller-head"><div><p class="eyebrow">YOUR SELLER SPACE</p><h3>${esc(s.shop_name||"Your shop")}</h3></div><span class="sm-status">${esc(s.status||"pending")}</span></div><div class="sm-seller-stats"><div><b>${Number(stats.today_orders||stats.orders_today||0)}</b><small>Today's orders</small></div><div><b>${low}</b><small>Low-stock alerts</small></div><div><b>${days===null?"—":days}</b><small>Plan days left</small></div></div><p class="sm-seller-note">Shop status: ${esc(s.status||"pending")}</p><a class="btn solid block" href="/seller.html">Open Seller Hub ↗</a><a class="sm-add-product" href="/seller.html#/new">＋ Add product</a></section>`;
+  }
+  function menuMePanel() {
+    const membership=menuMembership?.membership||null;
+    const tier=membership?.level||membership?.membership_level||"DO Member";
+    const memberId=user?.memberId||user?.member_id||user?.do_id||"Your DO ID";
+    const name=user?.name||user?.fullName||"DO Member";
+    const utility=[["#/account/orders","Orders & tracking"],["#/account/saved","Saved items"],["#/account/membership", "Membership"]];
+    return user ? `<section class="sm-id-card"><div class="sm-id-top"><span class="sm-id-avatar">${esc(initials(name))}</span><div><p class="eyebrow">YOUR DIGITAL IDENTITY</p><h3>${esc(name)}</h3><small>${esc(memberId)}</small></div></div><div class="sm-id-tier"><span>MEMBERSHIP</span><b>${esc(tier)}</b></div></section><div class="sm-me-links">${utility.map(([href,label])=>`<a href="${href}" data-close-panel><span>${label}</span><em>↗</em></a>`).join("")}</div>` : `<section class="sm-sell-start"><p class="eyebrow">YOUR DO ID</p><h3>Your DO journey<br>starts here.</h3><p>Sign in to see your orders, saved pieces and membership.</p><button class="btn solid block" type="button" data-signin>Sign in / Create DO ID</button></section>`;
+  }
+  function menuPageStrip() {
+    const h=location.hash||"#/", product=h.startsWith("#/p/"), shop=h.startsWith("#/shop");
+    if(product) { const id=decodeURIComponent(h.slice(4).split("?")[0]), p=byId(id); return `<nav class="sm-page-strip" aria-label="Product page shortcuts"><a href="#product-description">Details</a>${p&&!isAuction(p)?'<a href="#product-sizes">Size</a>':""}<a href="#product-similar">Similar</a></nav>`; }
+    if(shop) return '<nav class="sm-page-strip" aria-label="Shop quick filters"><a href="#/shop?size=M">Size M</a><a href="#/shop?s=low">Price: low first</a><a href="#/shop?availability=stock">In stock</a></nav>';
+    return "";
+  }
+  function renderMenu(tab=menuTab) {
+    menuTab=tab;
+    const here=location.hash||"#/";
+    const theme=THEMES.find(t=>t.id===S.theme())||THEMES[0];
+    const live=catalog.filter(p=>p.status==="live"&&!isAuction(p));
+    const categories=[...new Set(live.map(p=>p.category).filter(Boolean))];
+    const utility=[["#/","Home"],["#/account","My profile"],["#/account/orders","Orders & tracking"],["#/account/saved","Saved"],["#/themes","Style & themes"],["/seller.html","Sell on DO"],["#/account/membership", "Membership"]];
+    const tabPanel=tab==="shop"?menuShopPanel(here):tab==="sell"?menuSellPanel():menuMePanel();
+    $("#menuBody").innerHTML=`
+      ${menuLiveStrip()}
+      <div class="menu-welcome"><div><p class="eyebrow">DESI OFFICIALS · EXPLORE</p><h2>Find your <span>DO.</span></h2><p>Collections, independent creations and everything that makes the DO experience.</p></div><span class="m-theme"><i></i>${esc(theme.name)} theme</span></div>
+      <div class="sm-tabs" role="tablist" aria-label="Menu sections">
+        <button type="button" role="tab" id="smTabShop" aria-controls="smTabPanel" aria-selected="${tab==="shop"}" tabindex="${tab==="shop"?0:-1}" data-menu-tab="shop">SHOP</button>
+        <button type="button" role="tab" id="smTabSell" aria-controls="smTabPanel" aria-selected="${tab==="sell"}" tabindex="${tab==="sell"?0:-1}" data-menu-tab="sell">SELL</button>
+        <button type="button" role="tab" id="smTabMe" aria-controls="smTabPanel" aria-selected="${tab==="me"}" tabindex="${tab==="me"?0:-1}" data-menu-tab="me">ME</button>
+      </div>
+      <div id="smTabPanel" role="tabpanel" aria-labelledby="smTab${tab[0].toUpperCase()+tab.slice(1)}">${tabPanel}</div>
+      ${menuPageStrip()}`;
+    $("#menuFoot").innerHTML=user? `<div class="m-user">${avatar(user,36)}<div><b>${esc(user.name||"DO Member")}</b><span>${esc(user.email||user.memberId||user.member_id||"")}</span></div></div><button class="btn block" type="button" data-signout>Sign out</button>`:`<button class="btn solid block" type="button" data-signin>Sign in / Create DO ID</button>`;
+    if(user&&!menuMembershipLoaded) { menuMembershipLoaded=true; S.membership().then(data=>{menuMembership=data;if($("#menuDrawer").classList.contains("open"))renderMenu(menuTab);}).catch(()=>{}); }
+  }
+  async function loadMenuSeller() {
+    if(menuSeller||menuSellerLoading||!user)return;
+    menuSellerLoading=true;renderMenu("sell");
+    try { const response=await fetch("/api/seller/me",{credentials:"same-origin",cache:"no-store",headers:{accept:"application/json"}}); if(response.ok) menuSeller=await response.json(); }
+    catch { menuSeller=null; }
+    finally { menuSellerLoading=false; if($("#menuDrawer").classList.contains("open")&&menuTab==="sell")renderMenu("sell"); }
   }
   $("#menuBtn").addEventListener("click", () => { renderMenu(); openPanel("#menuDrawer"); $("#menuBtn").setAttribute("aria-expanded", "true"); });
 
@@ -139,8 +195,32 @@
   $("#bagBtn").addEventListener("click", openBag);
   $("#styleBtn").addEventListener("click", openStyle);
   $("#scrim").addEventListener("click", closePanels);
-  document.addEventListener("keydown", e => { if (e.key === "Escape") { closePanels(); closeModal(); } });
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape") { closePanels(); closeModal(); return; }
+    const tab=e.target.closest?.("[data-menu-tab]");
+    if(tab && ["ArrowLeft","ArrowRight","Home","End"].includes(e.key)) {
+      e.preventDefault();
+      const tabs=$("#menuBody [data-menu-tab]"), i=tabs.indexOf(tab);
+      const next=e.key==="Home"?0:e.key==="End"?tabs.length-1:(i+(e.key==="ArrowRight"?1:tabs.length-1))%tabs.length;
+      tabs[next]?.focus(); tabs[next]?.click();
+    }
+  });
+  $("#menuBody").addEventListener("input", e => {
+    if(e.target.id!=="smSearch") return;
+    const q=e.target.value.trim().toLowerCase(), box=$("#smSearchResults");
+    if(!q){box.innerHTML="";return;}
+    const matches=catalog.filter(p=>p.status==="live"&&(p.name+" "+p.category+" "+(p.sellerName||"")).toLowerCase().includes(q)).slice(0,5);
+    box.innerHTML=matches.length?matches.map(p=>`<a href="#/p/${encodeURIComponent(p.id)}" data-close-panel><span>${esc(p.name)}</span><small>${S.inr(S.priceInfo(p).amount)}</small></a>`).join(""):'<p class="menu-empty">No matching pieces yet.</p>';
+  });
   document.addEventListener("click", e => {
+    const menuTabButton = e.target.closest("[data-menu-tab]");
+    if (menuTabButton) {
+      const tab = menuTabButton.dataset.menuTab;
+      renderMenu(tab);
+      if (tab === "sell") loadMenuSeller();
+      return;
+    }
+
     if (e.target.closest("[data-close-panel]")) closePanels();
     if (e.target.closest("[data-open-style]")) { e.preventDefault(); openStyle(); }
     if (e.target.closest("[data-open-bag]")) { e.preventDefault(); openBag(); }
@@ -591,11 +671,11 @@
         <h1 class="display">${esc(p.name)}</h1>
         <div class="pdp-price">${pi.label ? `<span class="note" style="display:block;font-size:12px;letter-spacing:.14em;text-transform:uppercase">${pi.label}</span>` : ""}${S.inr(pi.amount)}${auction && p.auctionEnd ? ` <span class="note">· ${timeLeft(p.auctionEnd)}</span>` : ""}</div>
         ${p.sellerName ? `<p class="sold-by big">Sold by ${p.sellerSlug ? `<a href="#/shop/${encodeURIComponent(p.sellerSlug)}"><b>${esc(p.sellerName)}</b></a>` : `<b>${esc(p.sellerName)}</b>`} · shipped by the seller, paid safely through DO</p>` : ""}
-        <p class="pdp-desc">${esc(p.description)}</p>
+        <p class="pdp-desc" id="product-description">${esc(p.description)}</p>
         <div class="pdp-social">${heart(p, true)}<button class="chip" data-share="${p.id}" data-via="wa"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16" aria-hidden="true"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3Zm0 1.6a7.4 7.4 0 1 1-3.8 13.8l-.3-.2-2.7.7.7-2.6-.2-.3A7.4 7.4 0 0 1 12 4.6Zm-3 3.6c-.2 0-.5 0-.7.3-.2.3-.9.9-.9 2.1s.9 2.4 1 2.6c.1.2 1.8 2.8 4.4 3.8 2.2.9 2.6.7 3.1.7.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.2-.2-.5-.3l-1.7-.8c-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6 6 0 0 1-3-2.6c-.2-.4.2-.3.6-1.1.1-.1 0-.3 0-.4l-.8-1.9c-.2-.5-.4-.4-.6-.4H9Z"/></svg>Share on WhatsApp</button><button class="chip" data-share="${p.id}">Copy link</button></div>
         ${auction ? bidPanel(p) : `
         <div><div style="display:flex;justify-content:space-between;margin-bottom:10px"><span class="eyebrow">Select size</span><span class="note" id="stockNote"></span></div>
-          <div class="size-grid" role="radiogroup" aria-label="Size">${sizes.map(s => { const n = Number(p.stock[s] || 0); return `<button class="size ${n > 0 && n <= 3 ? "low" : ""}" role="radio" aria-checked="false" aria-pressed="false" data-size="${esc(s)}" ${n > 0 ? "" : "disabled"}>${esc(s)}<small>${n > 0 ? (n <= 3 ? n + " left" : "In stock") : "Sold out"}</small></button>`; }).join("")}</div></div>
+          <div class="size-grid" id="product-sizes" role="radiogroup" aria-label="Size">${sizes.map(s => { const n = Number(p.stock[s] || 0); return `<button class="size ${n > 0 && n <= 3 ? "low" : ""}" role="radio" aria-checked="false" aria-pressed="false" data-size="${esc(s)}" ${n > 0 ? "" : "disabled"}>${esc(s)}<small>${n > 0 ? (n <= 3 ? n + " left" : "In stock") : "Sold out"}</small></button>`; }).join("")}</div></div>
         <details class="fit-finder"><summary>Not sure? Find my size</summary>
           <div class="fit-row"><input class="input" id="fh" type="number" inputmode="numeric" placeholder="Height cm" aria-label="Height in cm"><input class="input" id="fw" type="number" inputmode="numeric" placeholder="Weight kg" aria-label="Weight in kg"><button class="btn small" id="fitGo">Suggest</button></div>
           <p class="fit-result" id="fitOut">A quick guide for the DO relaxed fit.</p></details>
@@ -609,7 +689,7 @@
         </div>
       </div>
     </div>
-    ${related.length ? `<section class="section" style="border-top:1px solid var(--line);border-bottom:0"><div class="section-head"><div><p class="eyebrow">Complete the fit</p><h2 class="display" style="font-size:clamp(32px,4vw,52px)">Wear it with</h2></div></div>${grid(related)}</section>` : ""}
+    ${related.length ? `<section class="section" id="product-similar" style="border-top:1px solid var(--line);border-bottom:0"><div class="section-head"><div><p class="eyebrow">Complete the fit</p><h2 class="display" style="font-size:clamp(32px,4vw,52px)">Wear it with</h2></div></div>${grid(related)}</section>` : ""}
     </div>`;
   }
   function bindPdp(id) {
