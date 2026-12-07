@@ -2,7 +2,7 @@
 .sm-live-strip{display:flex;flex-wrap:wrap;gap:7px;padding:10px 0 14px;border-bottom:1px solid var(--line)}
 .sm-live-item{display:inline-flex;align-items:center;gap:7px;min-height:30px;padding:6px 10px;border:1px solid var(--line);border-radius:999px;color:var(--text);font-size:11px;text-decoration:none;background:var(--surface)}
 .sm-live-item b{color:var(--accent)}
-.sm-live-dot{width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 16%,transparent)}
+.sm-live-dot{width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px var(--surface-2)}
 .sm-tabs{position:sticky;top:0;z-index:4;display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:14px 0 18px;padding:5px;border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--bg)}
 .sm-tabs button{min-height:42px;border:0;border-radius:var(--radius);background:transparent;color:var(--muted);font:inherit;font-size:12px;font-weight:800;letter-spacing:.14em;cursor:pointer}
 .sm-tabs button[aria-selected=true]{background:var(--accent);color:var(--accent-ink)}
