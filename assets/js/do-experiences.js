@@ -92,6 +92,121 @@
     return section;
   }
 
+
+  function buildDOCompass() {
+    const section = make("section", "do-compass");
+    section.setAttribute("aria-labelledby", "do-compass-title");
+    const head = make("div", "do-compass-head");
+    const intro = make("div");
+    intro.append(make("p", "eyebrow", "DO / ROUTE COMPOSER"));
+    const title = make("h2", "", "Your route. Your rules.");
+    title.id = "do-compass-title";
+    intro.append(title, make("p", "do-compass-intro", "Shape a real shop search around what you want. The Compass only uses current DO catalogue filters — no account, tracking or personal details."));
+    head.append(intro, make("span", "do-compass-index", "02 / COMPOSE"));
+    section.append(head);
+
+    const form = make("form", "do-compass-form");
+    const collectionField = make("div", "do-compass-field");
+    const collectionLabel = make("label", "", "01 — COLLECTION");
+    collectionLabel.htmlFor = "doCompassCollection";
+    const collection = make("select");
+    collection.id = "doCompassCollection";
+    collection.name = "collection";
+    const all = make("option", "", "All live collections");
+    all.value = "all";
+    collection.append(all);
+    categoryLinks().forEach(item => {
+      const params = new URLSearchParams((item.href.split("?")[1] || "").split("#")[0]);
+      const value = params.get("c") || slug(item.label);
+      if (!value || [...collection.options].some(option => option.value === value)) return;
+      const option = make("option", "", item.label);
+      option.value = value;
+      collection.append(option);
+    });
+    collectionField.append(collectionLabel, collection);
+
+    const budgetField = make("div", "do-compass-field");
+    const budgetLabel = make("label", "", "02 — YOUR PRICE RANGE (₹)");
+    budgetLabel.htmlFor = "doCompassMin";
+    const budget = make("div", "do-compass-budget");
+    const min = make("input");
+    min.id = "doCompassMin";
+    min.name = "min";
+    min.type = "number";
+    min.min = "0";
+    min.step = "50";
+    min.inputMode = "numeric";
+    min.placeholder = "From ₹";
+    min.setAttribute("aria-label", "Minimum price in rupees");
+    const max = make("input");
+    max.id = "doCompassMax";
+    max.name = "max";
+    max.type = "number";
+    max.min = "0";
+    max.step = "50";
+    max.inputMode = "numeric";
+    max.placeholder = "Up to ₹";
+    max.setAttribute("aria-label", "Maximum price in rupees");
+    budget.append(min, max);
+    budgetField.append(budgetLabel, budget);
+
+    const sellerField = make("div", "do-compass-field");
+    const sellerLabel = make("label", "", "03 — WHO DO YOU WANT TO SHOP FROM?");
+    sellerLabel.htmlFor = "doCompassSeller";
+    const seller = make("select");
+    seller.id = "doCompassSeller";
+    seller.name = "source";
+    [["all", "DO + independent sellers"], ["do", "DO originals"], ["sellers", "Independent sellers"]].forEach(([value, label]) => {
+      const option = make("option", "", label);
+      option.value = value;
+      seller.append(option);
+    });
+    sellerField.append(sellerLabel, seller);
+
+    const availability = make("label", "do-compass-stock");
+    const stock = make("input");
+    stock.type = "checkbox";
+    stock.name = "availability";
+    stock.value = "stock";
+    const stockCopy = make("span", "", "Only show pieces currently marked in stock");
+    availability.append(stock, stockCopy);
+
+    const actions = make("div", "do-compass-actions");
+    const submit = make("button", "do-compass-submit", "BUILD MY ROUTE ↗");
+    submit.type = "submit";
+    const reset = make("button", "do-compass-reset", "RESET");
+    reset.type = "reset";
+    const status = make("p", "do-compass-status", "Your choices stay in this browser session only.");
+    status.setAttribute("role", "status");
+    actions.append(submit, reset);
+    form.append(collectionField, budgetField, sellerField, availability, actions, status);
+
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      const lower = min.value.trim() ? Number(min.value) : 0;
+      const upper = max.value.trim() ? Number(max.value) : 0;
+      if ((lower && lower < 0) || (upper && upper < 0) || (lower && upper && lower > upper)) {
+        status.textContent = "Check the price range: the minimum must not be higher than the maximum.";
+        (lower && upper && lower > upper ? max : min).focus();
+        return;
+      }
+      const params = new URLSearchParams();
+      if (collection.value !== "all") params.set("c", collection.value);
+      if (lower) params.set("min", String(Math.floor(lower)));
+      if (upper) params.set("max", String(Math.floor(upper)));
+      if (seller.value !== "all") params.set("source", seller.value);
+      if (stock.checked) params.set("availability", "stock");
+      params.set("s", "new");
+      status.textContent = "Your DO route is ready. Opening the live shop with these filters.";
+      location.hash = "#/shop" + (params.toString() ? "?" + params.toString() : "");
+    });
+    form.addEventListener("reset", () => {
+      status.textContent = "Compass reset. Choose a new route.";
+    });
+    section.append(form);
+    return section;
+  }
+
   function buildExperienceHub() {
     const section = make("section", "do-era-hub");
     section.setAttribute("aria-label", "DO shopping experiences");
@@ -128,9 +243,11 @@
     const discovery = app.querySelector(".do-discovery");
     if (!discovery || app.querySelector("#do-era-experiences")) return;
     const mood = buildDiscovery();
+    const compass = buildDOCompass();
     const hub = buildExperienceHub();
     discovery.insertAdjacentElement("afterend", mood);
-    mood.insertAdjacentElement("afterend", hub);
+    mood.insertAdjacentElement("afterend", compass);
+    compass.insertAdjacentElement("afterend", hub);
   }
 
   const observer = new MutationObserver(() => enhanceHome());
