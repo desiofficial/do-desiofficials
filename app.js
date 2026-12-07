@@ -121,7 +121,7 @@
     const live = catalog.filter(p => p.status === "live" && !isAuction(p));
     const creators = [...new Map(live.filter(p => p.sellerSlug && p.sellerName).map(p => [p.sellerSlug,p])).values()].slice(0,8);
     const creatorsHtml = creators.length ? `<section class="sm-creators"><div class="menu-section-heading"><div><p class="eyebrow">INDEPENDENT LABELS</p><h3>Creators</h3></div><span>${creators.length} shops</span></div><div class="sm-creator-rail">${creators.map(p=>`<a class="sm-creator" href="#/shop/${encodeURIComponent(p.sellerSlug)}" data-close-panel><span>${esc(initials(p.sellerName))}</span><b>${esc(p.sellerName)}</b><small>Explore shop ↗</small></a>`).join("")}</div></section>` : "";
-    const utility = [["#/","Home"],["#/account","My profile"],["#/account/orders","Orders & tracking"],["#/account/saved","Saved"],["#/themes","Style & themes"],["/seller.html","Sell on DO"],["#/account/membership","Membership"]];
+    const utility = [["#/","Home"],["#/account","My profile"],["#/account/orders","Orders & tracking"],["#/account/saved","Saved"],["#/themes","Style & themes"],["/seller.html","Sell on DO"],["#/account/membership", "Membership"]];
     return `
       <label class="sm-search"><span aria-hidden="true">⌕</span><input id="smSearch" type="search" placeholder="Search products and collections" aria-label="Search DO products"><kbd>/</kbd></label>
       <div class="sm-search-results" id="smSearchResults" aria-live="polite"></div>
@@ -148,7 +148,7 @@
     const tier=membership?.level||membership?.membership_level||"DO Member";
     const memberId=user?.memberId||user?.member_id||user?.do_id||"Your DO ID";
     const name=user?.name||user?.fullName||"DO Member";
-    const utility=[["#/account/orders","Orders & tracking"],["#/account/saved","Saved items"],["#/account/membership","Membership"]];
+    const utility=[["#/account/orders","Orders & tracking"],["#/account/saved","Saved items"],["#/account/membership", "Membership"]];
     return user ? `<section class="sm-id-card"><div class="sm-id-top"><span class="sm-id-avatar">${esc(initials(name))}</span><div><p class="eyebrow">YOUR DIGITAL IDENTITY</p><h3>${esc(name)}</h3><small>${esc(memberId)}</small></div></div><div class="sm-id-tier"><span>MEMBERSHIP</span><b>${esc(tier)}</b></div></section><div class="sm-me-links">${utility.map(([href,label])=>`<a href="${href}" data-close-panel><span>${label}</span><em>↗</em></a>`).join("")}</div>` : `<section class="sm-sell-start"><p class="eyebrow">YOUR DO ID</p><h3>Your DO journey<br>starts here.</h3><p>Sign in to see your orders, saved pieces and membership.</p><button class="btn solid block" type="button" data-signin>Sign in / Create DO ID</button></section>`;
   }
   function menuPageStrip() {
@@ -163,7 +163,7 @@
     const theme=THEMES.find(t=>t.id===S.theme())||THEMES[0];
     const live=catalog.filter(p=>p.status==="live"&&!isAuction(p));
     const categories=[...new Set(live.map(p=>p.category).filter(Boolean))];
-    const utility=[["#/","Home"],["#/account","My profile"],["#/account/orders","Orders & tracking"],["#/account/saved","Saved"],["#/themes","Style & themes"],["/seller.html","Sell on DO"],["#/account/membership","Membership"]];
+    const utility=[["#/","Home"],["#/account","My profile"],["#/account/orders","Orders & tracking"],["#/account/saved","Saved"],["#/themes","Style & themes"],["/seller.html","Sell on DO"],["#/account/membership", "Membership"]];
     const tabPanel=tab==="shop"?menuShopPanel(here):tab==="sell"?menuSellPanel():menuMePanel();
     $("#menuBody").innerHTML=`
       ${menuLiveStrip()}
