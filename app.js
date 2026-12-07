@@ -131,8 +131,6 @@
   }
   $("#menuBtn").addEventListener("click", () => { renderMenu(); openPanel("#menuDrawer"); $("#menuBtn").setAttribute("aria-expanded", "true"); });
 
-  $("#menuBtn").addEventListener("click", () => { renderMenu(); openPanel("#menuDrawer"); $("#menuBtn").setAttribute("aria-expanded", "true"); });
-
   /* ---------- Panels (bag, style) ---------- */
   function openPanel(id) { closePanels(); $(id).classList.add("open"); $("#scrim").classList.add("open"); $(id).setAttribute("aria-hidden", "false"); }
   function closePanels() { $$(".drawer").forEach(d => { d.classList.remove("open"); d.setAttribute("aria-hidden", "true"); }); $("#scrim").classList.remove("open"); $("#menuBtn")?.setAttribute("aria-expanded", "false"); closeAcctMenu(); }
