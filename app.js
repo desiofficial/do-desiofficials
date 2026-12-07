@@ -137,7 +137,7 @@
   function menuSellPanel() {
     if (!user) return `<section class="sm-sell-start"><p class="eyebrow">INDEPENDENT ON DO</p><h3>Your label deserves<br>its own stage.</h3><p>Create a seller identity, list original products and build your own DO shop.</p><a class="btn solid block" href="/seller.html">Start selling on DO ↗</a></section>`;
     if (menuSellerLoading) return '<p class="menu-empty" role="status">Checking your seller space…</p>';
-    if (!menuSeller) return `<section class="sm-sell-start"><p class="eyebrow">SELLER SPACE</p><h3>Bring your label<br>to DO.</h3><p>Open Seller Hub to apply or manage your shop.</p><a class="btn solid block" href="/seller.html">Open Seller Hub ↗</a></section>`;
+    if (!menuSeller || String(menuSeller.seller?.status||"").toLowerCase()!=="approved") return `<section class="sm-sell-start"><p class="eyebrow">INDEPENDENT ON DO</p><h3>Your label deserves<br>its own stage.</h3><p>Apply to become a DO seller and build your own shop.</p><a class="btn solid block" href="/seller.html">Start selling on DO ↗</a></section>`;
     const s=menuSeller.seller||{}, stats=menuSeller.stats||{}, plan=menuSeller.plan||{};
     const low=Number(stats.low_stock||stats.lowStock||0);
     const days=plan.expires_at?Math.max(0,Math.ceil((new Date(plan.expires_at)-Date.now())/86400000)):null;
