@@ -153,8 +153,8 @@
   }
   function menuPageStrip() {
     const h=location.hash||"#/", product=h.startsWith("#/p/"), shop=h.startsWith("#/shop");
-    if(product) return '<nav class="sm-page-strip" aria-label="Product page shortcuts"><a href="#product-details">Details</a><a href="#product-size">Size</a><a href="#product-reviews">Reviews</a><a href="#/shop">Similar</a></nav>';
-    if(shop) return '<nav class="sm-page-strip" aria-label="Shop quick filters"><a href="#/shop?size=M">Size</a><a href="#/shop?sort=price-low">Price</a><a href="#/shop?stock=in">In stock</a></nav>';
+    if(product) return '<nav class="sm-page-strip" aria-label="Product page shortcuts"><a href="#product-description">Details</a><a href="#product-sizes">Size</a><a href="#product-similar">Similar</a></nav>';
+    if(shop) return '<nav class="sm-page-strip" aria-label="Shop quick filters"><a href="#/shop?size=M">Size M</a><a href="#/shop?s=low">Price: low first</a><a href="#/shop?availability=stock">In stock</a></nav>';
     return "";
   }
   function renderMenu(tab=menuTab) {
@@ -195,8 +195,32 @@
   $("#bagBtn").addEventListener("click", openBag);
   $("#styleBtn").addEventListener("click", openStyle);
   $("#scrim").addEventListener("click", closePanels);
-  document.addEventListener("keydown", e => { if (e.key === "Escape") { closePanels(); closeModal(); } });
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape") { closePanels(); closeModal(); return; }
+    const tab=e.target.closest?.("[data-menu-tab]");
+    if(tab && ["ArrowLeft","ArrowRight","Home","End"].includes(e.key)) {
+      e.preventDefault();
+      const tabs=$("#menuBody [data-menu-tab]"), i=tabs.indexOf(tab);
+      const next=e.key==="Home"?0:e.key==="End"?tabs.length-1:(i+(e.key==="ArrowRight"?1:tabs.length-1))%tabs.length;
+      tabs[next]?.focus(); tabs[next]?.click();
+    }
+  });
+  $("#menuBody").addEventListener("input", e => {
+    if(e.target.id!=="smSearch") return;
+    const q=e.target.value.trim().toLowerCase(), box=$("#smSearchResults");
+    if(!q){box.innerHTML="";return;}
+    const matches=catalog.filter(p=>p.status==="live"&&(p.name+" "+p.category+" "+(p.sellerName||"")).toLowerCase().includes(q)).slice(0,5);
+    box.innerHTML=matches.length?matches.map(p=>`<a href="#/p/${encodeURIComponent(p.id)}" data-close-panel><span>${esc(p.name)}</span><small>${S.inr(S.priceInfo(p).amount)}</small></a>`).join(""):'<p class="menu-empty">No matching pieces yet.</p>';
+  });
   document.addEventListener("click", e => {
+    const menuTabButton = e.target.closest("[data-menu-tab]");
+    if (menuTabButton) {
+      const tab = menuTabButton.dataset.menuTab;
+      renderMenu(tab);
+      if (tab === "sell") loadMenuSeller();
+      return;
+    }
+
     if (e.target.closest("[data-close-panel]")) closePanels();
     if (e.target.closest("[data-open-style]")) { e.preventDefault(); openStyle(); }
     if (e.target.closest("[data-open-bag]")) { e.preventDefault(); openBag(); }
@@ -647,11 +671,11 @@
         <h1 class="display">${esc(p.name)}</h1>
         <div class="pdp-price">${pi.label ? `<span class="note" style="display:block;font-size:12px;letter-spacing:.14em;text-transform:uppercase">${pi.label}</span>` : ""}${S.inr(pi.amount)}${auction && p.auctionEnd ? ` <span class="note">· ${timeLeft(p.auctionEnd)}</span>` : ""}</div>
         ${p.sellerName ? `<p class="sold-by big">Sold by ${p.sellerSlug ? `<a href="#/shop/${encodeURIComponent(p.sellerSlug)}"><b>${esc(p.sellerName)}</b></a>` : `<b>${esc(p.sellerName)}</b>`} · shipped by the seller, paid safely through DO</p>` : ""}
-        <p class="pdp-desc">${esc(p.description)}</p>
+        <p class="pdp-desc" id="product-description">${esc(p.description)}</p>
         <div class="pdp-social">${heart(p, true)}<button class="chip" data-share="${p.id}" data-via="wa"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16" aria-hidden="true"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3Zm0 1.6a7.4 7.4 0 1 1-3.8 13.8l-.3-.2-2.7.7.7-2.6-.2-.3A7.4 7.4 0 0 1 12 4.6Zm-3 3.6c-.2 0-.5 0-.7.3-.2.3-.9.9-.9 2.1s.9 2.4 1 2.6c.1.2 1.8 2.8 4.4 3.8 2.2.9 2.6.7 3.1.7.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.2-.2-.5-.3l-1.7-.8c-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6 6 0 0 1-3-2.6c-.2-.4.2-.3.6-1.1.1-.1 0-.3 0-.4l-.8-1.9c-.2-.5-.4-.4-.6-.4H9Z"/></svg>Share on WhatsApp</button><button class="chip" data-share="${p.id}">Copy link</button></div>
         ${auction ? bidPanel(p) : `
         <div><div style="display:flex;justify-content:space-between;margin-bottom:10px"><span class="eyebrow">Select size</span><span class="note" id="stockNote"></span></div>
-          <div class="size-grid" role="radiogroup" aria-label="Size">${sizes.map(s => { const n = Number(p.stock[s] || 0); return `<button class="size ${n > 0 && n <= 3 ? "low" : ""}" role="radio" aria-checked="false" aria-pressed="false" data-size="${esc(s)}" ${n > 0 ? "" : "disabled"}>${esc(s)}<small>${n > 0 ? (n <= 3 ? n + " left" : "In stock") : "Sold out"}</small></button>`; }).join("")}</div></div>
+          <div class="size-grid" id="product-sizes" role="radiogroup" aria-label="Size">${sizes.map(s => { const n = Number(p.stock[s] || 0); return `<button class="size ${n > 0 && n <= 3 ? "low" : ""}" role="radio" aria-checked="false" aria-pressed="false" data-size="${esc(s)}" ${n > 0 ? "" : "disabled"}>${esc(s)}<small>${n > 0 ? (n <= 3 ? n + " left" : "In stock") : "Sold out"}</small></button>`; }).join("")}</div></div>
         <details class="fit-finder"><summary>Not sure? Find my size</summary>
           <div class="fit-row"><input class="input" id="fh" type="number" inputmode="numeric" placeholder="Height cm" aria-label="Height in cm"><input class="input" id="fw" type="number" inputmode="numeric" placeholder="Weight kg" aria-label="Weight in kg"><button class="btn small" id="fitGo">Suggest</button></div>
           <p class="fit-result" id="fitOut">A quick guide for the DO relaxed fit.</p></details>
@@ -665,7 +689,7 @@
         </div>
       </div>
     </div>
-    ${related.length ? `<section class="section" style="border-top:1px solid var(--line);border-bottom:0"><div class="section-head"><div><p class="eyebrow">Complete the fit</p><h2 class="display" style="font-size:clamp(32px,4vw,52px)">Wear it with</h2></div></div>${grid(related)}</section>` : ""}
+    ${related.length ? `<section class="section" id="product-similar" style="border-top:1px solid var(--line);border-bottom:0"><div class="section-head"><div><p class="eyebrow">Complete the fit</p><h2 class="display" style="font-size:clamp(32px,4vw,52px)">Wear it with</h2></div></div>${grid(related)}</section>` : ""}
     </div>`;
   }
   function bindPdp(id) {
