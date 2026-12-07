@@ -176,7 +176,7 @@
     submit.type = "submit";
     const reset = make("button", "do-compass-reset", "RESET");
     reset.type = "reset";
-    const status = make("p", "do-compass-status", "Your choices stay in this browser session only.");
+    const status = make("p", "do-compass-status", "Nothing is saved. Filters apply only when you open the shop.");
     status.setAttribute("role", "status");
     actions.append(submit, reset);
     form.append(collectionField, budgetField, sellerField, availability, actions, status);
@@ -216,10 +216,10 @@
 
     const grid = make("div", "do-era-feature-grid");
     const features = [
-      { number: "02", tag: "CREATE", title: "Custom Studio", copy: "Design a personal garment concept with your DO account.", href: "/custom-studio.html", action: "CREATE YOUR DESIGN ↗", className: "studio" },
-      { number: "03", tag: "LIMITED RELEASES", title: "Drop Radar", copy: "Track the Unique DO collection and discover limited releases listed by DO.", href: "#/shop?c=unique-do", action: "VIEW UNIQUE DO ↗", className: "radar" },
-      { number: "04", tag: "YOUR IDENTITY", title: "DO ID Passport", copy: "Open your account for orders, saved pieces and available membership options.", href: "#/account", action: "OPEN MY DO ID ↗", className: "passport" },
-      { number: "05", tag: "INDEPENDENT CREATORS", title: "Creator Market", copy: "Discover independent seller listings or learn how to open a store on DO.", href: "#/shop?source=sellers", action: "DISCOVER SELLERS ↗", className: "market" }
+      { number: "03", tag: "CREATE", title: "Custom Studio", copy: "Design a personal garment concept with your DO account.", href: "/custom-studio.html", action: "CREATE YOUR DESIGN ↗", className: "studio" },
+      { number: "04", tag: "LIMITED RELEASES", title: "Drop Radar", copy: "Track the Unique DO collection and discover limited releases listed by DO.", href: "#/shop?c=unique-do", action: "VIEW UNIQUE DO ↗", className: "radar" },
+      { number: "05", tag: "YOUR IDENTITY", title: "DO ID Passport", copy: "Open your account for orders, saved pieces and available membership options.", href: "#/account", action: "OPEN MY DO ID ↗", className: "passport" },
+      { number: "06", tag: "INDEPENDENT CREATORS", title: "Creator Market", copy: "Discover independent seller listings or learn how to open a store on DO.", href: "#/shop?source=sellers", action: "DISCOVER SELLERS ↗", className: "market" }
     ];
 
     features.forEach(feature => {
