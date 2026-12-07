@@ -79,7 +79,7 @@
   const initials = n => String(n || "DO").split(/\s+/).map(x => x[0]).join("").slice(0, 2).toUpperCase();
 
   /* Smart Menu — buyer, seller and member views share the original drawer content. */
-  let menuTab = "shop", menuMembership = null, menuSeller = null, menuSellerLoading = false;
+  let menuTab = "shop", menuMembership = null, menuMembershipLoaded = false, menuSeller = null, menuSellerLoading = false;
   function menuLiveStrip() {
     const next = catalog.filter(p => p.status === "live" && isAuction(p) && p.auctionEnd && new Date(p.auctionEnd) > new Date()).sort((a,b) => new Date(a.auctionEnd)-new Date(b.auctionEnd))[0];
     const order = user?.latestOrder || user?.lastOrder || null;
@@ -176,7 +176,7 @@
       <div id="smTabPanel" role="tabpanel" aria-labelledby="smTab${tab[0].toUpperCase()+tab.slice(1)}">${tabPanel}</div>
       ${menuPageStrip()}`;
     $("#menuFoot").innerHTML=user? `<div class="m-user">${avatar(user,36)}<div><b>${esc(user.name||"DO Member")}</b><span>${esc(user.email||user.memberId||user.member_id||"")}</span></div></div><button class="btn block" type="button" data-signout>Sign out</button>`:`<button class="btn solid block" type="button" data-signin>Sign in / Create DO ID</button>`;
-    if(user&&!menuMembership) S.membership().then(data=>{menuMembership=data;if($("#menuDrawer").classList.contains("open"))renderMenu(menuTab);}).catch(()=>{});
+    if(user&&!menuMembershipLoaded) { menuMembershipLoaded=true; S.membership().then(data=>{menuMembership=data;if($("#menuDrawer").classList.contains("open"))renderMenu(menuTab);}).catch(()=>{}); }
   }
   async function loadMenuSeller() {
     if(menuSeller||menuSellerLoading||!user)return;
