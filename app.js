@@ -409,134 +409,85 @@
   /* ---------- Pages ---------- */
   function home() {
     const live = catalog.filter(p => p.status === "live");
-    const featured = live.filter(p => !isAuction(p)).slice(0, 8);
+    const featured = live.filter(p => !isAuction(p)).slice(0, 4);
     const unique = live.find(isAuction);
-    const cats = [...new Set(live.map(p => p.category).filter(Boolean))].filter(category => slug(category) !== "unique-do");
-    const categoryTiles = cats.map((category, i) => {
+    const cats = [...new Set(live.filter(p => !isAuction(p)).map(p => p.category).filter(Boolean))]
+      .filter(category => slug(category) !== "unique-do");
+    const categoryTiles = cats.slice(0, 6).map((category, i) => {
       const items = live.filter(p => p.category === category && !isAuction(p));
       const image = items.find(p => p.image)?.image || "";
-      const symbols = ["◈","◉","✦","⌁","▧","✳","◇"];
-      return `<a class="category-tile category-image-tile" href="#/shop?c=${encodeURIComponent(slug(category))}" aria-label="Explore ${esc(category)}, ${items.length} products">
-        <span class="category-image-wrap">${image ? `<img src="${esc(image)}" alt="" loading="lazy" decoding="async">` : `<span class="category-symbol">${symbols[i % symbols.length]}</span>`}</span>
-        <b>${esc(category)}</b><small>${items.length} ${items.length === 1 ? "piece" : "pieces"}</small>
+      return `<a class="do-lane" href="#/shop?c=${encodeURIComponent(slug(category))}" aria-label="Explore ${esc(category)}, ${items.length} products">
+        <span class="do-lane-image">${image ? `<img src="${esc(image)}" alt="" loading="lazy" decoding="async">` : `<span class="do-lane-placeholder">${String(i + 1).padStart(2, "0")}</span>`}</span>
+        <span class="do-lane-meta"><b>${esc(category)}</b><small>${items.length} ${items.length === 1 ? "piece" : "pieces"}</small></span>
+        <span class="do-lane-arrow" aria-hidden="true">↗</span>
       </a>`;
-    });
-    const lay = S.layout();
-    const nextDrop = unique?.auctionEnd || new Date(Date.now() + 3 * 864e5).toISOString();
-    const spotlight = featured[0] || null;
-    const shelf = (eyebrow, title, items, href = "#/shop", linkText = "View all") => items.length ? `
-      <section class="section do-shelf">
-        <div class="wrap">
-          <div class="section-head"><div><p class="eyebrow">${eyebrow}</p><h2 class="display">${title}</h2></div><a class="shelf-link" href="${href}">${linkText} <span aria-hidden="true">↗</span></a></div>
-          <div class="product-rail" aria-label="${title}">${items.map(card).join("")}</div>
-        </div>
-      </section>` : "";
+    }).join("");
+    const productCards = featured.length ? grid(featured) : `<div class="do-empty-state"><b>The next selection is taking shape.</b><span>New pieces will appear here as soon as they go live.</span></div>`;
+    const nextDrop = unique?.auctionEnd || "";
     return `
-    <section class="hero do-cover" aria-label="DO signature cover">
+    <section class="hero do-cover do-next-hero" aria-label="DO opening campaign">
       <div class="cover-art" aria-hidden="true"><img src="/assets/images/do-cover.png" alt="" fetchpriority="high" decoding="async"></div>
-      <div class="wrap cover-content">
-        <p class="eyebrow">${user ? `Welcome back, ${esc(firstName())} · ${esc(user.memberId || "DO ID active")}` : "DESI OFFICIALS · THE NEW FORM"}</p>
-        <h1 class="display">Beyond <span>fashion.</span></h1>
-        <p class="lede">Don't follow the drop. Become it. Limited streetwear, one-of-one designs and a new uniform for people who move differently.</p>
-        <div class="hero-actions"><a class="btn solid" href="#/shop">Explore the collection <span aria-hidden="true">↗</span></a>${user ? '<a class="btn" href="#/account">My DO ID</a>' : '<button class="btn" data-signin>Sign in / Create DO ID</button>'}</div>
-        <div class="hero-meta"><div><b>${live.length}</b><span>Pieces live</span></div><div><b>${cats.length}</b><span>Collections</span></div><div><b>UPI</b><span>Checkout options</span></div></div>
+      <div class="wrap cover-content do-next-hero-content">
+        <div class="do-issue-line"><span>DESI OFFICIALS / INDEPENDENT CULTURE</span><span>THE DO INDEX · 001</span></div>
+        <p class="eyebrow">A different point of view</p>
+        <h1 class="display">Make room<br>for <span>different.</span></h1>
+        <p class="lede">Personal style. Independent ideas. Pieces with a point of view. Find your way into the DO universe.</p>
+        <div class="hero-actions">
+          <a class="btn solid" href="#/shop">Explore the selection <span aria-hidden="true">↗</span></a>
+          <a class="btn do-outline-btn" href="#/lookbook">See the visual stories <span aria-hidden="true">↗</span></a>
+        </div>
+        <div class="do-hero-foot"><span>01 — DISCOVER</span><span>${live.length} live ${live.length === 1 ? "piece" : "pieces"}</span><span>SCROLL TO EXPLORE ↓</span></div>
+      </div>
+      <span class="do-hero-side-label" aria-hidden="true">DESIGNED TO BE YOURS · INDIA</span>
+    </section>
+
+    <section class="do-lanes-section" aria-labelledby="do-lanes-title">
+      <div class="wrap">
+        <div class="do-section-heading">
+          <div><p class="eyebrow">Find your direction</p><h2 id="do-lanes-title">Enter by <em>instinct.</em></h2></div>
+          <a href="#/shop" class="do-text-link">Browse everything <span>↗</span></a>
+        </div>
+        <div class="do-lanes-grid">
+          <a class="do-lane do-lane-all" href="#/shop">
+            <span class="do-lane-image"><span class="do-lane-all-mark">DO<span>®</span></span></span>
+            <span class="do-lane-meta"><b>Everything</b><small>Explore the full edit</small></span><span class="do-lane-arrow" aria-hidden="true">↗</span>
+          </a>
+          ${categoryTiles || `<div class="do-empty-state"><b>Collections are on the way.</b><span>Check the full shop for available pieces.</span></div>`}
+        </div>
       </div>
     </section>
-    <div class="ticker" aria-hidden="true"><div class="ticker-track">${Array(2).fill(["Beyond fashion", "✳", "Limited drops", "✳", "Till infinite", "✳", "Made in India", "✳", "Enter the frequency", "✳"].map(t => `<span>${t}</span>`).join("")).join("")}</div></div>
 
-    <section class="do-discovery" aria-label="Shop by collection"><div class="wrap">
-      <div class="discovery-head"><div><p class="eyebrow">Find your frequency</p><h2>Explore DO</h2></div><a href="#/shop">All pieces <span aria-hidden="true">↗</span></a></div>
-      <div class="category-rail">
-        <a class="category-tile category-all" href="#/shop"><span class="category-symbol">✳</span><b>Shop all</b><small>Every live piece</small></a>
-        <a class="category-tile" href="#/shop?c=unique-do"><span class="category-symbol">◇</span><b>Unique DO</b><small>One of one</small></a>
-        ${categoryTiles.join("")}
-        <a class="category-tile" href="#/lookbook"><span class="category-symbol">▤</span><b>Lookbook</b><small>Campaign stories</small></a>
-      </div>
-    </div></section>
-
-    ${spotlight ? `<section class="do-editorial" aria-label="The DO edit">
-      <div class="wrap do-editorial-grid">
-        <a class="do-editorial-image" href="#/p/${encodeURIComponent(spotlight.id)}" aria-label="View ${esc(spotlight.name)}"><img src="${esc(spotlight.image)}" alt="${esc(spotlight.name)}" loading="lazy"></a>
-        <div class="do-editorial-copy"><p class="eyebrow">The DO edit · In rotation now</p><h2 class="display">Less noise.<br><span>More identity.</span></h2><p class="do-editorial-note">A closer look at a piece from the current DO collection.</p><div class="do-editorial-product"><div><b>${esc(spotlight.name)}</b><small>${esc(spotlight.category)}</small></div><strong>${S.priceHTML(spotlight)}</strong></div><a class="btn" href="#/p/${encodeURIComponent(spotlight.id)}">View this piece ↗</a></div>
-      </div>
-    </section>` : ""}
-
-    ${lay === "hype" ? `<div class="drop-timer"><div class="wrap"><span class="eyebrow">Unique DO auction closes in</span><b data-countdown="${nextDrop}">${timeLeft(nextDrop)}</b><a href="#/shop?c=unique-do" class="btn small solid">View</a></div></div>` : ""}
-
-    ${shelf("01 · The DO uniform", "Latest drop", featured.filter(p => p.id !== spotlight?.id), "#/shop", "Shop all pieces")}
-
-    <section class="do-value-strip" aria-label="The DO experience"><div class="wrap">
-      <div><span>01</span><b>Curated drops</b><small>Focused collections, not endless clutter</small></div>
-      <div><span>02</span><b>Clear product details</b><small>Choose your piece and size with confidence</small></div>
-      <div><span>03</span><b>Your DO ID</b><small>Keep your account, orders and saved pieces together</small></div>
-    </div></section>
-
-    <section class="section unique-home"><div class="wrap split">
-      ${uniqueStage(unique, "reveal")}
-      <div class="reveal"><p class="eyebrow">02 · Limited edition · Member access</p><h2 class="display">Not everyone gets a <span class="accent">Unique DO.</span></h2>
-        <p>${unique ? esc(unique.description) : "One-of-one pieces for DO ID holders. The next Unique DO drop is on the way."}</p>
-        ${unique ? `<div class="hero-meta" style="margin:0 0 28px"><div><b>${S.inr(S.priceInfo(unique).amount)}</b><span>${S.priceInfo(unique).label}</span></div><div><b>${unique.bidCount || 0}</b><span>Bids</span></div><div><b data-countdown="${esc(unique.auctionEnd || "")}">${unique.auctionEnd ? timeLeft(unique.auctionEnd) : "Open"}</b><span>Closes in</span></div></div><a class="btn solid" href="#/p/${encodeURIComponent(unique.id)}">Discover this piece →</a>` : `<a class="btn solid" href="#/account/membership">Get my DO ID →</a>`}
-      </div>
-    </div></section>
-
-    <section class="section"><div class="wrap">
-      <div class="section-head"><div><p class="eyebrow">03 · Why DO</p><h2 class="display">Built to stand out</h2></div></div>
-      <div class="pillars reveal">
-        <div><span class="num">01</span><b>Premium cotton</b><p>Heavyweight fabrics that hold their shape wash after wash.</p></div>
-        <div><span class="num">02</span><b>Limited runs</b><p>Every drop is numbered. When a size is gone, it's gone.</p></div>
-        <div><span class="num">03</span><b>Thoughtful design</b><p>Clear details, considered finishes and purposeful design.</p></div>
-        <div><span class="num">04</span><b>Desi by design</b><p>Designed in India, for the new generation.</p></div>
-      </div>
-    </div></section>
-
-    <section class="section"><div class="wrap split">
-      <div class="reveal"><p class="eyebrow">04 · Make it yours</p><h2 class="display">Your store, your mood.</h2><p>${THEMES.length} colour themes and ${LAYOUTS.length} storefront layouts. Mix any palette with any layout, then preview your storefront in the colour choice you select.</p><div class="hero-actions"><button class="btn" data-open-style>Change the style</button><button class="btn ghost" data-surprise>Surprise me</button></div><p class="note" style="margin-top:12px">Tip: press <kbd>/</kbd> anywhere to search.</p></div>
-      <img src="img/beyond.webp" alt="Beyond Fashion campaign artwork" loading="lazy" class="reveal theme-artwork" data-theme-artwork="beyond-fashion">
-    </div></section>`;
-  }
-
-  function shop(params) {
-    const cats = [...new Set(catalog.map(p => p.category))];
-    const c = params.get("c") || "all"; const q = (params.get("q") || "").trim().toLowerCase(); const sort = params.get("s") || "new";
-    const availability = params.get("availability") || "all";
-    const source = params.get("source") || "all";
-    const size = params.get("size") || "all";
-    const minPrice = Math.max(0, Number(params.get("min") || 0));
-    const maxPrice = Math.max(0, Number(params.get("max") || 0));
-    const sizeOptions = ["XS", "S", "M", "L", "XL", "XXL", "One Size"].filter(value => catalog.some(p => Number(p.stock?.[value] || 0) > 0));
-    const matchesQuery = p => !q || (p.name + " " + p.category + " " + p.description + " " + (p.sellerName || "")).toLowerCase().includes(q);
-    const pr = p => S.priceInfo(p).amount;
-    let list = catalog.filter(p =>
-      (c === "all" || slug(p.category) === c) &&
-      matchesQuery(p) &&
-      (availability !== "stock" || S.totalStock(p) > 0) &&
-      (source === "all" || (source === "do" ? !p.sellerName : !!p.sellerName)) &&
-      (size === "all" || Number(p.stock?.[size] || 0) > 0) &&
-      (!minPrice || pr(p) >= minPrice) &&
-      (!maxPrice || pr(p) <= maxPrice)
-    );
-    const cmp = { new: (a, b) => String(b.createdAt).localeCompare(String(a.createdAt)), low: (a, b) => pr(a) - pr(b), high: (a, b) => pr(b) - pr(a), stock: (a, b) => S.totalStock(b) - S.totalStock(a) }[sort];
-    list.sort(cmp);
-    const link = (k, v) => { const p = new URLSearchParams(params); if (v === "all" || v === "") p.delete(k); else p.set(k, v); const s = p.toString(); return "#/shop" + (s ? "?" + s : ""); };
-    return `<section class="section" style="padding-top:48px"><div class="wrap">
-      <div class="section-head"><div><p class="eyebrow">Shop</p><h2 class="display">All products</h2></div><p data-shop-count>${list.length} ${list.length === 1 ? "piece" : "pieces"}${c !== "all" ? " in " + esc(cats.find(x => slug(x) === c) || c) : ""}</p></div>
-      <div class="toolbar">
-        <div class="chips" role="group" aria-label="Filter by collection">
-          <a class="chip" href="${link("c", "all")}" aria-pressed="${c === "all"}">All</a>
-          ${cats.map(x => `<a class="chip" href="${link("c", slug(x))}" aria-pressed="${c === slug(x)}">${esc(x)}</a>`).join("")}
+    <section class="do-current-section" aria-labelledby="do-current-title">
+      <div class="wrap">
+        <div class="do-section-heading">
+          <div><p class="eyebrow">Selected for right now</p><h2 id="do-current-title">The current <em>frequency.</em></h2></div>
+          <a href="#/shop" class="do-text-link">View all pieces <span>↗</span></a>
         </div>
-        <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr-only">Search</span><input id="q" type="search" placeholder="Search hoodies, joggers…" value="${esc(params.get("q") || "")}"></label>
-        <label><span class="sr-only">Availability</span><select class="sort" id="availabilityFilter" aria-label="Availability"><option value="all" ${availability === "all" ? "selected" : ""}>All availability</option><option value="stock" ${availability === "stock" ? "selected" : ""}>In stock only</option></select></label>
-        <label><span class="sr-only">Seller</span><select class="sort" id="sourceFilter" aria-label="Seller"><option value="all" ${source === "all" ? "selected" : ""}>All sellers</option><option value="do" ${source === "do" ? "selected" : ""}>DO originals</option><option value="sellers" ${source === "sellers" ? "selected" : ""}>Independent sellers</option></select></label>
-        <label><span class="sr-only">Size</span><select class="sort" id="sizeFilter" aria-label="Available size"><option value="all" ${size === "all" ? "selected" : ""}>All sizes</option>${sizeOptions.map(value => `<option value="${esc(value)}" ${size === value ? "selected" : ""}>Size ${esc(value)}</option>`).join("")}</select></label>
-        <label><span class="sr-only">Minimum price in rupees</span><input class="sort price-filter" id="minPriceFilter" type="number" min="0" inputmode="numeric" placeholder="Min ₹" aria-label="Minimum price" value="${minPrice || ""}"></label>
-        <label><span class="sr-only">Maximum price in rupees</span><input class="sort price-filter" id="maxPriceFilter" type="number" min="0" inputmode="numeric" placeholder="Max ₹" aria-label="Maximum price" value="${maxPrice || ""}"></label>
-        <label><span class="sr-only">Sort</span><select class="sort" id="sort">
-          <option value="new" ${sort === "new" ? "selected" : ""}>Newest</option><option value="low" ${sort === "low" ? "selected" : ""}>Price: low to high</option><option value="high" ${sort === "high" ? "selected" : ""}>Price: high to low</option><option value="stock" ${sort === "stock" ? "selected" : ""}>Most in stock</option></select></label>
+        <div class="do-current-grid">${productCards}</div>
       </div>
-      <div class="shop-results" id="shopResults">${list.length ? grid(list) : `<div class="empty"><b>Nothing matches that yet</b>Try another word or <a href="#/shop" class="accent">clear the filters</a>.</div>`}</div>
-    </div></section>`;
+    </section>
+
+    <section class="do-unique-section" aria-labelledby="do-unique-title">
+      <div class="wrap do-unique-layout">
+        <div class="do-unique-visual">${uniqueStage(unique, "reveal")}</div>
+        <div class="do-unique-copy">
+          <p class="eyebrow">A separate kind of drop / 01 of 01</p>
+          <h2 id="do-unique-title" class="display">Made to be<br><span>unrepeatable.</span></h2>
+          <p>${unique ? esc(unique.description || "A singular DO release. Explore the details and make your move.") : "Unique DO is where limited ideas become singular pieces. The next release will appear here when it is ready."}</p>
+          ${unique ? `<div class="do-unique-data"><div><b>${S.inr(S.priceInfo(unique).amount)}</b><small>${S.priceInfo(unique).label}</small></div><div><b>${unique.bidCount || 0}</b><small>Bids placed</small></div><div><b data-countdown="${esc(nextDrop)}">${nextDrop ? timeLeft(nextDrop) : "Open"}</b><small>Time remaining</small></div></div><a class="btn solid" href="#/p/${encodeURIComponent(unique.id)}">Enter Unique DO ↗</a>` : `<a class="btn solid" href="#/shop?c=unique-do">Explore Unique DO ↗</a>`}
+        </div>
+      </div>
+    </section>
+
+    <section class="do-maker-section" aria-labelledby="do-maker-title">
+      <div class="wrap do-maker-panel">
+        <div><p class="eyebrow">Open platform / Independent sellers</p><h2 id="do-maker-title" class="display">Your work deserves<br><em>its own space.</em></h2></div>
+        <div class="do-maker-action"><p>Bring your products to a store built for discovery. Create a seller identity, publish your pieces and grow at your own pace.</p><a class="btn solid" href="/seller.html">Build your seller space ↗</a></div>
+        <span class="do-maker-index" aria-hidden="true">DO / OPEN</span>
+      </div>
+    </section>`;
   }
+
   function bindShop(params) {
     const q = $("#q");
     let t;
