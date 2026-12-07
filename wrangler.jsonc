@@ -63,7 +63,7 @@
   "r2_buckets": [
     {
       "binding": "DO_MEDIA",
-      "bucket_name": "do-product-media-test",
+      "bucket_name": "do-product-media",
       "preview_bucket_name": "do-product-media-test"
     }
   ]
