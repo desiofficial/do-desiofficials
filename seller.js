@@ -122,7 +122,7 @@
   function bindApply() {
     const f = $("#applyForm"); if (!f) return;
     f.addEventListener("submit", async e => {
-      e.preventDefault(); showErrors(f);
+      e.preventDefault(); if (wizardStep !== 4) { toast("Complete the four listing steps before submitting.", true); return; } showErrors(f);
       if (!f.elements.agree.checked) { toast("Please confirm you sell original products.", true); return; }
       if (f.elements.accept_terms && !f.elements.accept_terms.checked) { toast("Please accept the DO Terms & Conditions.", true); return; }
       const body = Object.fromEntries(new FormData(f)); delete body.agree;
@@ -149,6 +149,38 @@
       <div class="row center"><a class="sh-btn ghost" href="#/listings">See my listings</a><a class="sh-btn ghost" href="#/orders">See orders</a></div></section>`;
   }
 
+  /* ---------- DO Seller Intelligence: local insights from existing seller data ---------- */
+  function sellerIntelligence() {
+    const products = state.products || [], orders = state.orders || [];
+    const paid = orders.filter(o => o.payment_status === "paid" && o.order_status !== "cancelled");
+    const now = new Date(), months = [];
+    for (let offset = 5; offset >= 0; offset--) { const d = new Date(now.getFullYear(), now.getMonth() - offset, 1); months.push({ key: d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0"), label: d.toLocaleDateString("en-IN",{month:"short"}), total:0, orders:0 }); }
+    const monthMap = new Map(months.map(m => [m.key,m]));
+    paid.forEach(o => { const raw=String(o.created_at||""); const d=new Date(raw.replace(" ","T") + (/[zZ]|[+-]\d\d:?\d\d$/.test(raw)?"":"Z")); if(!Number.isNaN(d.getTime())) { const m=monthMap.get(d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")); if(m){m.total+=Number(o.seller_total||0);m.orders++;} } });
+    const maxMonth=Math.max(1,...months.map(m=>m.total));
+    const topProducts=[...products].sort((a,b)=>Number(b.units_sold||0)-Number(a.units_sold||0)).slice(0,4);
+    const live=products.filter(p=>p.review_status==="approved"&&p.status==="live");
+    const lowStock=live.map(p=>({...p,stockTotal:Object.values(p.stock_by_size||{}).reduce((n,v)=>n+Math.max(0,Number(v||0)),0)})).filter(p=>p.stockTotal<=5).sort((a,b)=>a.stockTotal-b.stockTotal);
+    const totalUnits=products.reduce((n,p)=>n+Number(p.units_sold||0),0);
+    const sumWindow=(days,older)=>paid.filter(o=>{const raw=String(o.created_at||"");const t=new Date(raw.replace(" ","T")+(/[zZ]|[+-]\d\d:?\d\d$/.test(raw)?"":"Z")).getTime();return Number.isFinite(t)&&t>=now.getTime()-older*86400000&&t<now.getTime()-days*86400000;}).reduce((n,o)=>n+Number(o.seller_total||0),0);
+    const recent30=sumWindow(0,30),prev30=sumWindow(30,60),trend=prev30>0?Math.round((recent30-prev30)/prev30*100):null;
+    const recentOrders=paid.filter(o=>{const raw=String(o.created_at||"");const t=new Date(raw.replace(" ","T")+(/[zZ]|[+-]\d\d:?\d\d$/.test(raw)?"":"Z")).getTime();return Number.isFinite(t)&&t>=now.getTime()-30*86400000;}).length;
+    const insight=[];
+    if(lowStock.length)insight.push({tone:"warn",title:"Restock opportunity",text:lowStock.length+" live product"+(lowStock.length===1?" has":"s have")+" five or fewer units. Check sizes before the next order.",href:"#/listings",action:"Review stock"});
+    if(topProducts[0]&&Number(topProducts[0].units_sold||0)>0)insight.push({tone:"good",title:"Your leading product",text:topProducts[0].name+" has sold "+Number(topProducts[0].units_sold)+" unit"+(Number(topProducts[0].units_sold)===1?"":"s")+". Keep its best-selling sizes available.",href:"#/listings",action:"View listings"});
+    const incomplete=live.filter(p=>!p.description||!p.back_image_url).length;
+    if(incomplete)insight.push({tone:"info",title:"Improve product pages",text:incomplete+" live listing"+(incomplete===1?" could":"s could")+" benefit from a fuller description or an extra product photo.",href:"#/listings",action:"Improve listings"});
+    if(!paid.length)insight.push({tone:"info",title:"Your first sale starts with discovery",text:"Share your live shop and product pages. Verified orders will reveal sales and product patterns here.",href:"#/listings",action:"View live products"});
+    const bars=months.map(m=>"<div class=\"si-bar-col\" title=\""+esc(m.label)+" · "+inr(m.total)+" · "+m.orders+" paid orders\"><b>"+(m.total?inr(m.total):"—")+"</b><span class=\"si-bar\"><i style=\"height:"+Math.max(m.total?5:0,Math.round(m.total/maxMonth*100))+"%\"></i></span><small>"+esc(m.label)+"</small></div>").join("");
+    const productsHtml=topProducts.length?topProducts.map((p,i)=>"<div class=\"si-product\"><span class=\"si-rank\">"+String(i+1).padStart(2,"0")+"</span><div class=\"si-product-info\"><b>"+esc(p.name)+"</b><small>"+esc(p.category||"Product")+" · "+Number(p.units_sold||0)+" sold</small></div><strong>"+Number(p.units_sold||0)+" <small>units</small></strong></div>").join(""):"<p class=\"muted sm\">Product performance will appear after sales.</p>";
+    const advice=insight.slice(0,3).map(x=>"<article class=\"si-signal "+x.tone+"\"><div><b>"+esc(x.title)+"</b><p>"+esc(x.text)+"</p></div><a href=\""+x.href+"\">"+esc(x.action)+" →</a></article>").join("");
+    return "<section class=\"sh-card seller-intel\"><div class=\"si-heading\"><div><p class=\"eyebrow\">DO SELLER INTELLIGENCE</p><h2>Know what is working.</h2><p class=\"muted sm\">Practical insights calculated from your existing listings and verified orders. No external analytics service.</p></div><span class=\"si-live\"><i></i> LIVE DATA</span></div>"+
+      "<div class=\"si-summary\"><div><small>PAID ORDERS · LAST 30 DAYS</small><b>"+recentOrders+"</b></div><div><small>SALES · LAST 30 DAYS</small><b>"+inr(recent30)+"</b><em class=\""+(trend===null?"":trend>=0?"up":"down")+"\">"+(trend===null?"Comparison building":(trend>=0?"+":"")+trend+"% vs previous 30 days")+"</em></div><div><small>UNITS SOLD · ALL TIME</small><b>"+totalUnits+"</b></div></div>"+
+      "<div class=\"si-grid\"><section class=\"si-panel\"><div class=\"si-panel-head\"><div><h3>Sales rhythm</h3><small>Verified sales · last 6 calendar months</small></div><b>"+inr(months.reduce((n,m)=>n+m.total,0))+"</b></div><div class=\"si-chart\">"+bars+"</div><p class=\"si-foot\">Based on the latest 300 orders available in Seller Hub. Empty months mean no recorded paid sales.</p></section>"+
+      "<section class=\"si-panel\"><div class=\"si-panel-head\"><div><h3>Products customers choose</h3><small>Ranked by units sold</small></div><a href=\"#/listings\">All products →</a></div><div class=\"si-products\">"+productsHtml+"</div></section></div>"+
+      "<div class=\"si-advice\"><div class=\"si-advice-title\"><span>DO</span><div><b>Action signals</b><small>Simple suggestions from your shop data</small></div></div><div class=\"si-signals\">"+advice+"</div></div>"+
+      "<p class=\"si-disclaimer\">Insights are descriptive, not sales forecasts. DO only uses seller data already available in your account.</p></section>";
+  }
   /* ---------- Dashboard ---------- */
   function dashboard() {
     const st = state.stats || {}, s = state.seller;
@@ -169,6 +201,7 @@
         <div class="kpi ${st.to_ship ? "warn" : ""}"><span>Orders to ship</span><b>${st.to_ship || 0}</b><small>${st.awaiting_payment || 0} awaiting payment</small></div>
         <div class="kpi"><span>Live listings</span><b>${st.live || 0}</b><small>${st.in_review || 0} in review · ${st.listings || 0} total</small></div>
       </div>
+      ${sellerIntelligence()}
       <div class="cols">
         <section class="sh-card"><h2>To do</h2>${todo.length ? `<ul class="todo">${todo.map(([t, h, a]) => `<li><span>${t}</span><a class="sh-btn ghost sm" href="${h}">${a}</a></li>`).join("")}</ul>` : `<p class="muted">All caught up. Nice.</p>`}</section>
         <section class="sh-card"><h2>Recent orders</h2>${recent.length ? `<ul class="mini">${recent.map(o => `<li><div><b>#${esc(o.id)}</b><small>${fmtDate(o.created_at)} · ${o.items.length} item${o.items.length > 1 ? "s" : ""}</small></div>${pill(o.payment_status === "paid" ? (o.fulfil_status || o.order_status) : o.payment_status)}<b>${inr(o.seller_total)}</b></li>`).join("")}</ul><a class="sh-link" href="#/orders">All orders →</a>` : `<p class="muted">No orders yet. Share your listings on WhatsApp and Instagram to get the first one.</p>`}</section>
@@ -215,24 +248,96 @@
     const v = p || { name: "", category: CATEGORIES[0], price: "", mrp: "", image_url: "", back_image_url: "", description: "", stock_by_size: {} };
     return `<div class="sh-head"><div><p class="eyebrow">${p ? "Edit listing" : "Add listing"}</p><h1 class="h1">${p ? esc(p.name) : "New product"}</h1></div><a class="sh-btn ghost" href="#/listings">Cancel</a></div>
       ${p && p.review_status === "approved" ? `<div class="note">Saving changes to name, price, photo or description sends the listing back to DO review and hides it until approved. To change only stock, use <b>Stock</b> on the listings page.</div>` : ""}
-      <div class="listing-guide"><b>LIST A PRODUCT IN 3 STEPS</b><span>1. Add the product name, category and price.</span><span>2. Add one clear front photo (upload or paste an HTTPS image link).</span><span>3. Enter available sizes and stock, preview it, then send it to DO for review.</span><small>Only regular colour products are accepted here. Unique DO drops and auctions are managed separately by DO.</small></div><p class="note">No per-product listing fee. The ₹999 / 30-day store plan unlocks seller tools and themes; DO commission is 5% of each paid sale.</p>
+      <div class="listing-guide"><b>DO SMART LISTING STUDIO</b><span>1. Add clear product photos.</span><span>2. Enter the product name, category and accurate description.</span><span>3. Set price and stock, then review before submitting to DO.</span><small>Only regular colour products are accepted here. Unique DO drops and auctions are managed separately by DO.</small></div><p class="note">No per-product listing fee. The ₹999 / 30-day store plan unlocks seller tools and themes; DO commission is 5% of each paid sale.</p>
       <div class="editor">
         <form id="prodForm" class="sh-card grid2" novalidate>
           ${field("name", "Product name", v.name, 'required maxlength="120" placeholder="Oversized acid-wash tee"')}
           <label class="fld"><span>Category</span><select name="category">${CATEGORIES.map(c => `<option ${c === v.category ? "selected" : ""}>${c}</option>`).join("")}</select><small class="err" data-err="category"></small></label>
           ${field("price", "Selling price (₹)", v.price, 'required type="number" min="49" max="200000" step="1" inputmode="numeric"', "What the buyer pays.")}
           ${field("mrp", "MRP (₹, optional)", v.mrp || "", 'type="number" min="49" step="1" inputmode="numeric"', "Shows a strike-through and % off.")}
-          <label class="fld full"><span>Front photo · required</span><input name="image_url" value="${esc(v.image_url)}" required placeholder="Paste HTTPS link or upload a front photo" inputmode="url"><input class="file-input" type="file" name="front_upload" accept="image/jpeg,image/png,image/webp,image/avif"><small class="hint" data-upload-status="front">Choose a JPG, PNG, WebP or AVIF photo (max 8 MB), or paste an HTTPS image link.</small><small class="err" data-err="image_url"></small></label>
+          <label class="fld full"><span>Front photo · required</span><input name="image_url" value="${esc(v.image_url)}" required placeholder="Paste HTTPS link or upload a front photo" inputmode="url"><input class="file-input" type="file" name="front_upload" accept="image/jpeg,image/png,image/webp,image/avif"><div class="camera-tools"><button class="sh-btn ghost sm" type="button" id="cameraStart">Use live camera</button><button class="sh-btn ghost sm" type="button" id="cameraCapture" disabled>Capture photo</button><button class="sh-btn ghost sm" type="button" id="cameraStop" disabled>Stop camera</button></div><video id="sellerCamera" class="seller-camera" autoplay muted playsinline hidden></video><small class="hint" data-upload-status="front">Choose a JPG, PNG, WebP or AVIF photo (max 8 MB), paste an HTTPS image link, or capture a live photo. Camera starts only after you tap Use live camera.</small><small class="err" data-err="image_url"></small></label>
           <label class="fld full"><span>Back photo · optional, recommended for spin preview</span><input name="back_image_url" value="${esc(v.back_image_url || "")}" placeholder="Paste HTTPS link or upload a back photo" inputmode="url"><input class="file-input" type="file" name="back_upload" accept="image/jpeg,image/png,image/webp,image/avif"><small class="hint" data-upload-status="back">Optional: add a back photo for a second product view. One clear front photo is enough to submit.</small><small class="err" data-err="back_image_url"></small></label>
           <label class="fld full"><span>Description</span><textarea name="description" rows="4" maxlength="4000" placeholder="Fabric, GSM, fit, wash care…">${esc(v.description)}</textarea></label>
           <fieldset class="fld full"><legend>Stock by size</legend><div class="sizes">${SIZES.map(sz => `<label><span>${sz}</span><input type="number" min="0" max="9999" step="1" name="stock_${sz.replace(" ", "_")}" value="${Number((v.stock_by_size || {})[sz] || 0)}"></label>`).join("")}</div><small class="err" data-err="stock"></small></fieldset>
-          <div class="full row"><button class="sh-btn" type="submit">${p ? "Save and send for review" : "Send for DO review"}</button><span class="muted sm">${(state.seller?.commission_pct ?? 5)}% DO commission · you earn <b id="earn">—</b> per piece</span></div>
+          <div class="full row"><button class="sh-btn" type="submit">${p ? "Save and send for review" : "Send for DO review"}</button><div class="seller-price-breakdown full" aria-live="polite"><span>Estimated per-sale breakdown</span><strong id="earn">—</strong><small id="commissionPreview">Enter a selling price to see the 5% DO commission and your estimated amount.</small><small>Estimate only · excludes applicable taxes, shipping and other costs.</small></div></div>
         </form>
         <aside class="preview"><p class="eyebrow">Buyer preview</p><div class="turn-preview" id="sellerTurn"><img id="turnPreviewImage" src="${esc(v.image_url)}" alt="Front view preview"><div class="turn-controls"><button type="button" data-turn-side="front" aria-pressed="true">Front</button><button type="button" data-turn-side="back" aria-pressed="false" ${v.back_image_url ? "" : "disabled"}>Back</button></div><small>Buyer preview · check the front and optional back photo before submitting</small></div><div class="pcard"><div class="pimg"><img id="pvImg" alt="" src="${esc(v.image_url)}" onerror="this.style.visibility='hidden'" onload="this.style.visibility='visible'"></div><div class="pbody"><small id="pvCat">${esc(v.category)}</small><b id="pvName">${esc(v.name || "Product name")}</b><span class="by">by ${esc(state.seller?.shop_name || "")}</span><span id="pvPrice" class="pprice"></span></div></div></aside>
       </div>`;
   }
   function bindEditor(p) {
     const f = $("#prodForm"); if (!f) return;
+    // Reorganise the existing, validated form into a guided four-step flow.
+    const getField = name => f.elements[name]?.closest(".fld");
+    const nameField=getField("name"), categoryField=getField("category"), priceField=getField("price"), mrpField=getField("mrp");
+    const frontField=getField("image_url"), backField=getField("back_image_url"), descriptionField=getField("description");
+    const stockField=f.querySelector("fieldset.fld");
+    const submitRow=f.querySelector(".full.row");
+    const submitButton=submitRow?.querySelector('button[type="submit"]');
+    const priceBreakdown=submitRow?.querySelector(".seller-price-breakdown");
+    const wizard=document.createElement("div");
+    wizard.className="listing-wizard full";
+    wizard.id="listingWizard";
+    wizard.innerHTML='<div class="wizard-progress"><div class="wizard-track"><i id="wizardProgress"></i></div><div class="wizard-steps"><span class="is-active" data-wizard-label="1"><b>01</b><small>Photos</small></span><span data-wizard-label="2"><b>02</b><small>Details</small></span><span data-wizard-label="3"><b>03</b><small>Price &amp; stock</small></span><span data-wizard-label="4"><b>04</b><small>Review</small></span></div></div>';
+    const panels=[1,2,3,4].map(n=>{const el=document.createElement("section");el.className="listing-step full";el.dataset.stepPanel=String(n);if(n!==1)el.hidden=true;return el;});
+    panels[0].innerHTML='<div class="wizard-intro"><p class="eyebrow">Step 01 / Visuals</p><h2>Show the product clearly</h2><p class="muted">Start with a clean front photo. A back photo is optional.</p></div>';
+    panels[1].innerHTML='<div class="wizard-intro"><p class="eyebrow">Step 02 / Identity</p><h2>Give it a clear identity</h2><p class="muted">Use a clear name and only describe details you can confirm.</p></div>';
+    panels[2].innerHTML='<div class="wizard-intro"><p class="eyebrow">Step 03 / Commercial details</p><h2>Set price and availability</h2><p class="muted">Check what buyers pay and the sizes you can fulfil.</p></div>';
+    panels[3].innerHTML='<div class="wizard-intro"><p class="eyebrow">Step 04 / Final check</p><h2>Ready for DO review?</h2><p class="muted">Check your details before submitting. Your product is not live until approved by DO.</p></div><div class="wizard-review full" id="listingReview" aria-live="polite"></div><div class="note full">By submitting, you confirm that the product details, photos, price and stock are accurate and that you have permission to use the images.</div>';
+    [frontField,backField].forEach(el=>el&&panels[0].append(el));
+    [nameField,categoryField,descriptionField].forEach(el=>el&&panels[1].append(el));
+    [priceField,mrpField,stockField,priceBreakdown].forEach(el=>el&&panels[2].append(el));
+    if(submitButton)panels[3].append(submitButton);
+    if(submitRow)submitRow.remove();
+    const actions=document.createElement("div");
+    actions.className="wizard-actions full";
+    actions.innerHTML='<button class="sh-btn ghost" type="button" id="wizardBack" disabled>Back</button><span id="wizardStepText" class="muted sm">Step 1 of 4</span><button class="sh-btn" type="button" id="wizardNext">Continue</button>';
+    wizard.append(...panels);
+    f.prepend(wizard,actions);
+    let wizardStep=1;
+    const labels=$$("[data-wizard-label]",wizard), progress=$("#wizardProgress",wizard);
+    const stepValid=step=>{
+      if(step===1&&!f.elements.image_url.value.trim()){showErrors(f,{image_url:"Add a clear front photo before continuing."});toast("Add the front product photo first.",true);return false;}
+      if(step===2&&!f.elements.name.value.trim()){showErrors(f,{name:"Enter a product name."});f.elements.name.focus();return false;}
+      if(step===3){
+        const price=Number(f.elements.price.value),mrp=Number(f.elements.mrp.value||0);
+        if(!price||price<49||price>200000){showErrors(f,{price:"Enter a selling price between ₹49 and ₹2,00,000."});f.elements.price.focus();return false;}
+        if(mrp&&mrp<price){showErrors(f,{mrp:"MRP must be equal to or higher than the selling price."});f.elements.mrp.focus();return false;}
+        const badStock=SIZES.some(sz=>{const n=Number(f.elements["stock_"+sz.replace(" ","_")].value);return !Number.isInteger(n)||n<0||n>9999;});
+        if(badStock){showErrors(f,{stock:"Stock must be a whole number from 0 to 9,999 for every size."});return false;}
+      }
+      return true;
+    };
+    const updateReview=()=>{
+      const box=$("#listingReview",wizard);if(!box)return;
+      const stock=SIZES.map(sz=>[sz,Number(f.elements["stock_"+sz.replace(" ","_")].value||0)]).filter(x=>x[1]>0);
+      const total=stock.reduce((sum,x)=>sum+x[1],0);
+      box.innerHTML='<div><small>PRODUCT</small><b>'+esc(f.elements.name.value||"Untitled product")+'</b><span>'+esc(f.elements.category.value)+'</span></div><div><small>PRICE</small><b>'+inr(f.elements.price.value||0)+'</b><span>'+(f.elements.mrp.value?"MRP "+inr(f.elements.mrp.value):"No MRP supplied")+'</span></div><div><small>AVAILABLE STOCK</small><b>'+total+' units</b><span>'+(stock.length?stock.map(x=>esc(x[0])+" × "+x[1]).join(" · "):"No stock entered")+'</span></div><div><small>PHOTOS</small><b>'+(f.elements.back_image_url.value?"Front + back photo":"Front photo added")+'</b><span>Sent with this listing for DO review</span></div><div class="review-description"><small>DESCRIPTION</small><p>'+esc(f.elements.description.value||"No description added.")+'</p></div>';
+      const title=f.elements.name.value.trim(), category=f.elements.category.value.trim(), description=f.elements.description.value.trim();
+      const checks=[
+        {label:"Clear product title",ok:title.length>=10,points:20,tip:"Use a descriptive title with product type, style or material."},
+        {label:"Product category",ok:!!category,points:10,tip:"Choose the closest accurate category."},
+        {label:"Useful description",ok:description.length>=80,points:20,tip:"Add fit, fabric or material, features, care and what is included."},
+        {label:"Front product photo",ok:!!f.elements.image_url.value.trim(),points:25,tip:"Add a clear front photo with the product easy to see."},
+        {label:"Additional photo",ok:!!f.elements.back_image_url.value.trim(),points:10,tip:"Add a back or detail photo so buyers can inspect more."},
+        {label:"Price and stock",ok:Number(f.elements.price.value)>=49&&total>0,points:15,tip:"Check the selling price and enter available size-wise stock."}
+      ];
+      const score=checks.reduce((n,x)=>n+(x.ok?x.points:0),0), missing=checks.filter(x=>!x.ok);
+      const tips=missing.length?missing.slice(0,3).map(x=>"<li>"+esc(x.tip)+"</li>").join(""):"<li>Your key listing details are in place. Check spelling, photos and stock before submitting.</li>";
+      box.insertAdjacentHTML("beforeend",'<section class="listing-coach"><div class="coach-top"><div><p class="eyebrow">DO LISTING COACH</p><h3>Listing readiness</h3><small>Practical checks on this device. Not a Google ranking prediction.</small></div><strong class="coach-score">'+score+'<small>/100</small></strong></div><div class="coach-meter"><i style="width:'+score+'%"></i></div><div class="coach-checks">'+checks.map(x=>'<span class="'+(x.ok?"is-ok":"")+'"><b>'+(x.ok?"✓":"·")+'</b>'+esc(x.label)+'</span>').join("")+'</div><div class="coach-tips"><b>'+(missing.length?"Improve before publishing":"Good listing foundation")+'</b><ul>'+tips+'</ul></div><div class="coach-search"><small>BUYER-FACING TITLE PREVIEW</small><b>'+esc(title||"Your product title")+'</b><span>'+esc(category||"Product")+" · "+inr(f.elements.price.value||0)+'</span></div></section>');
+    };
+    const updateWizard=()=>{
+      panels.forEach((panel,i)=>panel.hidden=i+1!==wizardStep);
+      labels.forEach(label=>{const n=Number(label.dataset.wizardLabel);label.classList.toggle("is-active",n===wizardStep);label.classList.toggle("is-done",n<wizardStep);});
+      progress.style.width=((wizardStep-1)/3*100)+"%";
+      $("#wizardBack",actions).disabled=wizardStep===1;
+      $("#wizardNext",actions).hidden=wizardStep===4;
+      $("#wizardStepText",actions).textContent="Step "+wizardStep+" of 4";
+      if(wizardStep===4)updateReview();
+    };
+    $("#wizardNext",actions).addEventListener("click",()=>{if(stepValid(wizardStep)){wizardStep=Math.min(4,wizardStep+1);updateWizard();}});
+    $("#wizardBack",actions).addEventListener("click",()=>{wizardStep=Math.max(1,wizardStep-1);updateWizard();});
+    labels.forEach(label=>{label.setAttribute("role","button");label.tabIndex=0;const go=()=>{const target=Number(label.dataset.wizardLabel);if(target<=wizardStep)return;for(let n=wizardStep;n<target;n++)if(!stepValid(n))return;wizardStep=target;updateWizard();};label.addEventListener("click",go);label.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();go();}});});
+    updateWizard();
     const turnImage = $("#turnPreviewImage"); let turnSide = "front";
     const setTurnSide = side => { turnSide = side; const src = side === "back" ? f.elements.back_image_url.value : f.elements.image_url.value; if (src) turnImage.src = src; $$("[data-turn-side]", f).forEach(b => b.setAttribute("aria-pressed", String(b.dataset.turnSide === side))); };
     $$("[data-turn-side]", f).forEach(b => b.addEventListener("click", () => setTurnSide(b.dataset.turnSide)));
@@ -252,19 +357,60 @@
         sync();
       } catch (error) { status.textContent = error.message; toast(error.message, true); }
     };
+    let cameraStream = null;
+    const cameraVideo = $("#sellerCamera");
+    const cameraStart = $("#cameraStart"), cameraCapture = $("#cameraCapture"), cameraStop = $("#cameraStop");
+    const stopCamera = () => {
+      if (cameraStream) cameraStream.getTracks().forEach(track => track.stop());
+      cameraStream = null;
+      if (cameraVideo) { cameraVideo.srcObject = null; cameraVideo.hidden = true; }
+      if (cameraStart) cameraStart.disabled = false;
+      if (cameraCapture) cameraCapture.disabled = true;
+      if (cameraStop) cameraStop.disabled = true;
+    };
+    cameraStart?.addEventListener("click", async () => {
+      if (!navigator.mediaDevices?.getUserMedia) { toast("Live camera is not supported here. Use the photo upload button.", true); return; }
+      try {
+        cameraStart.disabled = true;
+        cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1600 } }, audio: false });
+        cameraVideo.srcObject = cameraStream; cameraVideo.hidden = false;
+        await cameraVideo.play();
+        cameraCapture.disabled = false; cameraStop.disabled = false;
+        $("[data-upload-status=front]", f).textContent = "Live camera ready. Frame the product and tap Capture photo.";
+      } catch (error) {
+        stopCamera();
+        toast(error.name === "NotAllowedError" ? "Camera permission was denied. Allow camera access in your browser settings." : "Could not start the camera. Use photo upload instead.", true);
+      }
+    });
+    cameraCapture?.addEventListener("click", () => {
+      if (!cameraVideo?.videoWidth || !cameraStream) return;
+      const canvas = document.createElement("canvas");
+      canvas.width = cameraVideo.videoWidth; canvas.height = cameraVideo.videoHeight;
+      canvas.getContext("2d").drawImage(cameraVideo, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob(blob => {
+        if (!blob) { toast("Could not capture this photo. Try again.", true); return; }
+        const file = new File([blob], "do-product-" + Date.now() + ".jpg", { type: "image/jpeg" });
+        stopCamera(); upload(file, "front");
+      }, "image/jpeg", 0.9);
+    });
+    cameraStop?.addEventListener("click", stopCamera);
+    window.addEventListener("pagehide", stopCamera, { once: true });
+    window.addEventListener("hashchange", stopCamera, { once: true });
     f.elements.front_upload.addEventListener("change", () => upload(f.elements.front_upload.files[0], "front"));
     f.elements.back_upload.addEventListener("change", () => upload(f.elements.back_upload.files[0], "back"));
     const sync = () => {
       const price = Number(f.elements.price.value || 0), mrp = Number(f.elements.mrp.value || 0), pct = state.seller?.commission_pct ?? 5;
       $("#pvName").textContent = f.elements.name.value || "Product name"; $("#pvCat").textContent = f.elements.category.value;
       $("#pvPrice").innerHTML = price ? inr(price) + (mrp > price ? ` <s>${inr(mrp)}</s> <em>${Math.round((1 - price / mrp) * 100)}% off</em>` : "") : "₹ —";
-      $("#earn").textContent = price ? inr(Math.round(price * (100 - pct) / 100)) : "—";
+      const fee = Math.round(price * pct / 100), net = price - fee;
+      $("#earn").textContent = price ? inr(net) + " estimated to you" : "—";
+      $("#commissionPreview").textContent = price ? "Buyer price " + inr(price) + " · DO commission (" + pct + "%) " + inr(fee) + " · estimated seller amount " + inr(net) + "." : "Enter a selling price to see the " + pct + "% DO commission and your estimated amount.";
       const img = $("#pvImg"); if (img.getAttribute("src") !== f.elements.image_url.value) img.src = f.elements.image_url.value;
       if (turnImage) { $(`[data-turn-side="back"]`, f).disabled = !f.elements.back_image_url.value; if (turnSide === "front" && f.elements.image_url.value) turnImage.src = f.elements.image_url.value; else if (turnSide === "back" && f.elements.back_image_url.value) turnImage.src = f.elements.back_image_url.value; }
     };
-    f.addEventListener("input", sync); sync();
+    f.addEventListener("input", () => { sync(); if (wizardStep === 4) updateReview(); }); sync();
     f.addEventListener("submit", async e => {
-      e.preventDefault(); showErrors(f);
+      e.preventDefault(); if (wizardStep !== 4) { toast("Complete the four listing steps before submitting.", true); return; } showErrors(f);
       const fd = Object.fromEntries(new FormData(f)); delete fd.front_upload; delete fd.back_upload; const stock = {};
       SIZES.forEach(sz => { const k = "stock_" + sz.replace(" ", "_"); stock[sz] = Number(fd[k] || 0); delete fd[k]; });
       const body = { ...fd, price: Number(fd.price), mrp: fd.mrp ? Number(fd.mrp) : null, stock_by_size: stock };

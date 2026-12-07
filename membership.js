@@ -524,7 +524,8 @@
       return modal("PREVIEW ONLY", h("p", {}, "Live Razorpay payments are disabled on preview deployments. Do not send money from a preview site."));
     }
 
-    if (!S.cfg.payment_link) {
+    const upi = String(S.cfg.upi_id || "").trim();
+    if (!upi) {
       return modal("PAYMENT CONFIGURATION",
         h("p", {},
           "Membership UPI payment is not configured yet. Please contact DESI OFFICIALS."
@@ -532,9 +533,19 @@
       );
     }
 
-    const upi = S.cfg.payment_link;
-
     const msg = messageBox();
+    const copyUpiButton = h("button", {
+      class: "dm-btn",
+      type: "button",
+      onclick: async () => {
+        try {
+          await navigator.clipboard.writeText(upi);
+          copyUpiButton.textContent = "UPI ID COPIED";
+        } catch {
+          msg.textContent = "Copy is unavailable. Please select and copy the UPI ID shown above.";
+        }
+      }
+    }, "COPY UPI ID");
 
     const utr = h("input", {
       name: "utr",
@@ -599,13 +610,18 @@
 
     modal(`${plan.label} · ₹${plan.price}`,
       h("p", { class: "dm-dim" },
-        "Pay exactly the plan amount using the DO Razorpay payment page or QR. After paying, copy the 12-digit UTR from transaction details."
+        `Pay ₹${plan.price} to the DO UPI ID below. After paying, copy the 12-digit UTR from your payment app.`
       ),
-
-      h("a", { class: "dm-btn", href: S.cfg.payment_link, target: "_blank", rel: "noopener noreferrer" }, `OPEN RAZORPAY · PAY ₹${plan.price} ↗`),
-      h("img", { class: "dm-qr", src: S.cfg.payment_qr || "/img/do-upi-qr.webp", alt: "DESI OFFICIALS Razorpay payment QR", width: "240", loading: "lazy" }),
+      h("p", { class: "dm-upi-id", role: "text" }, upi),
+      h("p", { class: "dm-dim" }, `Payee: ${S.cfg.payee || "DESI OFFICIALS"}`),
+      copyUpiButton,
+      h("a", {
+        class: "dm-btn",
+        href: `upi://pay?pa=${encodeURIComponent(upi)}&pn=${encodeURIComponent(S.cfg.payee || "DESI OFFICIALS")}&am=${encodeURIComponent(Number(plan.price).toFixed(2))}&cu=INR&tn=${encodeURIComponent("DO Membership " + plan.label)}`
+      }, "PAY WITH UPI APP ↗"),
       form
     );
+  }
 
   /* ================================
      MEMBERSHIP PLANS
