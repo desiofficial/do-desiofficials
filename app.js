@@ -153,7 +153,7 @@
   }
   function menuPageStrip() {
     const h=location.hash||"#/", product=h.startsWith("#/p/"), shop=h.startsWith("#/shop");
-    if(product) return '<nav class="sm-page-strip" aria-label="Product page shortcuts"><a href="#product-description">Details</a><a href="#product-sizes">Size</a><a href="#product-similar">Similar</a></nav>';
+    if(product) { const id=decodeURIComponent(h.slice(4).split("?")[0]), p=byId(id); return `<nav class="sm-page-strip" aria-label="Product page shortcuts"><a href="#product-description">Details</a>${p&&!isAuction(p)?'<a href="#product-sizes">Size</a>':""}<a href="#product-similar">Similar</a></nav>`; }
     if(shop) return '<nav class="sm-page-strip" aria-label="Shop quick filters"><a href="#/shop?size=M">Size M</a><a href="#/shop?s=low">Price: low first</a><a href="#/shop?availability=stock">In stock</a></nav>';
     return "";
   }
