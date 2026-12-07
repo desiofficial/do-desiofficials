@@ -78,10 +78,20 @@
   const firstName = () => (user?.name || "").split(" ")[0] || "member";
   const initials = n => String(n || "DO").split(/\s+/).map(x => x[0]).join("").slice(0, 2).toUpperCase();
 
-  /* Explore-first menu: category imagery is sourced from the live DO catalogue. */
-  function renderMenu() {
-    const here = location.hash || "#/";
-    const theme = THEMES.find(t => t.id === S.theme()) || THEMES[0];
+  /* Smart Menu — buyer, seller and member views share the original drawer content. */
+  let menuTab = "shop", menuMembership = null, menuSeller = null, menuSellerLoading = false;
+  function menuLiveStrip() {
+    const next = catalog.filter(p => p.status === "live" && isAuction(p) && p.auctionEnd && new Date(p.auctionEnd) > new Date()).sort((a,b) => new Date(a.auctionEnd)-new Date(b.auctionEnd))[0];
+    const order = user?.latestOrder || user?.lastOrder || null;
+    const expiry = menuMembership?.membership?.expires_at;
+    const days = expiry ? Math.max(0, Math.ceil((new Date(expiry)-Date.now())/86400000)) : null;
+    const bits = [];
+    if (next) bits.push(`<a class="sm-live-item" href="#/p/${encodeURIComponent(next.id)}"><span class="sm-live-dot"></span><span>Next drop</span><b data-countdown="${esc(next.auctionEnd)}">${timeLeft(next.auctionEnd)}</b></a>`);
+    if (order && (order.id || order.order_id)) bits.push(`<a class="sm-live-item" href="#/account/orders"><span>Latest order</span><b>${esc(order.status || order.payment_status || "View update")}</b></a>`);
+    if (days !== null && menuMembership?.membership?.status === "ACTIVE") bits.push(`<a class="sm-live-item" href="#/account/membership"><span>Membership</span><b>${days} days left</b></a>`);
+    return bits.length ? `<div class="sm-live-strip" aria-label="Live DO updates">${bits.join("")}</div>` : "";
+  }
+  function menuCategories() {
     const live = catalog.filter(p => p.status === "live" && !isAuction(p));
     const categories = [...new Set(live.map(p => p.category).filter(Boolean))];
     const groups = [
@@ -105,29 +115,75 @@
         <b>${esc(category)}</b><small>${count} ${count === 1 ? "piece" : "pieces"}</small>
       </a>`;
     };
-    const utility = [
-      ["#/", "Home"], ["#/account", "My profile"], ["#/account/orders", "Orders & tracking"],
-      ["#/account/saved", "Saved"], ["#/themes", "Style & themes"], ["/seller.html", "Sell on DO"],
-      ["#/account/membership", "Membership"]
-    ];
-    $("#menuBody").innerHTML = `
-      <div class="menu-welcome"><div><p class="eyebrow">DESI OFFICIALS · EXPLORE</p><h2>Find your <span>DO.</span></h2><p>Collections, independent creations and everything that makes the DO experience.</p></div><span class="m-theme"><i></i>${esc(theme.name)} theme</span></div>
+    return categoryGroup.map((group,index) => `<details class="menu-category-group" ${index===0?"open":""}><summary><b>${esc(group.title)}</b><span>${group.items.length} categories</span><i aria-hidden="true">⌄</i></summary><div class="menu-category-grid">${group.items.map(tile).join("")}</div></details>`).join("") || '<p class="menu-empty">New collections are being prepared. Check back soon.</p>';
+  }
+  function menuShopPanel(here) {
+    const live = catalog.filter(p => p.status === "live" && !isAuction(p));
+    const creators = [...new Map(live.filter(p => p.sellerSlug && p.sellerName).map(p => [p.sellerSlug,p])).values()].slice(0,8);
+    const creatorsHtml = creators.length ? `<section class="sm-creators"><div class="menu-section-heading"><div><p class="eyebrow">INDEPENDENT LABELS</p><h3>Creators</h3></div><span>${creators.length} shops</span></div><div class="sm-creator-rail">${creators.map(p=>`<a class="sm-creator" href="#/shop/${encodeURIComponent(p.sellerSlug)}" data-close-panel><span>${esc(initials(p.sellerName))}</span><b>${esc(p.sellerName)}</b><small>Explore shop ↗</small></a>`).join("")}</div></section>` : "";
+    const utility = [["#/","Home"],["#/account","My profile"],["#/account/orders","Orders & tracking"],["#/account/saved","Saved"],["#/themes","Style & themes"],["/seller.html","Sell on DO"],["#/account/membership","Membership"]];
+    return `
+      <label class="sm-search"><span aria-hidden="true">⌕</span><input id="smSearch" type="search" placeholder="Search products and collections" aria-label="Search DO products"><kbd>/</kbd></label>
+      <div class="sm-search-results" id="smSearchResults" aria-live="polite"></div>
+      <section class="sm-occasions" aria-label="Shop by occasion"><p class="eyebrow">SHOP BY MOMENT</p><div class="sm-chip-row">${["Festive","College","Gym","Night out","Gift"].map(v=>`<a href="#/shop?q=${encodeURIComponent(v)}" data-close-panel>${v}</a>`).join("")}</div></section>
+      ${creatorsHtml}
       <section class="menu-featured" aria-label="Featured destinations">
         <a class="menu-feature-tile menu-feature-unique" href="#/shop?c=unique-do" data-close-panel><span>LIMITED EDITION</span><b>Unique DO</b><small>One-of-one designs and live bids</small><em>Explore ↗</em></a>
         <a class="menu-feature-tile menu-feature-look" href="#/shop?s=new" data-close-panel><span>JUST RELEASED</span><b>New arrivals</b><small>See the latest pieces added to DO</small><em>Explore latest ↗</em></a>
       </section>
-      <section class="menu-catalog" aria-label="Shop by category">
-        <div class="menu-section-heading"><div><p class="eyebrow">THE COLLECTIONS</p><h3>Shop by category</h3></div><span>${categories.length} categories</span></div>
-        ${categoryGroup.map((group, index) => `<details class="menu-category-group" ${index === 0 ? "open" : ""}><summary><b>${esc(group.title)}</b><span>${group.items.length} categories</span><i aria-hidden="true">⌄</i></summary><div class="menu-category-grid">${group.items.map(tile).join("")}</div></details>`).join("")}
-        ${!categoryGroup.length ? '<p class="menu-empty">New collections are being prepared. Check back soon.</p>' : ""}
-      </section>
-      <section class="menu-quick-links" aria-label="Your DO and more">
-        <div class="menu-section-heading"><div><p class="eyebrow">YOUR DO</p><h3>Account & community</h3></div></div>
-        <div class="menu-link-grid">${utility.map(([href, label]) => `<a href="${href}" ${href === here ? 'aria-current="page"' : ""} data-close-panel><span>${esc(label)}</span><em>↗</em></a>`).join("")}</div>
-      </section>`;
-    $("#menuFoot").innerHTML = user
-      ? `<div class="m-user">${avatar(user, 36)}<div><b>${esc(user.name)}</b><span>${esc(user.email || user.memberId || "")}</span></div></div><button class="btn block" type="button" data-signout>Sign out</button>`
-      : `<button class="btn solid block" type="button" data-signin>Sign in / Create DO ID</button>`;
+      <section class="menu-catalog" aria-label="Shop by category"><div class="menu-section-heading"><div><p class="eyebrow">THE COLLECTIONS</p><h3>Shop by category</h3></div><span>${[...new Set(live.map(p=>p.category).filter(Boolean))].length} categories</span></div>${menuCategories()}</section>
+      <section class="menu-quick-links" aria-label="Your DO and more"><div class="menu-section-heading"><div><p class="eyebrow">EXPLORE DO</p><h3>More destinations</h3></div></div><div class="menu-link-grid">${utility.map(([href,label])=>`<a href="${href}" ${href===here?'aria-current="page"':""} data-close-panel><span>${esc(label)}</span><em>↗</em></a>`).join("")}</div></section>`;
+  }
+  function menuSellPanel() {
+    if (!user) return `<section class="sm-sell-start"><p class="eyebrow">INDEPENDENT ON DO</p><h3>Your label deserves<br>its own stage.</h3><p>Create a seller identity, list original products and build your own DO shop.</p><a class="btn solid block" href="/seller.html">Start selling on DO ↗</a></section>`;
+    if (menuSellerLoading) return '<p class="menu-empty" role="status">Checking your seller space…</p>';
+    if (!menuSeller) return `<section class="sm-sell-start"><p class="eyebrow">SELLER SPACE</p><h3>Bring your label<br>to DO.</h3><p>Open Seller Hub to apply or manage your shop.</p><a class="btn solid block" href="/seller.html">Open Seller Hub ↗</a></section>`;
+    const s=menuSeller.seller||{}, stats=menuSeller.stats||{}, plan=menuSeller.plan||{};
+    const low=Number(stats.low_stock||stats.lowStock||0);
+    const days=plan.expires_at?Math.max(0,Math.ceil((new Date(plan.expires_at)-Date.now())/86400000)):null;
+    return `<section class="sm-seller-card"><div class="sm-seller-head"><div><p class="eyebrow">YOUR SELLER SPACE</p><h3>${esc(s.shop_name||"Your shop")}</h3></div><span class="sm-status">${esc(s.status||"pending")}</span></div><div class="sm-seller-stats"><div><b>${Number(stats.today_orders||stats.orders_today||0)}</b><small>Today's orders</small></div><div><b>${low}</b><small>Low-stock alerts</small></div><div><b>${days===null?"—":days}</b><small>Plan days left</small></div></div><p class="sm-seller-note">Shop status: ${esc(s.status||"pending")}</p><a class="btn solid block" href="/seller.html">Open Seller Hub ↗</a><a class="sm-add-product" href="/seller.html#/new">＋ Add product</a></section>`;
+  }
+  function menuMePanel() {
+    const membership=menuMembership?.membership||null;
+    const tier=membership?.level||membership?.membership_level||"DO Member";
+    const memberId=user?.memberId||user?.member_id||user?.do_id||"Your DO ID";
+    const name=user?.name||user?.fullName||"DO Member";
+    const utility=[["#/account/orders","Orders & tracking"],["#/account/saved","Saved items"],["#/account/membership","Membership"]];
+    return user ? `<section class="sm-id-card"><div class="sm-id-top"><span class="sm-id-avatar">${esc(initials(name))}</span><div><p class="eyebrow">YOUR DIGITAL IDENTITY</p><h3>${esc(name)}</h3><small>${esc(memberId)}</small></div></div><div class="sm-id-tier"><span>MEMBERSHIP</span><b>${esc(tier)}</b></div></section><div class="sm-me-links">${utility.map(([href,label])=>`<a href="${href}" data-close-panel><span>${label}</span><em>↗</em></a>`).join("")}</div>` : `<section class="sm-sell-start"><p class="eyebrow">YOUR DO ID</p><h3>Your DO journey<br>starts here.</h3><p>Sign in to see your orders, saved pieces and membership.</p><button class="btn solid block" type="button" data-signin>Sign in / Create DO ID</button></section>`;
+  }
+  function menuPageStrip() {
+    const h=location.hash||"#/", product=h.startsWith("#/p/"), shop=h.startsWith("#/shop");
+    if(product) return '<nav class="sm-page-strip" aria-label="Product page shortcuts"><a href="#product-details">Details</a><a href="#product-size">Size</a><a href="#product-reviews">Reviews</a><a href="#/shop">Similar</a></nav>';
+    if(shop) return '<nav class="sm-page-strip" aria-label="Shop quick filters"><a href="#/shop?size=M">Size</a><a href="#/shop?sort=price-low">Price</a><a href="#/shop?stock=in">In stock</a></nav>';
+    return "";
+  }
+  function renderMenu(tab=menuTab) {
+    menuTab=tab;
+    const here=location.hash||"#/";
+    const theme=THEMES.find(t=>t.id===S.theme())||THEMES[0];
+    const live=catalog.filter(p=>p.status==="live"&&!isAuction(p));
+    const categories=[...new Set(live.map(p=>p.category).filter(Boolean))];
+    const utility=[["#/","Home"],["#/account","My profile"],["#/account/orders","Orders & tracking"],["#/account/saved","Saved"],["#/themes","Style & themes"],["/seller.html","Sell on DO"],["#/account/membership","Membership"]];
+    const tabPanel=tab==="shop"?menuShopPanel(here):tab==="sell"?menuSellPanel():menuMePanel();
+    $("#menuBody").innerHTML=`
+      ${menuLiveStrip()}
+      <div class="menu-welcome"><div><p class="eyebrow">DESI OFFICIALS · EXPLORE</p><h2>Find your <span>DO.</span></h2><p>Collections, independent creations and everything that makes the DO experience.</p></div><span class="m-theme"><i></i>${esc(theme.name)} theme</span></div>
+      <div class="sm-tabs" role="tablist" aria-label="Menu sections">
+        <button type="button" role="tab" id="smTabShop" aria-controls="smTabPanel" aria-selected="${tab==="shop"}" tabindex="${tab==="shop"?0:-1}" data-menu-tab="shop">SHOP</button>
+        <button type="button" role="tab" id="smTabSell" aria-controls="smTabPanel" aria-selected="${tab==="sell"}" tabindex="${tab==="sell"?0:-1}" data-menu-tab="sell">SELL</button>
+        <button type="button" role="tab" id="smTabMe" aria-controls="smTabPanel" aria-selected="${tab==="me"}" tabindex="${tab==="me"?0:-1}" data-menu-tab="me">ME</button>
+      </div>
+      <div id="smTabPanel" role="tabpanel" aria-labelledby="smTab${tab[0].toUpperCase()+tab.slice(1)}">${tabPanel}</div>
+      ${menuPageStrip()}`;
+    $("#menuFoot").innerHTML=user? `<div class="m-user">${avatar(user,36)}<div><b>${esc(user.name||"DO Member")}</b><span>${esc(user.email||user.memberId||user.member_id||"")}</span></div></div><button class="btn block" type="button" data-signout>Sign out</button>`:`<button class="btn solid block" type="button" data-signin>Sign in / Create DO ID</button>`;
+    if(user&&!menuMembership) S.membership().then(data=>{menuMembership=data;if($("#menuDrawer").classList.contains("open"))renderMenu(menuTab);}).catch(()=>{});
+  }
+  async function loadMenuSeller() {
+    if(menuSeller||menuSellerLoading||!user)return;
+    menuSellerLoading=true;renderMenu("sell");
+    try { const response=await fetch("/api/seller/me",{credentials:"same-origin",cache:"no-store",headers:{accept:"application/json"}}); if(response.ok) menuSeller=await response.json(); }
+    catch { menuSeller=null; }
+    finally { menuSellerLoading=false; if($("#menuDrawer").classList.contains("open")&&menuTab==="sell")renderMenu("sell"); }
   }
   $("#menuBtn").addEventListener("click", () => { renderMenu(); openPanel("#menuDrawer"); $("#menuBtn").setAttribute("aria-expanded", "true"); });
 
