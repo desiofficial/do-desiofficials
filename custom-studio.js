@@ -69,6 +69,7 @@ function shapeFor3D(){
 }
 function push3DVertex(out,p,n){out.push(p[0],p[1],p[2],n[0],n[1],n[2])}
 function build3DMesh(){
+ if(!gl3dReady||!gl3d||!gl3dBuffer)return;
  const poly=shapeFor3D().map(p=>[(p[0]-180)/160,(180-p[1])/170]);
  const centre=[0,0],front=.15,back=-.15,out=[];
  for(let i=0;i<poly.length;i++){
