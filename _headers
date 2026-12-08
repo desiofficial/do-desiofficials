@@ -9,3 +9,8 @@
   X-DNS-Prefetch-Control: off
   Origin-Agent-Cluster: ?1
   Cross-Origin-Opener-Policy: same-origin-allow-popups
+
+
+/custom-studio.html
+  ! Permissions-Policy
+  Permissions-Policy: camera=(self), microphone=(), geolocation=()
