@@ -45,3 +45,11 @@
 - **Files:** scripts/check-do-search-identity.mjs, DO-SEARCH-IDENTITY.md, package.json, CHANGELOG.md.
 - **Regression check:** Run `node scripts/check-do-search-identity.mjs`; optionally run `node scripts/check-do-search-identity.mjs --live` after deployment.
 - **Rollback:** Revert these files to remove the audit; no production content, crawler access rules, or Cloudflare configuration is changed.
+
+
+## 2026-12-08 — Add DO Identity Controller
+- **What:** Add a read-only Node.js audit for DO's canonical homepage, Organization/WebSite structured data, approved social profiles, sitemap host boundary, and crawler policy.
+- **Why:** Keep DO's own search identity consistent and detect accidental links to unapproved profiles; this does not control Google's global crawler or rankings.
+- **Files:** `scripts/do-identity-controller.mjs`, `DO-SEARCH-IDENTITY.md`, `package.json`, `CHANGELOG.md`.
+- **Regression check:** Run `node scripts/do-identity-controller.mjs`; optionally add `--live` to inspect deployed homepage, sitemap and robots endpoints.
+- **Rollback:** Revert these additions; no production crawler rules or Cloudflare settings are changed.
