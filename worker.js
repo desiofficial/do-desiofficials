@@ -3990,7 +3990,7 @@ function addSecurityHeaders(request, response) {
   headers.set("X-Content-Type-Options", "nosniff");
   headers.set("X-Frame-Options", "DENY");
   headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-  headers.set("Permissions-Policy", "camera=(self), microphone=(), geolocation=()");
+  headers.set("Permissions-Policy", path === "/custom-studio.html" ? "camera=(self), microphone=(), geolocation=()" : "camera=(), microphone=(), geolocation=()");
   headers.set("X-Permitted-Cross-Domain-Policies", "none");
   headers.set("X-DNS-Prefetch-Control", "off");
   headers.set("Origin-Agent-Cluster", "?1");
