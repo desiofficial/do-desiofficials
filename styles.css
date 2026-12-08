@@ -451,7 +451,7 @@ select.sort {
 
 /* Footer */
 .site-footer { padding: 56px 0 40px; }
-.site-footer .wrap { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 32px; }
+.site-footer .wrap { display: grid; grid-template-columns: 2fr repeat(3, 1fr); gap: 32px; }
 .site-footer .big { font-family: var(--font-display); font-weight: 700; font-size: clamp(64px, 12vw, 160px); line-height: .8; letter-spacing: -.03em; }
 .site-footer .big span { color: var(--accent); }
 .site-footer h4 { font-size: var(--text-xs); letter-spacing: .2em; text-transform: uppercase; color: var(--muted); margin-bottom: 14px; font-weight: 600; }
