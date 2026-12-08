@@ -15,13 +15,13 @@ This project-side controller validates the search identity signals that DO can a
 From the repository root with Node.js 20 or newer:
 
 ```sh
-node scripts/check-do-search-identity.mjs
+node scripts/do-identity-controller.mjs
 ```
 
 To additionally inspect the currently deployed production endpoints:
 
 ```sh
-node scripts/check-do-search-identity.mjs --live
+node scripts/do-identity-controller.mjs --live
 ```
 
 The live mode makes read-only GET requests to the DO homepage, sitemap, and robots file. It does not query Google, submit URLs, change Cloudflare settings, or contact third-party profiles.
