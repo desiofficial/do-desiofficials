@@ -6,7 +6,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "check": "node scripts/check-project.mjs && node --check assets/js/do-experiences.js && node scripts/check-do-search-identity.mjs",
+    "check": "node scripts/check-project.mjs && node --check assets/js/do-experiences.js && node scripts/do-identity-controller.mjs",
     "build": "npm run check",
     "preview": "wrangler preview",
     "migrate:preview": "wrangler d1 migrations apply PREVIEW_DB --remote --config wrangler.preview-migrations.jsonc",
