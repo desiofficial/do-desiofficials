@@ -3491,7 +3491,7 @@ async function handleAdminSellerRoute(request, env, path, method, adminUser) {
 async function serveSellerMedia(request, env, path) {
   if (request.method !== "GET" || !env.DO_MEDIA) return new Response("Not found", { status: 404 });
   const key = path.slice("/media/".length);
-  if (!/^seller\/[A-Za-z0-9_-]{8,80}\/[A-Za-z0-9_-]{12,40}\.(?:jpg|png|webp|avif)$/.test(key)) return new Response("Not found", { status: 404 });
+  if (!(/^seller\/[A-Za-z0-9_-]{8,80}\/[A-Za-z0-9_-]{12,40}\.(?:jpg|png|webp|avif)$/.test(key) || /^product\/[A-Za-z0-9_-]{12,40}\.(?:jpg|png|webp|avif)$/.test(key))) return new Response("Not found", { status: 404 });
   const object = await env.DO_MEDIA.get(key);
   if (!object) return new Response("Not found", { status: 404 });
   const headers = new Headers();
@@ -3508,7 +3508,7 @@ async function handleRequest(request, env) {
   const path = url.pathname;
   const method = request.method.toUpperCase();
 
-  if (path.startsWith("/media/seller/")) return serveSellerMedia(request, env, path);
+  if (path.startsWith("/media/seller/") || path.startsWith("/media/product/")) return serveSellerMedia(request, env, path);
 
   /* Product studio and the old studio stub are for DO administrators only. */
   if (STUDIO_PATHS.has(path)) {
@@ -3807,6 +3807,29 @@ async function handleRequest(request, env) {
       return json({
         error: "Invalid request origin."
       }, 403);
+    }
+
+    if (path === "/api/admin/media" && method === "POST") {
+      if (!env.DO_MEDIA) return json({ error: "DO image storage is not connected. Check the DO_MEDIA R2 binding." }, 503);
+      const requestBytes = Number(request.headers.get("Content-Length") || 0);
+      if (requestBytes > 9 * 1024 * 1024) return json({ error: "Each photo must be 8 MB or smaller." }, 413);
+      const form = await request.formData();
+      const file = form.get("image");
+      if (!(file instanceof File) || !file.size) return json({ error: "Choose an image to upload." }, 400);
+      if (file.size > 8 * 1024 * 1024) return json({ error: "Each photo must be 8 MB or smaller." }, 413);
+      const extensions = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif" };
+      const ext = extensions[file.type];
+      if (!ext) return json({ error: "Use a JPG, PNG, WebP or AVIF image." }, 415);
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const isJpeg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+      const isPng = bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+      const isWebp = String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" && String.fromCharCode(...bytes.slice(8, 12)) === "WEBP";
+      const isAvif = String.fromCharCode(...bytes.slice(4, 12)).includes("ftypavif") || String.fromCharCode(...bytes.slice(4, 12)).includes("ftypavis");
+      if (!(file.type === "image/jpeg" && isJpeg || file.type === "image/png" && isPng || file.type === "image/webp" && isWebp || file.type === "image/avif" && isAvif)) return json({ error: "The selected file does not match its image type." }, 415);
+      const key = "product/" + randomString(18) + "." + ext;
+      try { await env.DO_MEDIA.put(key, bytes, { httpMetadata: { contentType: file.type, cacheControl: "public, max-age=31536000, immutable" }, customMetadata: { uploadedBy: auth.user.email, kind: "admin-product" } }); }
+      catch (error) { console.error("Admin product media upload failed:", error); return json({ error: "DO image storage could not save this photo. Check the R2 bucket binding and try again." }, 503); }
+      return json({ success: true, url: "/media/" + key, size: file.size, type: file.type }, 201);
     }
 
     if (
