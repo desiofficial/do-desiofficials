@@ -37,3 +37,11 @@
 - **Files:** scripts/check-project.mjs, CHANGELOG.md.
 - **Regression check:** Run npm run check and the GitHub Actions quality workflow; verify all listed sitemap URLs exist in sitemap.xml.
 - **Rollback:** Revert this commit to restore the previous SEO assertion.
+
+
+## 2026-12-08 — Add DO Search Identity Controller
+- **What:** Add a read-only Node.js audit for the canonical homepage, Organization/WebSite structured data, approved social profiles, sitemap host boundary, and crawler policy; document optional live endpoint checks.
+- **Why:** Keep DO's own public search identity consistent and catch accidental references to unrelated profiles without claiming control over Google's independent crawler or rankings.
+- **Files:** scripts/check-do-search-identity.mjs, DO-SEARCH-IDENTITY.md, package.json, CHANGELOG.md.
+- **Regression check:** Run `node scripts/check-do-search-identity.mjs`; optionally run `node scripts/check-do-search-identity.mjs --live` after deployment.
+- **Rollback:** Revert these files to remove the audit; no production content, crawler access rules, or Cloudflare configuration is changed.
