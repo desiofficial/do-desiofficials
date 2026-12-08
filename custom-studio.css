@@ -50,3 +50,15 @@ html[data-theme] .cs-view-actions button,html[data-theme] .cs-draw-tools button,
 html[data-theme] .cs-view-actions button.is-active,html[data-theme] .cs-draw-tools button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
 html[data-theme] .cs-save,html[data-theme] .cs-google{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 html[data-theme] .cs-reset{color:var(--accent);border-color:var(--accent)}
+
+
+/* Camera permission and native WebGL concept viewer */
+.cs-render-switch{position:absolute;z-index:2;top:12px;right:12px;display:flex;gap:5px}
+.cs-render-switch button{min-height:36px;padding:0 12px;border:1px solid #4b5547;background:#101510eF;color:#d7ddcf;font-size:9px;font-weight:900;letter-spacing:.1em}
+.cs-render-switch button.is-active{border-color:var(--accent,#b7ff36);color:var(--accent,#b7ff36);background:#1a2118}
+.cs-stage #cs3dCanvas{display:block;width:min(100%,620px);height:auto;aspect-ratio:1/1;cursor:grab;touch-action:none}
+.cs-stage #cs3dCanvas:active{cursor:grabbing}
+.cs-stage canvas[hidden],.cs-stage p[hidden]{display:none!important}
+.cs-3d-status{position:absolute;left:14px;right:14px;bottom:12px;margin:0;padding:8px 10px;background:#080b08d9;color:#c0c8b8;font-size:9px;line-height:1.5;pointer-events:none}
+.cs-camera-actions button:focus-visible,.cs-render-switch button:focus-visible,.cs-scan-directions button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+@media(max-width:600px){.cs-render-switch{top:8px;right:8px}.cs-render-switch button{min-height:34px;padding:0 8px;font-size:8px}.cs-3d-status{font-size:8px;bottom:8px}.cs-camera-actions button{flex:1}}
