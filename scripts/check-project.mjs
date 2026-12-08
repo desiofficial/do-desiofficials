@@ -546,3 +546,16 @@ assert.ok(!worker.includes("async function createRazorpayOrder") && !worker.incl
 console.log("PASS Store hosted payment QR, direct UPI membership, Seller plan QR, UTR submission and manual admin verification");
 console.log("PASS SEO: canonical brand identity, structured data, robots and XML/HTML sitemaps");
 console.log("PASS brand direction: Seller Hub is linked/indexable, 5% commission, DO2026 IDs and Unique DO 7.gif bid stage");
+
+/* Custom Studio camera privacy and native 3D viewer contracts. */
+const customStudioHtml = readFileSync("custom-studio.html", "utf8");
+const customStudioJs = readFileSync("custom-studio.js", "utf8");
+const staticHeaders = readFileSync("_headers", "utf8");
+assert.ok(customStudioHtml.includes('id="csCameraStart"') && customStudioHtml.includes('id="csCameraSwitch"') && customStudioHtml.includes('id="csCameraStop"'), "Custom Studio must expose explicit start, switch and stop camera controls");
+assert.ok(customStudioHtml.includes('id="cs3dCanvas"') && customStudioHtml.includes('id="csView25d"') && customStudioHtml.includes('id="csView3d"'), "Custom Studio must provide 2.5D and 3D concept preview modes");
+assert.ok(customStudioJs.includes("navigator.mediaDevices.getUserMedia") && customStudioJs.includes('audio:false') && customStudioJs.includes('addEventListener("pagehide"'), "Camera access must be user-triggered, video-only and stopped on page exit");
+assert.ok(customStudioJs.includes('function init3D()') && customStudioJs.includes('getContext("webgl"') && customStudioJs.includes('function build3DMesh()'), "Custom Studio must include a native WebGL 3D concept renderer");
+assert.ok(worker.includes('path === "/custom-studio.html" ? "camera=(self)') && worker.includes('"camera=(), microphone=(), geolocation=()"'), "Only the Custom Studio route may request camera capability");
+assert.ok(staticHeaders.includes('/custom-studio.html') && staticHeaders.includes('! Permissions-Policy') && staticHeaders.includes('Permissions-Policy: camera=(self)'), "Static Custom Studio route must override the site-wide camera deny policy");
+console.log("PASS Custom Studio: explicit camera consent, privacy cleanup, 2.5D editor and native WebGL 3D concept viewer");
+
