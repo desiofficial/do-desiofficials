@@ -1642,6 +1642,36 @@ async function lookupStoreOrder(request, env) {
   });
 }
 
+async function cancelStoreOrder(request, env) {
+  if (!await rateLimitRequest(request, env, "order-cancel", 5, 600)) {
+    return json({ error: "Too many cancellation attempts. Please wait a few minutes and try again." }, 429);
+  }
+  let body;
+  try { body = await readJSON(request); }
+  catch (error) { return json({ error: errorMessage(error) }, 400); }
+
+  const id = String(body.id || "").trim();
+  const phoneLast4 = String(body.phone_last4 || "").replace(/\D/g, "");
+  if (!/^[a-f0-9]{24}$/i.test(id) || !/^\d{4}$/.test(phoneLast4)) {
+    return json({ error: "Enter a valid order ID and the last 4 digits of the checkout phone." }, 400);
+  }
+
+  const now = new Date().toISOString();
+  const marker = now + ":" + randomString(8);
+  try {
+    const result = await env.DB.batch([
+      env.DB.prepare("UPDATE store_orders SET order_status = 'cancelled', stock_released_at = ?, decided_at = ?, updated_at = ? WHERE id = ? AND substr(customer_phone, -4) = ? AND order_status IN ('awaiting_payment', 'pending') AND payment_status = 'pending' AND payment_reference IS NULL AND stock_released_at IS NULL").bind(marker, now, now, id, phoneLast4),
+      env.DB.prepare("UPDATE product_inventory SET stock = stock + (SELECT COALESCE(SUM(oi.quantity), 0) FROM store_order_items oi WHERE oi.order_id = ? AND oi.product_id = product_inventory.product_id AND oi.size = product_inventory.size), updated_at = ? WHERE EXISTS (SELECT 1 FROM store_orders so WHERE so.id = ? AND so.stock_released_at = ?)").bind(id, now, id, marker)
+    ]);
+    if (!result?.[0]?.meta?.changes) {
+      return json({ error: "This order cannot be cancelled online. It may already be paid, under review, shipped, or the details do not match." }, 409);
+    }
+    return json({ success: true, id, status: "cancelled", message: "Your unpaid order has been cancelled and reserved stock released." });
+  } catch (error) {
+    return databaseError(error);
+  }
+}
+
 async function getStoreOrder(env, id) {
   if (!/^[a-f0-9]{24}$/i.test(id)) {
     return json({ error: "Invalid order ID." }, 400);
@@ -3701,6 +3731,11 @@ async function handleRequest(request, env) {
       return json({ error: "Invalid request origin." }, 403);
     }
     return submitStoreOrderPayment(request, env);
+  }
+
+  if (path === "/api/order/cancel" && method === "POST") {
+    if (!checkOrigin(request)) return json({ error: "Invalid request origin." }, 403);
+    return cancelStoreOrder(request, env);
   }
 
   const storeOrderMatch = path.match(/^\/api\/order\/([^/]+)$/);
