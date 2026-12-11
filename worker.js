@@ -1661,7 +1661,7 @@ async function cancelStoreOrder(request, env) {
   try {
     const result = await env.DB.batch([
       env.DB.prepare("UPDATE store_orders SET order_status = 'cancelled', stock_released_at = ?, decided_at = ?, updated_at = ? WHERE id = ? AND substr(customer_phone, -4) = ? AND order_status IN ('awaiting_payment', 'pending') AND payment_status = 'pending' AND payment_reference IS NULL AND stock_released_at IS NULL").bind(marker, now, now, id, phoneLast4),
-      env.DB.prepare("UPDATE product_inventory SET stock = stock + (SELECT COALESCE(SUM(oi.quantity), 0) FROM store_order_items oi WHERE oi.order_id = ? AND oi.product_id = product_inventory.product_id AND oi.size = product_inventory.size), updated_at = ? WHERE EXISTS (SELECT 1 FROM store_orders so WHERE so.id = ? AND so.stock_released_at = ?)").bind(id, now, id, marker)
+      env.DB.prepare("UPDATE product_inventory SET stock = stock + (SELECT COALESCE(SUM(oi.quantity), 0) FROM store_order_items oi WHERE oi.order_id = ? AND oi.product_id = product_inventory.product_id AND oi.size = product_inventory.size), updated_at = ? WHERE EXISTS (SELECT 1 FROM store_orders so WHERE so.id = ? AND so.stock_released_at = ?) AND EXISTS (SELECT 1 FROM store_order_items oi WHERE oi.order_id = ? AND oi.product_id = product_inventory.product_id AND oi.size = product_inventory.size)").bind(id, now, id, marker, id)
     ]);
     if (!result?.[0]?.meta?.changes) {
       return json({ error: "This order cannot be cancelled online. It may already be paid, under review, shipped, or the details do not match." }, 409);
