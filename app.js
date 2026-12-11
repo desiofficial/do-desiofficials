@@ -1001,7 +1001,7 @@
   const splashStart = Date.now();
   function closeSplash(now) {
     const sp = $("#splash"); if (!sp || sp.hidden || sp.classList.contains("out")) return;
-    const wait = now ? 0 : Math.max(0, 1600 - (Date.now() - splashStart));
+    const wait = 0;
     setTimeout(() => { sp.classList.add("out"); try { sessionStorage.setItem("do-entered", "1"); } catch { } setTimeout(() => { sp.hidden = true; }, 600); }, wait);
   }
   $("#splashEnter")?.addEventListener("click", () => closeSplash(true));
