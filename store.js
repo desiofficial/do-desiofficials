@@ -6,6 +6,13 @@
   "use strict";
 
   const SIZES = ["XS", "S", "M", "L", "XL", "XXL", "One Size"];
+
+  // Bound startup requests so a slow API cannot leave the storefront loading forever.
+  function fetchWithTimeout(url, options = {}, timeoutMs = 10000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    return fetch(url, { ...options, signal: controller.signal }).finally(() => clearTimeout(timer));
+  }
   const KEY = { catalog: "do-pb-catalog-v3", user: "do-pb-user", layout: "do-pb-layout", viewed: "do-pb-viewed", cart: "do-pb-cart-v1", theme: "do-pb-theme", address: "do-pb-address", orders: "do-pb-orders", saved: "do-pb-saved" };
   const FAR_FUTURE_YEARS = 10;
   const THEME_IDS = new Set(["frequency","studio","jaipur","chrome","diwali","monsoon","holi","concrete","nightmarket","rose","ocean","forest","lavender","ember","arctic","cobalt","cocoa","sand","cyber","ruby","jade"]);
@@ -75,7 +82,7 @@
   async function detect() {
     if (mode) return mode;
     try {
-      const r = await fetch("/api/products", { headers: { accept: "application/json" }, credentials: "same-origin" });
+      const r = await fetchWithTimeout("/api/products", { headers: { accept: "application/json" }, credentials: "same-origin" }, 10000);
       const ct = r.headers.get("content-type") || "";
       if (r.ok && ct.includes("json")) {
         const data = await r.json();
@@ -244,7 +251,7 @@
     async me() {
       await detect();
       if (mode === "demo") return read(KEY.user, null);
-      try { const r = await fetch("/api/me", { credentials: "same-origin" }); if (!r.ok) return null; const d = await r.json(); return d.authenticated ? d.user : null; } catch { return null; }
+      try { const r = await fetchWithTimeout("/api/me", { credentials: "same-origin" }, 8000); if (!r.ok) return null; const d = await r.json(); return d.authenticated ? d.user : null; } catch { return null; }
     },
     /* Live: Google sign-in opens in a pop-up (the Worker returns it to /#account); we watch /api/me
        until the session cookie is set, then close the pop-up. Falls back to a full-page redirect. */
