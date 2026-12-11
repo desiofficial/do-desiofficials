@@ -134,7 +134,7 @@ assert.ok(frontApp.includes('img src="/assets/images/7.gif"')&&!frontApp.include
 assert.ok(styleCss.includes('filter:hue-rotate(var(--do-jacket-hue,0deg)) saturate(1.18)'),"Unique DO GIF must respond to the selected theme hue");
 
 assert.ok(front.includes('src="store.js"') && front.includes('src="app.js"') && front.includes('src="qr.js"'), "Homepage must be the new DO store front");
-assert.ok(!frontApp.includes('"/classic/", "Classic DO store"') && frontApp.includes('["#/account/membership", "Membership"]'), "Main menu must not list the classic store and must offer membership");
+assert.ok(!frontApp.includes('"/classic/", "Classic DO store"') && frontApp.includes('["#/account/membership", "Membership plans"'), "Main menu must not list the classic store and must offer membership plans");
 assert.ok(front.includes('class="logo-mark"') && front.includes('id="splash"') && readFileSync("styles.css","utf8").includes("img/do-logo-mask.png") && existsSync("img/do-logo-mask.png") && existsSync("img/do-mark-mask.png"), "Header, entry screen and footer must use the uploaded DO logo");
 assert.ok(/infinite:\s*\{\s*label:\s*"Join The DO",\s*price:\s*49,\s*lifetime:\s*true/.test(worker) && worker.includes('existing?.membership_level === "infinite"'), "Join The DO must be a ₹49 lifetime plan that never expires");
 assert.ok(frontApp.includes('"/api/order/pay"')||readFileSync("store.js","utf8").includes('"/api/order/pay"'), "Store front must submit UTR to the order payment API");
