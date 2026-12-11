@@ -694,10 +694,20 @@
         : "Here's the latest status of your order.";
       v.innerHTML = `${head}<div class="pay-done"><div class="tick"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="m5 12 5 5L20 7"/></svg></div><div>${pill(st)}<p>${msg}</p></div></div>${summary}
         <div class="hero-actions"><a class="btn solid" href="#/account/orders">${user ? "Track in my account" : "My orders"}</a><a class="btn ghost" href="#/shop">Keep shopping</a></div>`;
+      if (["payment_submitted", "paid", "processing", "shipped"].includes(st)) {
+        v.insertAdjacentHTML("beforeend", '<p class="note" style="margin-top:14px">Need to stop this order? <a href="mailto:desiofficials@gmail.com?subject=Order%20cancellation%20request">Contact DO support</a> as soon as possible. Cancellation after payment is reviewed by the DO team.</p>');
+      }
       return;
     }
     v.innerHTML = `${head}
       <p class="hold" id="holdLine" role="status"></p>
+      <form class="form" id="cancelForm" novalidate style="margin:18px 0;padding:16px;border:1px solid var(--line);border-radius:var(--radius)">
+        <p class="eyebrow">Change your mind?</p>
+        <p class="note">You can cancel before submitting payment. Enter the last 4 digits of the checkout phone number to confirm ownership.</p>
+        <div class="field"><label for="cancelPhoneLast4">Checkout phone · last 4 digits</label><input id="cancelPhoneLast4" name="phone_last4" inputmode="numeric" maxlength="4" autocomplete="off" required></div>
+        <button class="btn ghost block" type="submit" id="cancelOrderBtn">Cancel this order</button>
+        <p class="note" id="cancelOrderHint" role="status"></p>
+      </form>
       <div class="pay-grid">
         <div class="pay-qr-card">
           <p class="eyebrow">Razorpay · secure payment</p>
@@ -720,6 +730,30 @@
           </form>
         </div>
       </div>${summary}`;
+    const cancelForm = $("#cancelForm");
+    const cancelDigits = $("#cancelPhoneLast4");
+    const cancelButton = $("#cancelOrderBtn");
+    const cancelHint = $("#cancelOrderHint");
+    if (o.live && cancelForm) {
+      cancelDigits.addEventListener("input", () => { cancelDigits.value = cancelDigits.value.replace(/\D/g, "").slice(0, 4); });
+      cancelForm.addEventListener("submit", async e => {
+        e.preventDefault();
+        if (!/^\d{4}$/.test(cancelDigits.value)) { cancelHint.textContent = "Enter the last 4 digits of the checkout phone."; return; }
+        if (!window.confirm("Cancel this unpaid DO order? The reserved stock will be released.")) return;
+        cancelButton.disabled = true; cancelButton.textContent = "Cancelling…"; cancelHint.textContent = "";
+        try {
+          await S.cancelOrder(o.id, cancelDigits.value);
+          toast("Order cancelled");
+          clearInterval(holdTimer);
+          bindOrder(o.id);
+        } catch (err) {
+          cancelButton.disabled = false; cancelButton.textContent = "Cancel this order";
+          cancelHint.textContent = err.message || "Could not cancel this order.";
+        }
+      });
+    } else if (cancelForm) {
+      cancelForm.hidden = true;
+    }
     const holdLine = $("#holdLine");
     const tick = () => { if (!holdLine.isConnected) { clearInterval(holdTimer); return; } const ms = expires - Date.now(); if (ms <= 0) { holdLine.className = "hold bad"; holdLine.textContent = "The stock hold has ended. If you've already paid, still submit your UTR; otherwise place the order again."; return; } const p = n => String(n).padStart(2, "0"); holdLine.className = "hold"; holdLine.innerHTML = `Your pieces are reserved for <b>${p(Math.floor(ms / 3600000))}:${p(Math.floor(ms % 3600000 / 60000))}:${p(Math.floor(ms % 60000 / 1000))}</b>`; };
     clearInterval(holdTimer); tick(); holdTimer = setInterval(tick, 1000);
