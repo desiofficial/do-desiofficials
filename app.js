@@ -303,7 +303,7 @@
     return `<article class="card reveal">
       <a class="card-link" href="#/p/${encodeURIComponent(p.id)}" aria-label="${esc(p.name)}"></a>
       <div class="card-media">${badge}${heart(p)}<img src="${esc(p.image)}" alt="${esc(p.name)}" loading="lazy"></div>
-      <div class="card-body"><span class="eyebrow">${esc(p.category)}</span><h3 class="card-title">${esc(p.name)}</h3>${p.sellerName ? `<span class="sold-by">by ${esc(p.sellerName)}</span>` : ""}
+      <div class="card-body"><span class="eyebrow">${esc(p.category)}</span><h3 class="card-title">${esc(p.name)}</h3>${p.sellerName ? `<span class="sold-by">by ${p.sellerSlug ? `<a href="#/shop/${encodeURIComponent(p.sellerSlug)}" aria-label="Visit ${esc(p.sellerName)} store">${esc(p.sellerName)}</a>` : `<b>${esc(p.sellerName)}</b>`}</span>` : ""}
         <div class="card-row"><span class="price">${S.priceHTML(p)}</span></div>
         ${actions}
       </div></article>`;
@@ -371,6 +371,7 @@
   function home() {
     const live = catalog.filter(p => p.status === "live");
     const featured = live.filter(p => !isAuction(p)).slice(0, 8);
+    const sellerPicks = live.filter(p => p.sellerName && p.sellerSlug && !isAuction(p)).slice(0, 8);
     const unique = live.find(isAuction);
     const cats = [...new Set(live.map(p => p.category).filter(Boolean))].filter(category => slug(category) !== "unique-do");
     const categoryTiles = cats.map((category, i) => {
@@ -384,7 +385,6 @@
     });
     const lay = S.layout();
     const nextDrop = unique?.auctionEnd || new Date(Date.now() + 3 * 864e5).toISOString();
-    const spotlight = featured[0] || null;
     const shelf = (eyebrow, title, items, href = "#/shop", linkText = "View all") => items.length ? `
       <section class="section do-shelf">
         <div class="wrap">
@@ -415,16 +415,9 @@
       </div>
     </div></section>
 
-    ${spotlight ? `<section class="do-editorial" aria-label="The DO edit">
-      <div class="wrap do-editorial-grid">
-        <a class="do-editorial-image" href="#/p/${encodeURIComponent(spotlight.id)}" aria-label="View ${esc(spotlight.name)}"><img src="${esc(spotlight.image)}" alt="${esc(spotlight.name)}" loading="lazy"></a>
-        <div class="do-editorial-copy"><p class="eyebrow">The DO edit · In rotation now</p><h2 class="display">Less noise.<br><span>More identity.</span></h2><p class="do-editorial-note">A closer look at a piece from the current DO collection.</p><div class="do-editorial-product"><div><b>${esc(spotlight.name)}</b><small>${esc(spotlight.category)}</small></div><strong>${S.priceHTML(spotlight)}</strong></div><a class="btn" href="#/p/${encodeURIComponent(spotlight.id)}">View this piece ↗</a></div>
-      </div>
-    </section>` : ""}
-
     ${lay === "hype" ? `<div class="drop-timer"><div class="wrap"><span class="eyebrow">Unique DO auction closes in</span><b data-countdown="${nextDrop}">${timeLeft(nextDrop)}</b><a href="#/shop?c=unique-do" class="btn small solid">View</a></div></div>` : ""}
 
-    ${shelf("01 · The DO uniform", "Latest drop", featured.filter(p => p.id !== spotlight?.id), "#/shop", "Shop all pieces")}
+    ${shelf("Independent labels · DO sellers", "Shop independent brands", sellerPicks, "#/shop?source=sellers", "Explore seller shops")}
 
     <section class="do-value-strip" aria-label="The DO experience"><div class="wrap">
       <div><span>01</span><b>Curated drops</b><small>Focused collections, not endless clutter</small></div>
@@ -1010,7 +1003,7 @@
         <h1 class="collab-h">${esc(c.headline || info.name)}</h1>
         ${c.tagline ? `<p class="collab-t">${esc(c.tagline)}</p>` : ""}
         <p class="collab-meta">${esc(info.city)}${info.category ? " · " + esc(info.category) : ""} · DO seller since ${fmtDate(info.since)}</p>
-        <small class="collab-legal">DO logo used under licence from Desi Officials. © Desi Officials, owner Rakesh Kumar.</small>
+        <small class="collab-legal">Independent brand · Shop on DO</small>
       </section>
       ${info.about ? `<p class="note" style="max-width:720px;margin:24px 0 0;font-size:16px">${esc(info.about)}</p>` : ""}
       <div class="sec-head" style="margin-top:28px"><h2 class="h2">${items.length} piece${items.length === 1 ? "" : "s"} from ${esc(info.name)}</h2></div>
