@@ -412,7 +412,7 @@ assert.ok(paymentMigration.includes("stock_reservation_guard: Not enough stock")
 assert.ok(worker.includes("payment_reference IS NULL") && worker.includes("datetime(created_at, '+' || COALESCE(hold_minutes, 1440) || ' minutes') < datetime(?)"),"Expiry must target only stale orders without a submitted UTR using each order's stored hold");
 assert.ok(worker.includes("async scheduled(") && worker.includes("expireStaleStoreOrders"),"Worker scheduled handler must run order expiry");
 assert.ok(worker.includes("order_status === \"cancelled\"") && worker.includes("Only active orders with a submitted UTR can be verified"),"Cancelled orders must not be verified");
-assert.ok(worker.includes("paid order can only be cancelled with an explicit refund note"),"Paid-order cancellation must require a refund note");
+assert.ok(worker.includes("body.refund_confirmed !== true") && worker.includes("refundNote.length < 5"),"Paid-order cancellation must require explicit refund handling and a refund note");
 assert.ok(worker.includes("verified_by = ?") && worker.includes("decided_at = ?") && worker.includes("reject_reason"),"Admin decision audit fields must be written");
 assert.ok(worker.includes("normalizeUPIReference") && worker.includes("/^\\d{12}$/"),"Store and membership must share the 12-digit UTR validator");
 assert.ok(worker.includes("payment_references") && paymentMigration.includes("utr TEXT PRIMARY KEY"),"Store and membership UTRs must share a unique reference registry");
