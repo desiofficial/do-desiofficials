@@ -165,7 +165,7 @@ async function loadSellers(){
   item.append(info,actions);lbox.append(item);
  }
 }
-async function activateTab(name){$$(".tab").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.tab===name)));$(".view").forEach(v=>v.classList.toggle("hidden",v.id!==name));try{if(name==="overview")await loadOverview();if(name==="orders")await loadOrders();if(name==="customers")await loadCustomers();if(name==="memberships")await loadPayments();if(name==="products")await loadProducts();if(name==="sellers")await loadSellers()}catch(e){toast(e.message,true)}}
+async function activateTab(name){$$(".tab").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.tab===name)));$$(".view").forEach(v=>v.classList.toggle("hidden",v.id!==name));try{if(name==="overview")await loadOverview();if(name==="orders")await loadOrders();if(name==="customers")await loadCustomers();if(name==="memberships")await loadPayments();if(name==="products")await loadProducts();if(name==="sellers")await loadSellers()}catch(e){toast(e.message,true)}}
 $$(".tab").forEach(b=>b.onclick=()=>activateTab(b.dataset.tab));
 $("#refreshOverview").onclick=()=>activateTab("overview");$("#refreshOrders").onclick=loadOrders;$("#refreshCustomers").onclick=()=>loadCustomers().catch(e=>toast(e.message,true));$("#refreshPayments").onclick=loadPayments;$("#refreshSellers").onclick=()=>loadSellers().catch(e=>toast(e.message,true));
 function applyOrderFilter(){const q=$("#orderSearch").value.trim().toLowerCase();$$('#orderList .item').forEach(item=>item.hidden=!item.dataset.search.includes(q))}
