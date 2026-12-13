@@ -1656,6 +1656,7 @@ async function cancelStoreOrder(request, env) {
     return json({ error: "Enter a valid order ID and the last 4 digits of the checkout phone." }, 400);
   }
 
+  const orderNotice = await env.DB.prepare("SELECT customer_name, customer_phone, total_amount FROM store_orders WHERE id = ? AND substr(customer_phone, -4) = ? LIMIT 1").bind(id, phoneLast4).first();
   const now = new Date().toISOString();
   const marker = now + ":" + randomString(8);
   try {
@@ -1665,6 +1666,13 @@ async function cancelStoreOrder(request, env) {
     ]);
     if (!result?.[0]?.meta?.changes) {
       return json({ error: "This order cannot be cancelled online. It may already be paid, under review, shipped, or the details do not match." }, 409);
+    }
+    if (orderNotice) {
+      await sendDOEmail(env, {
+        subject: "DO order cancellation · " + id,
+        text: "An unpaid DO order was cancelled by the customer.\nOrder: " + id + "\nCustomer: " + orderNotice.customer_name + "\nPhone: " + orderNotice.customer_phone + "\nAmount: INR " + orderNotice.total_amount,
+        html: "<h2>Customer order cancellation</h2><p>An unpaid order was cancelled from order tracking.</p><p><b>Order:</b> " + id + "</p><p><b>Customer:</b> " + escapeEmailHtml(orderNotice.customer_name) + "</p><p><b>Phone:</b> " + escapeEmailHtml(orderNotice.customer_phone) + "</p><p><b>Amount:</b> ₹" + Number(orderNotice.total_amount).toLocaleString("en-IN") + "</p>"
+      }).catch(error => console.error("DO cancellation email failed:", error));
     }
     return json({ success: true, id, status: "cancelled", message: "Your unpaid order has been cancelled and reserved stock released." });
   } catch (error) {
@@ -2710,8 +2718,9 @@ async function decideStoreOrder(request, env, id, adminEmail) {
       return json({ error: "A shipped or delivered order cannot be cancelled here." }, 409);
     }
     const refundNote = String(body.refund_note || "").trim().slice(0, 500);
-    if (["paid", "submitted"].includes(order.payment_status) && refundNote.length < 5) {
-      return json({ error: "A paid order can only be cancelled with an explicit refund note." }, 400);
+    if (["paid", "submitted"].includes(order.payment_status) &&
+        (body.refund_confirmed !== true || refundNote.length < 5)) {
+      return json({ error: "Confirm that the refund has been handled outside DO and enter its reference or handling note before cancelling this order." }, 400);
     }
     const legacyOrder = order.stock_released_at === "legacy-not-reserved";
     if (order.stock_released_at && !legacyOrder) return json({ error: "Stock for this order has already been released." }, 409);
@@ -2942,6 +2951,78 @@ async function studioGate(request, env) {
 
 function cleanText(value, max) {
   return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+}
+
+function escapeEmailHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[char]));
+}
+
+async function sendDOEmail(env, message) {
+  if (!env.RESEND_API_KEY) return { sent: false, reason: "not_configured" };
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      "Authorization": "Bearer " + env.RESEND_API_KEY,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      from: env.RESEND_FROM_EMAIL || "Desi Officials <careers@desiofficials.com>",
+      to: ["desiofficials@gmail.com"],
+      subject: String(message.subject || "DO notification").slice(0, 180),
+      text: String(message.text || "").slice(0, 12000),
+      html: String(message.html || "").slice(0, 20000)
+    })
+  });
+  if (!response.ok) {
+    console.error("DO email provider rejected a message:", response.status);
+    return { sent: false, reason: "provider_error" };
+  }
+  return { sent: true };
+}
+
+async function submitCareerApplication(request, env) {
+  if (!checkOrigin(request)) return json({ error: "Invalid request origin." }, 403);
+  if (!await rateLimitRequest(request, env, "career-application", 3, 3600)) {
+    return json({ error: "Too many applications from this connection. Please try again later." }, 429);
+  }
+  let body;
+  try { body = await readJSON(request); }
+  catch (error) { return json({ error: errorMessage(error) }, 400); }
+
+  /* Honeypot: silently accept automated submissions without emailing them. */
+  if (cleanText(body.website, 120)) return json({ success: true, message: "Thank you. Your message has been received." });
+
+  const name = cleanText(body.name, 100);
+  const email = cleanText(body.email, 160).toLowerCase();
+  const interest = cleanText(body.interest, 100);
+  const portfolio = cleanText(body.portfolio, 500);
+  const message = String(body.message || "").trim().slice(0, 2500);
+  if (name.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+      interest.length < 2 || message.length < 20) {
+    return json({ error: "Please add your name, a valid email, your area of interest and a message of at least 20 characters." }, 400);
+  }
+  if (body.age_confirmed !== true) return json({ error: "This opportunity form is for applicants aged 18 or older." }, 400);
+  if (portfolio && !/^https:\/\//i.test(portfolio)) return json({ error: "Portfolio links must start with https://." }, 400);
+  if (!env.RESEND_API_KEY) {
+    return json({ error: "Online applications are not configured yet. Please email desiofficials@gmail.com directly." }, 503);
+  }
+
+  const safe = {
+    name: escapeEmailHtml(name),
+    email: escapeEmailHtml(email),
+    interest: escapeEmailHtml(interest),
+    portfolio: escapeEmailHtml(portfolio),
+    message: escapeEmailHtml(message).replace(/\n/g, "<br>")
+  };
+  const sent = await sendDOEmail(env, {
+    subject: "DO Careers application · " + interest,
+    text: "New DO Careers enquiry\nName: " + name + "\nEmail: " + email + "\nArea of interest: " + interest + "\nPortfolio: " + (portfolio || "Not provided") + "\n\nMessage:\n" + message,
+    html: "<h2>New DO Careers enquiry</h2><p><b>Name:</b> " + safe.name + "</p><p><b>Email:</b> " + safe.email + "</p><p><b>Area of interest:</b> " + safe.interest + "</p><p><b>Portfolio:</b> " + (safe.portfolio || "Not provided") + "</p><p><b>Message:</b><br>" + safe.message + "</p><hr><p>Applicant confirmed they are 18 or older.</p>"
+  });
+  if (!sent.sent) return json({ error: "We could not send your application right now. Please email desiofficials@gmail.com directly." }, 503);
+  return json({ success: true, message: "Your application has been sent to the DO team." });
 }
 
 function sellerPublic(seller) {
@@ -3578,6 +3659,10 @@ async function handleRequest(request, env) {
 
   if (path === "/api/status" && method === "GET") {
     return json({ status: "ok" });
+  }
+
+  if (path === "/api/careers/apply" && method === "POST") {
+    return submitCareerApplication(request, env);
   }
 
   /* GOOGLE AUTHENTICATION */
