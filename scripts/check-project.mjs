@@ -143,6 +143,12 @@ assert.ok(worker.includes("substr(customer_phone, -4) = ?") && worker.includes("
 assert.ok(worker.includes("substr(customer_phone, -4) = ?") && worker.includes("payment_reference IS NULL") && worker.includes("stock_released_at IS NULL"), "Cancellation must verify phone digits and only release unpaid stock once");
 assert.ok(readFileSync("store.js","utf8").includes('"/api/order/cancel"'), "Store client must call the cancellation endpoint");
 assert.ok(frontApp.includes('id="cancelForm"') && frontApp.includes('id="cancelPhoneLast4"'), "Order tracking must offer an ownership-verified cancellation form");
+assert.ok(worker.includes('path === "/api/careers/apply"') && worker.includes("RESEND_API_KEY") && worker.includes("career-application"), "Careers applications must be server-validated, rate-limited and sent through a secret-backed email provider");
+assert.ok(frontApp.includes('["#/careers", "Careers"') && frontApp.includes('id="careerForm"') && frontApp.includes("age_confirmed"), "DO Careers must be linked and require an adult applicant confirmation");
+assert.ok(front.includes('mailto:desiofficials@gmail.com?subject=Contact%20Desi%20Officials') && front.includes('href="#/careers"'), "Footer must provide email contact and Careers");
+assert.ok(adminSource.includes('data-tab="customers"') && adminSource.includes('id="customerSearch"') && adminSource.includes("/api/admin/customers"), "Control Room must include a searchable private DO customer directory");
+assert.ok(adminSource.includes('name="back_image_url"') && adminSource.includes('f.elements.back_image_url.value'), "Official product editor must support front and back images");
+assert.ok(worker.includes("body.refund_confirmed !== true") && worker.includes("sendDOEmail(env") && worker.includes("DO order cancellation"), "Paid-order cancellation must require explicit refund handling and customer unpaid cancellations notify DO when email is configured");
 assert.ok(existsSync("store/index.html") && readFileSync("store/index.html","utf8").includes('location.replace("/"'), "Old /store/ links must redirect to the homepage");
 console.log("PASS store front: homepage, themed menu without classic store, DO logo, ₹49 Join The DO plan, UPI payment API, /store/ redirect");
 console.log("PASS selector regression across storefront, membership and asset scripts");
