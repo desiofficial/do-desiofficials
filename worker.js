@@ -2961,25 +2961,30 @@ function escapeEmailHtml(value) {
 
 async function sendDOEmail(env, message) {
   if (!env.RESEND_API_KEY) return { sent: false, reason: "not_configured" };
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      "Authorization": "Bearer " + env.RESEND_API_KEY,
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify({
-      from: env.RESEND_FROM_EMAIL || "Desi Officials <careers@desiofficials.com>",
-      to: ["desiofficials@gmail.com"],
-      subject: String(message.subject || "DO notification").slice(0, 180),
-      text: String(message.text || "").slice(0, 12000),
-      html: String(message.html || "").slice(0, 20000)
-    })
-  });
-  if (!response.ok) {
-    console.error("DO email provider rejected a message:", response.status);
-    return { sent: false, reason: "provider_error" };
+  try {
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        "Authorization": "Bearer " + env.RESEND_API_KEY,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        from: env.RESEND_FROM_EMAIL || "Desi Officials <careers@desiofficials.com>",
+        to: ["desiofficials@gmail.com"],
+        subject: String(message.subject || "DO notification").slice(0, 180),
+        text: String(message.text || "").slice(0, 12000),
+        html: String(message.html || "").slice(0, 20000)
+      })
+    });
+    if (!response.ok) {
+      console.error("DO email provider rejected a message:", response.status);
+      return { sent: false, reason: "provider_error" };
+    }
+    return { sent: true };
+  } catch (error) {
+    console.error("DO email provider request failed:", String(error?.message || error));
+    return { sent: false, reason: "network_error" };
   }
-  return { sent: true };
 }
 
 async function submitCareerApplication(request, env) {
