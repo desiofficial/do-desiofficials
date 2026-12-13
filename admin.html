@@ -110,6 +110,7 @@ async function loadOrders(){
   }
   item.append(info,actions);box.append(item);
  }
+ applyOrderFilter();
 }
 async function loadPayments(){const d=await api("/api/admin/membership-payments");const box=$("#paymentList");box.replaceChildren();if(!d.payments?.length)return empty(box,"No subscription payments yet.");for(const p of d.payments){const item=document.createElement("article");item.className="item";const info=document.createElement("div");info.innerHTML='<h3>'+esc(p.full_name)+' · '+inr(p.amount)+'</h3><p>'+esc(p.email)+' · '+(p.plan==="seller_m1"?'<strong>DO Seller plan · 1 month</strong>':esc(p.plan))+'</p><p>Reference: <strong>'+esc(p.utr||"")+'</strong></p><p>'+pill(p.status)+' <span class="muted">'+dateText(p.created_at)+'</span></p>';const actions=document.createElement("div");actions.className="actions";if(p.status==="pending"){for(const [label,action,cls] of [["Approve","approve","btn primary"],["Reject","reject","btn danger"]]){const b=document.createElement("button");b.className=cls;b.textContent=label;b.onclick=async()=>{if(!confirm(label+" this membership payment?"))return;try{await api("/api/admin/membership-payments/"+encodeURIComponent(p.id),{method:"POST",body:JSON.stringify({action})});toast("Payment decision saved");await loadPayments();await loadOverview()}catch(e){toast(e.message,true)}};actions.append(b)}}item.append(info,actions);box.append(item)}}
 async function loadCustomers(){
@@ -125,6 +126,7 @@ async function loadCustomers(){
   const joined=document.createElement("p");joined.textContent="Joined "+dateText(c.created_at)+" · Email "+(c.email_verified?"verified":"not verified");
   info.append(title,meta,joined);item.append(info);box.append(item);
  }
+ applyCustomerFilter();
 }
 function renderProducts(){const box=$("#productList");box.replaceChildren();if(!products.length)return empty(box,"No products found.");for(const p of products){const item=document.createElement("article");item.className="item";const info=document.createElement("div");const h=document.createElement("h3");h.textContent=p.name;const meta=document.createElement("p");const stockTotal=Object.values(p.stock_by_size||{}).reduce((n,v)=>n+Number(v||0),0);meta.textContent=(p.category||"Uncategorised")+" · "+inr(p.price)+" · "+p.slug+" · "+stockTotal+" units in stock";const st=document.createElement("p");st.innerHTML=pill(p.status);info.append(h,meta,st);const actions=document.createElement("div");actions.className="actions";const edit=document.createElement("button");edit.className="btn";edit.textContent="Edit";edit.onclick=()=>editProduct(p);actions.append(edit);item.append(info,actions);box.append(item)}}
 async function loadProducts(){const d=await api("/api/admin/products");products=d.products||[];renderProducts()}
@@ -163,11 +165,13 @@ async function loadSellers(){
   item.append(info,actions);lbox.append(item);
  }
 }
-async function activateTab(name){$(".tab").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.tab===name)));$(".view").forEach(v=>v.classList.toggle("hidden",v.id!==name));try{if(name==="overview")await loadOverview();if(name==="orders")await loadOrders();if(name==="customers")await loadCustomers();if(name==="memberships")await loadPayments();if(name==="products")await loadProducts();if(name==="sellers")await loadSellers()}catch(e){toast(e.message,true)}}
+async function activateTab(name){$$(".tab").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.tab===name)));$(".view").forEach(v=>v.classList.toggle("hidden",v.id!==name));try{if(name==="overview")await loadOverview();if(name==="orders")await loadOrders();if(name==="customers")await loadCustomers();if(name==="memberships")await loadPayments();if(name==="products")await loadProducts();if(name==="sellers")await loadSellers()}catch(e){toast(e.message,true)}}
 $$(".tab").forEach(b=>b.onclick=()=>activateTab(b.dataset.tab));
 $("#refreshOverview").onclick=()=>activateTab("overview");$("#refreshOrders").onclick=loadOrders;$("#refreshCustomers").onclick=()=>loadCustomers().catch(e=>toast(e.message,true));$("#refreshPayments").onclick=loadPayments;$("#refreshSellers").onclick=()=>loadSellers().catch(e=>toast(e.message,true));
-$("#orderSearch").addEventListener("input",()=>{const q=$("#orderSearch").value.trim().toLowerCase();$('#orderList .item').forEach(item=>item.hidden=!item.dataset.search.includes(q))});
-$("#customerSearch").addEventListener("input",()=>{const q=$("#customerSearch").value.trim().toLowerCase();$('#customerList .item').forEach(item=>item.hidden=!item.dataset.search.includes(q))});
+function applyOrderFilter(){const q=$("#orderSearch").value.trim().toLowerCase();$$('#orderList .item').forEach(item=>item.hidden=!item.dataset.search.includes(q))}
+function applyCustomerFilter(){const q=$("#customerSearch").value.trim().toLowerCase();$$('#customerList .item').forEach(item=>item.hidden=!item.dataset.search.includes(q))}
+$("#orderSearch").addEventListener("input",applyOrderFilter);
+$("#customerSearch").addEventListener("input",applyCustomerFilter);
 $("#logout").onclick=async()=>{try{await api("/auth/logout",{method:"POST",body:"{}"})}catch{}showApp(null)};
 (async()=>{try{const d=await api("/api/me");if(!d.authenticated||d.user?.role!=="admin")throw new Error("Admin access required.");showApp(d.user);if(new URLSearchParams(location.search).get("next")==="studio"||sessionStorage.getItem("do-admin-next")==="studio"){sessionStorage.removeItem("do-admin-next");location.replace("/studio");return}await activateTab("overview");loadSellers().catch(()=>{})}catch{showApp(null);if(new URLSearchParams(location.search).get("next")==="studio"){sessionStorage.setItem("do-admin-next","studio");const n=document.createElement("p");n.className="notice";n.textContent="Product studio is for DO administrators only. Sign in with an authorised admin Google account to continue.";$("#login").prepend(n)}}})();
 </script>
