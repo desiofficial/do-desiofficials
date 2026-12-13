@@ -370,7 +370,6 @@
   /* ---------- Pages ---------- */
   function home() {
     const live = catalog.filter(p => p.status === "live");
-    const featured = live.filter(p => !isAuction(p)).slice(0, 8);
     const sellerPicks = live.filter(p => p.sellerName && p.sellerSlug && !isAuction(p)).slice(0, 8);
     const unique = live.find(isAuction);
     const cats = [...new Set(live.map(p => p.category).filter(Boolean))].filter(category => slug(category) !== "unique-do");
