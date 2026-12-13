@@ -79,7 +79,7 @@
   const initials = n => String(n || "DO").split(/\s+/).map(x => x[0]).join("").slice(0, 2).toUpperCase();
 
   /* Full menu (all screen sizes). 09 = the classic DO store. */
-  const MENU = [["#/", "Home", "Back to the DO homepage"], ["#/account", "My profile", "Your DO ID, details and settings"], ["#/shop?c=unique-do", "Unique DO", "One-of-one pieces, bid with your DO ID"], ["#/account/orders", "Orders & tracking", "Pay by UPI, track status"], ["#/account/saved", "Saved", "Pieces you hearted"], ["#/themes", "Style & themes", "Colour themes and layouts"], ["/seller.html", "Sell on DO", "Create your seller ID and storefront"], ["#/account/membership", "Membership plans", "From ₹49 · lifetime or timed"]];
+  const MENU = [["#/", "Home", "Back to the DO homepage"], ["#/account", "My profile", "Your DO ID, details and settings"], ["#/shop?c=unique-do", "Unique DO", "One-of-one pieces, bid with your DO ID"], ["#/account/orders", "Orders & tracking", "Pay by UPI, track status"], ["#/account/saved", "Saved", "Pieces you hearted"], ["#/themes", "Style & themes", "Colour themes and layouts"], ["/seller.html", "Sell on DO", "Create your seller ID and storefront"], ["#/careers", "Careers", "Work and collaborate with DO"], ["#/account/membership", "Membership plans", "From ₹49 · lifetime or timed"]];
   function renderMenu() {
     const here = location.hash || "#/";
     const theme = THEMES.find(t => t.id === S.theme()) || THEMES[0];
@@ -921,6 +921,56 @@
     }
   }
 
+  function careers() {
+    return `<section class="section" style="padding-top:48px"><div class="wrap" style="max-width:820px">
+      <p class="eyebrow">Build what comes next</p><h1 class="display">Careers <span class="accent">at DO.</span></h1>
+      <p class="lede" style="max-width:650px">We welcome thoughtful people interested in creativity, fashion, technology, content and building useful digital experiences. Tell us what you can contribute.</p>
+      <div class="panel-box" style="margin-top:28px">
+        <form class="form" id="careerForm" novalidate>
+          <div class="two"><div class="field"><label for="careerName">Full name</label><input id="careerName" name="name" maxlength="100" autocomplete="name" required></div>
+          <div class="field"><label for="careerEmail">Email address</label><input id="careerEmail" name="email" type="email" maxlength="160" autocomplete="email" required></div></div>
+          <div class="field"><label for="careerInterest">Area of interest</label><select id="careerInterest" name="interest" required><option value="">Choose an area</option><option>Design & fashion</option><option>Technology & web</option><option>Content & social media</option><option>Operations & customer experience</option><option>Business collaboration</option><option>Other</option></select></div>
+          <div class="field"><label for="careerPortfolio">Portfolio or professional profile (optional)</label><input id="careerPortfolio" name="portfolio" type="url" maxlength="500" placeholder="https://"></div>
+          <div class="field"><label for="careerMessage">Tell us about your skills and interest</label><textarea id="careerMessage" name="message" rows="5" maxlength="2500" required placeholder="What would you like to contribute to DO?"></textarea></div>
+          <div class="field"><label style="display:flex;gap:10px;align-items:flex-start"><input id="careerAge" name="age_confirmed" type="checkbox" required style="width:auto;margin-top:4px"><span>I confirm that I am 18 years of age or older.</span></label></div>
+          <div aria-hidden="true" style="position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden"><label for="careerWebsite">Leave this field empty</label><input id="careerWebsite" name="website" tabindex="-1" autocomplete="off"></div>
+          <p class="note">Only submit information you are comfortable sharing. Do not include identity documents, financial details or sensitive personal information. Applications are emailed to the DO team.</p>
+          <p id="careerStatus" class="note" role="status" aria-live="polite"></p>
+          <button class="btn solid block" id="careerSubmit" type="submit">Send application</button>
+        </form>
+      </div>
+      <p class="note" style="margin-top:20px">Questions? <a class="accent" href="mailto:desiofficials@gmail.com?subject=DO%20Careers%20enquiry">Contact the DO team</a>.</p>
+    </div></section>`;
+  }
+
+  function bindCareers() {
+    const form = $("#careerForm");
+    if (!form) return;
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      const button = $("#careerSubmit"), status = $("#careerStatus");
+      const data = Object.fromEntries(new FormData(form));
+      data.age_confirmed = $("#careerAge").checked;
+      button.disabled = true;
+      status.textContent = "Sending your application…";
+      try {
+        const response = await fetch("/api/careers/apply", {
+          method: "POST", credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(data)
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || "Application could not be sent.");
+        form.reset();
+        status.textContent = result.message || "Application sent.";
+      } catch (error) {
+        status.textContent = error.message || "Please email desiofficials@gmail.com.";
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
+
   function themes() {
     const cur = S.theme(), lay = S.layout();
     return `<section class="section" style="padding-top:48px"><div class="wrap">
@@ -980,6 +1030,7 @@
     else if (parts[0] === "checkout") { html = checkout(); bind = bindCheckout; title = "Checkout · DO"; }
     else if (parts[0] === "order") { const oid = decodeURIComponent(parts[1] || ""); html = order(oid); bind = () => bindOrder(oid); title = "Pay by UPI · DO"; }
     else if (parts[0] === "lookbook") { html = lookbook(); title = "Lookbook · DO"; }
+    else if (parts[0] === "careers") { html = careers(); bind = bindCareers; title = "Careers · DO"; }
     else if (parts[0] === "themes") { html = themes(); title = "Style & themes · DO"; }
     else if (parts[0] === "account") { const tab = parts[1] || ""; html = accountShell(tab); bind = () => { if (user) accountBody(tab); else pendingAfterSignIn = location.hash; }; title = "My account · DO"; }
     else html = `<div class="wrap"><div class="empty" style="margin:80px 0"><b>Page not found</b><a class="accent" href="#/">Go home</a></div></div>`;
