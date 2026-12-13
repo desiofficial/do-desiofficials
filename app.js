@@ -370,7 +370,24 @@
   /* ---------- Pages ---------- */
   function home() {
     const live = catalog.filter(p => p.status === "live");
-    const sellerPicks = live.filter(p => p.sellerName && p.sellerSlug && !isAuction(p)).slice(0, 8);
+    const sellerBrands = new Map();
+    live.filter(p => p.sellerName && p.sellerSlug).forEach(product => {
+      const key = product.sellerSlug;
+      if (!sellerBrands.has(key)) sellerBrands.set(key, { name: product.sellerName, slug: key, products: [] });
+      sellerBrands.get(key).products.push(product);
+    });
+    const sellerSections = [...sellerBrands.values()]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map(brand => {
+        brand.products.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+        return `<article class="seller-brand-block">
+          <div class="seller-brand-head">
+            <div><p class="eyebrow">Independent DO seller</p><h3><a href="#/shop/${encodeURIComponent(brand.slug)}">${esc(brand.name)}</a></h3><span>${brand.products.length} ${brand.products.length === 1 ? "product" : "products"} available</span></div>
+            <a class="seller-brand-link" href="#/shop/${encodeURIComponent(brand.slug)}">Visit storefront <span aria-hidden="true">↗</span></a>
+          </div>
+          ${grid(brand.products)}
+        </article>`;
+      }).join("");
     const unique = live.find(isAuction);
     const cats = [...new Set(live.map(p => p.category).filter(Boolean))].filter(category => slug(category) !== "unique-do");
     const categoryTiles = cats.map((category, i) => {
@@ -384,13 +401,7 @@
     });
     const lay = S.layout();
     const nextDrop = unique?.auctionEnd || new Date(Date.now() + 3 * 864e5).toISOString();
-    const shelf = (eyebrow, title, items, href = "#/shop", linkText = "View all") => items.length ? `
-      <section class="section do-shelf">
-        <div class="wrap">
-          <div class="section-head"><div><p class="eyebrow">${eyebrow}</p><h2 class="display">${title}</h2></div><a class="shelf-link" href="${href}">${linkText} <span aria-hidden="true">↗</span></a></div>
-          <div class="product-rail" aria-label="${title}">${items.map(card).join("")}</div>
-        </div>
-      </section>` : "";
+
     return `
     <section class="hero do-cover" aria-label="DO signature cover">
       <div class="cover-art" aria-hidden="true"><img src="/assets/images/do-cover.png" alt="" fetchpriority="high" decoding="async"></div>
@@ -416,7 +427,12 @@
 
     ${lay === "hype" ? `<div class="drop-timer"><div class="wrap"><span class="eyebrow">Unique DO auction closes in</span><b data-countdown="${nextDrop}">${timeLeft(nextDrop)}</b><a href="#/shop?c=unique-do" class="btn small solid">View</a></div></div>` : ""}
 
-    ${shelf("Independent labels · DO sellers", "Shop independent brands", sellerPicks, "#/shop?source=sellers", "Explore seller shops")}
+    <section class="section seller-directory" aria-label="Find your DO seller storefronts">
+      <div class="wrap">
+        <div class="section-head"><div><p class="eyebrow">Independent brands · organised on DO</p><h2 class="display">Find your DO!</h2></div><a class="shelf-link" href="#/shop?source=sellers">Shop all seller products <span aria-hidden="true">↗</span></a></div>
+        ${sellerSections || `<div class="empty"><b>New independent brands are on the way</b>Seller storefronts and their published products will appear here when they are live on DO.</div>`}
+      </div>
+    </section>
 
     <section class="do-value-strip" aria-label="The DO experience"><div class="wrap">
       <div><span>01</span><b>Curated drops</b><small>Focused collections, not endless clutter</small></div>
