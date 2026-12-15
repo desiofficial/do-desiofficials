@@ -3258,7 +3258,7 @@ async function getCollab(env, sellerId) {
 /* Public shop page data: only approved shops with an active DO Seller plan. */
 async function publicShop(env, slug) {
   if (!/^[a-z0-9-]{3,80}$/.test(slug)) return json({ error: "Shop not found." }, 404);
-  const seller = await env.DB.prepare("SELECT * FROM sellers WHERE shop_slug = ? AND status = 'approved'").bind(slug).first();
+  const seller = await env.DB.prepare("SELECT id, shop_name, shop_slug, city, category, about, decided_at, created_at FROM sellers WHERE shop_slug = ? AND status = 'approved'").bind(slug).first();
   if (!seller) return json({ error: "Shop not found." }, 404);
   const plan = await getSellerPlan(env, seller.id);
   if (!plan.active) return json({ error: "This shop is not open right now." }, 404);
