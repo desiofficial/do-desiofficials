@@ -521,6 +521,19 @@ assert.ok(["desert", "editorial", "arcade", "botanical"].every(id => readFileSyn
 assert.ok(!readFileSync("admin.html", "utf8").includes("commission_pct??10") && readFileSync("admin.html", "utf8").includes("Approve · 5%"), "Admin seller approval must use the fixed five percent commission");
 assert.ok(readFileSync("studio.js","utf8").includes('location.replace("/admin/?next=studio")'), "Studio must also check admin role in the browser");
 assert.ok(worker.includes('MEMBER_ID_PREFIX = "DO2026-"') && worker.includes("do_sequences") && worker.includes("member_id_history"), "DO IDs must be sequential DO2026-N with history kept");
+const publicShopStart = worker.indexOf("async function publicShop");
+const publicShopEnd = worker.indexOf("async function handleSellerRoute", publicShopStart);
+const publicShopBlock = worker.slice(publicShopStart, publicShopEnd);
+assert.ok(publicShopStart >= 0 && publicShopEnd > publicShopStart, "Public shop handler must remain independently auditable");
+assert.ok(publicShopBlock.includes("SELECT id, shop_name, shop_slug, city, category, about, decided_at, created_at FROM sellers"), "Public shop query must select only storefront-safe seller fields");
+for (const privateField of ["seller.phone", "seller.pincode", "seller.upi_id", "seller.gstin", "seller.admin_note", "seller.customer_id"]) {
+  assert.ok(!publicShopBlock.includes(privateField), "Public shop response must never expose private seller field " + privateField);
+}
+assert.ok(publicShopBlock.includes("status = 'approved'") && publicShopBlock.includes("plan.active"), "Public shops must require approval and an active seller plan");
+const sellerRouteStart = worker.indexOf("async function handleSellerRoute");
+const sellerRouteBlock = worker.slice(sellerRouteStart, worker.indexOf("async function", sellerRouteStart + 20));
+assert.ok(sellerRouteBlock.includes("requireCustomer(request, env)") && sellerRouteBlock.includes("auth.user.customerId"), "Seller profile and business details must remain behind authenticated customer ownership checks");
+
 for (const f of ["seller.html", "seller.js", "seller.css", "img/unique-do.webp", "img/unique-do-poster.webp", "migrations/0007_do_ids_and_sellers.sql", "migrations/0008_seller_plans_terms.sql", "migrations/0009_seller_commission_five_percent.sql", "migrations/0010_product_back_image.sql", "migrations/0011_razorpay_checkout.sql", "terms.html", "img/do-upi-qr.webp"]) assert.ok(existsSync(f), "Missing " + f);
 {
   const w = readFileSync("worker.js", "utf8");
