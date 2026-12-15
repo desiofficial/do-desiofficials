@@ -538,6 +538,15 @@ assert.ok(readFileSync("styles.css","utf8").includes(".do-cover .cover-art img")
 assert.ok(worker.includes('"/api/admin/sellers"') && adminSource.includes("loadSellers") && readFileSync("admin/index.html","utf8").includes("loadSellers"), "Admin panels must review sellers and listings");
 assert.ok(readFileSync("seller.html","utf8").includes('src="/seller.js"') || readFileSync("seller.html","utf8").includes('src="seller.js"'), "Seller hub must load seller.js");
 
+/* Clean storefront URL and live SEO safeguards. */
+for (const route of ["/products/*", "/s/*", "/category/*", "/sitemap.xml"]) {
+  assert.ok(config.assets?.run_worker_first?.includes(route), "Clean SEO route must run through Worker: " + route);
+}
+assert.ok(worker.includes("async function dynamicSitemap") && worker.includes('path === "/sitemap.xml"') && worker.includes("listProducts(env)"), "Sitemap must be generated from the public live catalogue");
+assert.ok(worker.includes('new URL("/index.html", url)') && worker.includes('"/products/') && worker.includes('"/category/'), "Worker must serve the storefront shell on clean product/category routes");
+assert.ok(frontApp.includes('const productPath = p => "/products/"') && frontApp.includes('route[0] === "products"') && frontApp.includes('route[0] === "s"') && frontApp.includes('route[0] === "category"'), "Storefront must resolve clean product, seller and category URLs");
+assert.ok(frontApp.includes('"@type": "Product"') && frontApp.includes("priceCurrency: \\"INR\\"") && frontApp.includes('link[rel="canonical"]'), "Product pages must update canonical metadata and Product structured data");
+
 /* Search discovery and canonical SEO safeguards. */
 const homepageHtml = readFileSync("index.html", "utf8");
 const robotsTxt = readFileSync("robots.txt", "utf8");
