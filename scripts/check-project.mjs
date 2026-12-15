@@ -107,6 +107,7 @@ function scanJs(dir){let out=[];for(const entry of readdirSync(dir,{withFileType
 for(const path of ["classic/index.html","membership.js",...scanJs("assets/js")]){const source=readFileSync(path,"utf8");assert.ok(!/(?<!\$)\$\([^)]*\)\s*\.forEach\s*\(/.test(source),path+" has no direct $().forEach");const re=/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*\$\([^)]*\)[\s\S]{0,1200}?\b\1\s*\.forEach\s*\(/;assert.ok(!re.test(source),path+" has no assigned $().forEach")}
 const front=readFileSync("index.html","utf8"), frontApp=readFileSync("app.js","utf8"), storeSource=readFileSync("store.js","utf8");
 const styleCss=readFileSync("styles.css","utf8"), sharedStore=readFileSync("store.js","utf8");
+assert.ok(styleCss.includes(".wordmark small { font-size: 10px; letter-spacing: .28em; color: var(--accent);"), "Header Desi Officials wordmark must match the DO logo accent colour");
 
 /* DO ID activity counters: authenticated aggregate metrics only. */
 assert.ok(worker.includes("ensureCustomerMetricsSchema") && worker.includes('PRAGMA table_info(customers)'), "Customer activity counters must add their D1 columns safely");
