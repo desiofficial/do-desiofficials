@@ -3619,10 +3619,52 @@ async function serveSellerMedia(request, env, path) {
   return new Response(object.body, { headers });
 }
 
+async function dynamicSitemap(env) {
+  const response = await listProducts(env);
+  if (!response.ok) return new Response("Sitemap temporarily unavailable.", { status: 503 });
+  const data = await response.json();
+  const urls = new Set([
+    "https://desiofficials.com/",
+    "https://desiofficials.com/seller.html",
+    "https://desiofficials.com/terms.html",
+    "https://desiofficials.com/classic/"
+  ]);
+  const categories = new Set();
+  for (const product of data.products || []) {
+    if (product.slug) urls.add("https://desiofficials.com/products/" + encodeURIComponent(product.slug));
+    if (product.category) categories.add(slugify(product.category));
+    if (product.seller_slug) urls.add("https://desiofficials.com/s/" + encodeURIComponent(product.seller_slug));
+  }
+  for (const category of categories) {
+    if (category) urls.add("https://desiofficials.com/category/" + encodeURIComponent(category));
+  }
+  const xml = value => String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+  const body = '<?xml version="1.0" encoding="UTF-8"?>\n' +
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
+    [...urls].sort().map(url => "  <url><loc>" + xml(url) + "</loc></url>").join("\n") +
+    "\n</urlset>";
+  return new Response(body, {
+    headers: {
+      "Content-Type": "application/xml; charset=utf-8",
+      "Cache-Control": "public, max-age=900"
+    }
+  });
+}
+
 async function handleRequest(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
   const method = request.method.toUpperCase();
+
+  if (path === "/sitemap.xml" && method === "GET") return dynamicSitemap(env);
+
+  if (["GET", "HEAD"].includes(method) &&
+      (/^\/products\/[a-z0-9-]+$/i.test(path) ||
+       /^\/s\/[a-z0-9-]+$/i.test(path) ||
+       /^\/category\/[a-z0-9-]+$/i.test(path))) {
+    const indexUrl = new URL("/index.html", url);
+    return env.ASSETS.fetch(new Request(indexUrl.toString(), request));
+  }
 
   if (path.startsWith("/media/seller/")) return serveSellerMedia(request, env, path);
 
