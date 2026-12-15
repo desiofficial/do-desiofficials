@@ -7,6 +7,7 @@
   const app = $("#app");
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const slug = s => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const productPath = p => "/products/" + encodeURIComponent(p.slug || slug(p.name) || p.id);
 
   /* ---------- Colour themes ---------- */
   const THEMES = [
@@ -252,9 +253,9 @@
     const hits = q ? live.filter(p => (p.name + " " + p.category + " " + p.description).toLowerCase().includes(q)) : S.viewed().map(byId).filter(Boolean).slice(0, 4);
     const cats = [...new Set(live.map(p => p.category))];
     $("#spBody").innerHTML = `${!q ? `<p class="eyebrow">${hits.length ? "Recently viewed" : "Popular"}</p>` : `<p class="eyebrow">${hits.length} result${hits.length === 1 ? "" : "s"}</p>`}
-      <div class="sp-list">${(hits.length || q ? hits : live.slice(0, 4)).map(p => `<a class="sp-row" href="#/p/${encodeURIComponent(p.id)}"><img src="${esc(p.image)}" alt=""><div><b>${esc(p.name)}</b><span>${esc(p.category)}</span></div><span class="price">${S.priceHTML(p)}</span></a>`).join("") || `<div class="empty" style="padding:28px">No match for “${esc(q)}”. Try “hoodie” or “unique”.</div>`}</div>
+      <div class="sp-list">${(hits.length || q ? hits : live.slice(0, 4)).map(p => `<a class="sp-row" href="${productPath(p)}"><img src="${esc(p.image)}" alt=""><div><b>${esc(p.name)}</b><span>${esc(p.category)}</span></div><span class="price">${S.priceHTML(p)}</span></a>`).join("") || `<div class="empty" style="padding:28px">No match for “${esc(q)}”. Try “hoodie” or “unique”.</div>`}</div>
       <p class="eyebrow" style="margin-top:18px">Jump to</p>
-      <div class="chips">${cats.map(c => `<a class="chip" href="#/shop?c=${slug(c)}">${esc(c)}</a>`).join("")}<a class="chip" href="#/account/saved">Saved</a><a class="chip" href="#/account/orders">My orders</a><button class="chip" data-surprise>Surprise me</button></div>`;
+      <div class="chips">${cats.map(c => `<a class="chip" href="/category/${encodeURIComponent(slug(c))}">${esc(c)}</a>`).join("")}<a class="chip" href="#/account/saved">Saved</a><a class="chip" href="#/account/orders">My orders</a><button class="chip" data-surprise>Surprise me</button></div>`;
   }
   $("#searchBtn").addEventListener("click", openSearch);
   $("#spInput").addEventListener("input", e => drawSearch(e.target.value));
@@ -301,9 +302,9 @@
       ? `<span class="note">${p.auctionEnd ? timeLeft(p.auctionEnd) : ""}</span>`
       : `<div class="quick-sizes" aria-label="Quick add a size">${sizes.map(s => `<button class="qs" data-add="${p.id}" data-size="${esc(s)}" ${sold || !(p.stock[s] > 0) ? "disabled" : ""} aria-label="Add size ${esc(s)}">${esc(s === "One Size" ? "OS" : s)}</button>`).join("")}</div>`;
     return `<article class="card reveal">
-      <a class="card-link" href="#/p/${encodeURIComponent(p.id)}" aria-label="${esc(p.name)}"></a>
+      <a class="card-link" href="${productPath(p)}" aria-label="${esc(p.name)}"></a>
       <div class="card-media">${badge}${heart(p)}<img src="${esc(p.image)}" alt="${esc(p.name)}" loading="lazy"></div>
-      <div class="card-body"><span class="eyebrow">${esc(p.category)}</span><h3 class="card-title">${esc(p.name)}</h3>${p.sellerName ? `<span class="sold-by">by ${p.sellerSlug ? `<a href="#/shop/${encodeURIComponent(p.sellerSlug)}" aria-label="Visit ${esc(p.sellerName)} store">${esc(p.sellerName)}</a>` : `<b>${esc(p.sellerName)}</b>`}</span>` : ""}
+      <div class="card-body"><span class="eyebrow">${esc(p.category)}</span><h3 class="card-title">${esc(p.name)}</h3>${p.sellerName ? `<span class="sold-by">by ${p.sellerSlug ? `<a href="/s/${encodeURIComponent(p.sellerSlug)}" aria-label="Visit ${esc(p.sellerName)} store">${esc(p.sellerName)}</a>` : `<b>${esc(p.sellerName)}</b>`}</span>` : ""}
         <div class="card-row"><span class="price">${S.priceHTML(p)}</span></div>
         ${actions}
       </div></article>`;
@@ -382,8 +383,8 @@
         brand.products.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
         return `<article class="seller-brand-block">
           <div class="seller-brand-head">
-            <div><p class="eyebrow">Independent DO seller</p><h3><a href="#/shop/${encodeURIComponent(brand.slug)}">${esc(brand.name)}</a></h3><span>${brand.products.length} ${brand.products.length === 1 ? "product" : "products"} available</span></div>
-            <a class="seller-brand-link" href="#/shop/${encodeURIComponent(brand.slug)}">Visit storefront <span aria-hidden="true">↗</span></a>
+            <div><p class="eyebrow">Independent DO seller</p><h3><a href="/s/${encodeURIComponent(brand.slug)}">${esc(brand.name)}</a></h3><span>${brand.products.length} ${brand.products.length === 1 ? "product" : "products"} available</span></div>
+            <a class="seller-brand-link" href="/s/${encodeURIComponent(brand.slug)}">Visit storefront <span aria-hidden="true">↗</span></a>
           </div>
           ${grid(brand.products)}
         </article>`;
@@ -552,14 +553,14 @@
         const aSame = a.category === p.category ? 0 : 1, bSame = b.category === p.category ? 0 : 1;
         return aSame - bSame || Math.abs(S.priceInfo(a).amount - S.priceInfo(p).amount) - Math.abs(S.priceInfo(b).amount - S.priceInfo(p).amount);
       }).slice(0, 3);
-    return `<div class="wrap"><p class="crumbs"><a href="#/shop">Shop</a> / <a href="#/shop?c=${slug(p.category)}">${esc(p.category)}</a> / ${esc(p.name)}</p>
+    return `<div class="wrap"><p class="crumbs"><a href="#/shop">Shop</a> / <a href="/category/${encodeURIComponent(slug(p.category))}">${esc(p.category)}</a> / ${esc(p.name)}</p>
     <div class="pdp">
       <div class="pdp-media">${auction ? uniqueStage(p, "", true) : `<div class="main product-turn" id="productTurn"><img data-turn-image src="${esc(p.image)}" alt="${esc(p.name)} front view">${p.backImage ? `<div class="product-turn-controls"><button type="button" data-product-side="front" aria-pressed="true">Front</button><button type="button" data-product-side="back" aria-pressed="false">Back</button><small>Drag the photo or tap to switch views</small></div>` : ""}</div>`}</div>
       <div class="pdp-info">
         <p class="eyebrow">${esc(p.category)}${auction ? " · One of one" : ""}</p>
         <h1 class="display">${esc(p.name)}</h1>
         <div class="pdp-price">${pi.label ? `<span class="note" style="display:block;font-size:12px;letter-spacing:.14em;text-transform:uppercase">${pi.label}</span>` : ""}${S.inr(pi.amount)}${auction && p.auctionEnd ? ` <span class="note">· ${timeLeft(p.auctionEnd)}</span>` : ""}</div>
-        ${p.sellerName ? `<p class="sold-by big">Sold by ${p.sellerSlug ? `<a href="#/shop/${encodeURIComponent(p.sellerSlug)}"><b>${esc(p.sellerName)}</b></a>` : `<b>${esc(p.sellerName)}</b>`} · shipped by the seller, paid safely through DO</p>` : ""}
+        ${p.sellerName ? `<p class="sold-by big">Sold by ${p.sellerSlug ? `<a href="/s/${encodeURIComponent(p.sellerSlug)}"><b>${esc(p.sellerName)}</b></a>` : `<b>${esc(p.sellerName)}</b>`} · shipped by the seller, paid safely through DO</p>` : ""}
         <p class="pdp-desc">${esc(p.description)}</p>
         <div class="pdp-social">${heart(p, true)}<button class="chip" data-share="${p.id}" data-via="wa"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16" aria-hidden="true"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3Zm0 1.6a7.4 7.4 0 1 1-3.8 13.8l-.3-.2-2.7.7.7-2.6-.2-.3A7.4 7.4 0 0 1 12 4.6Zm-3 3.6c-.2 0-.5 0-.7.3-.2.3-.9.9-.9 2.1s.9 2.4 1 2.6c.1.2 1.8 2.8 4.4 3.8 2.2.9 2.6.7 3.1.7.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.2-.2-.5-.3l-1.7-.8c-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6 6 0 0 1-3-2.6c-.2-.4.2-.3.6-1.1.1-.1 0-.3 0-.4l-.8-1.9c-.2-.5-.4-.4-.6-.4H9Z"/></svg>Share on WhatsApp</button><button class="chip" data-share="${p.id}">Copy link</button></div>
         ${auction ? bidPanel(p) : `
@@ -1029,7 +1030,20 @@
   /* ---------- Router ---------- */
   function setActiveNav(path) { $$("#nav a").forEach(a => { const on = a.getAttribute("href")?.split("?")[0] === "#" + path; on ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"); }); }
   function render(keepScroll) {
-    const h = location.hash.slice(1) || "/"; const [path, qs] = h.split("?"); const params = new URLSearchParams(qs || ""); const parts = path.split("/").filter(Boolean);
+    let h = location.hash.slice(1) || "/";
+    if (!location.hash) {
+      const route = location.pathname.split("/").filter(Boolean);
+      if (route[0] === "products" && route[1]) {
+        const key = decodeURIComponent(route[1]);
+        const product = catalog.find(p => p.slug === key || slug(p.name) === key);
+        h = "/p/" + encodeURIComponent(product?.id || key);
+      } else if (route[0] === "s" && route[1]) {
+        h = "/shop/" + encodeURIComponent(route[1]);
+      } else if (route[0] === "category" && route[1]) {
+        h = "/shop?c=" + encodeURIComponent(route[1]);
+      }
+    }
+    const [path, qs] = h.split("?"); const params = new URLSearchParams(qs || ""); const parts = path.split("/").filter(Boolean);
     let html, bind = () => { }, title = "DO — Desi Officials";
     if (!parts.length) { html = home(); }
     else if (parts[0] === "shop" && parts[1]) { const slug = decodeURIComponent(parts[1]); html = sellerShop(slug); bind = () => bindSellerShop(slug); title = "Shop on DO · DO"; }
@@ -1044,7 +1058,33 @@
     else html = `<div class="wrap"><div class="empty" style="margin:80px 0"><b>Page not found</b><a class="accent" href="#/">Go home</a></div></div>`;
     const focused = document.activeElement?.id; const caret = document.activeElement?.selectionStart;
     const y = scrollY;
-    app.innerHTML = html; document.title = title; setActiveNav(path); bind(); observeReveal();
+    app.innerHTML = html;
+    const seoProduct = parts[0] === "p" ? byId(decodeURIComponent(parts[1] || "")) : null;
+    const seoTitle = seoProduct ? seoProduct.name + " | DESI OFFICIALS" : title;
+    const seoDescription = seoProduct ? String(seoProduct.description || seoProduct.name).slice(0, 155) : "Discover independent Indian fashion, exclusive streetwear and creative collections from DESI OFFICIALS.";
+    let seoPath = "/";
+    if (seoProduct) seoPath = productPath(seoProduct);
+    else if (parts[0] === "shop" && parts[1]) seoPath = "/s/" + encodeURIComponent(parts[1]);
+    else if (parts[0] === "shop" && params.has("c")) seoPath = "/category/" + encodeURIComponent(params.get("c"));
+    const canonical = "https://desiofficials.com" + seoPath;
+    document.title = seoTitle;
+    const setMeta = (selector, attr, value) => { const el = $(selector); if (el) el.setAttribute(attr, value); };
+    setMeta('meta[name="description"]', "content", seoDescription);
+    setMeta('meta[property="og:title"]', "content", seoTitle);
+    setMeta('meta[property="og:description"]', "content", seoDescription);
+    setMeta('meta[property="og:url"]', "content", canonical);
+    setMeta('meta[property="og:type"]', "content", seoProduct ? "product" : "website");
+    setMeta('meta[name="twitter:title"]', "content", seoTitle);
+    setMeta('meta[name="twitter:description"]', "content", seoDescription);
+    const canonicalTag = $('link[rel="canonical"]'); if (canonicalTag) canonicalTag.href = canonical;
+    if (seoProduct) {
+      let ld = $("#do-page-jsonld");
+      if (!ld) { ld = document.createElement("script"); ld.id = "do-page-jsonld"; ld.type = "application/ld+json"; document.head.appendChild(ld); }
+      const schema = { "@context": "https://schema.org", "@type": "Product", name: seoProduct.name, description: seoDescription, image: [new URL(seoProduct.image, location.origin).href], sku: seoProduct.id, category: seoProduct.category, brand: { "@type": "Brand", name: "DESI OFFICIALS" } };
+      if (!isAuction(seoProduct)) schema.offers = { "@type": "Offer", priceCurrency: "INR", price: String(S.priceInfo(seoProduct).amount), availability: S.totalStock(seoProduct) > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock", url: canonical };
+      ld.textContent = JSON.stringify(schema);
+    } else { $("#do-page-jsonld")?.remove(); }
+    setActiveNav(path); bind(); observeReveal();
     if (keepScroll) { window.scrollTo(0, y); if (focused === "q") { const el = $("#q"); if (el) { el.focus(); try { el.setSelectionRange(caret, caret); } catch { } } } }
     else window.scrollTo(0, 0);
   }
