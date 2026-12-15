@@ -3656,7 +3656,7 @@ async function handleRequest(request, env) {
   const path = url.pathname;
   const method = request.method.toUpperCase();
 
-  if (path === "/sitemap.xml" && method === "GET") return dynamicSitemap(env);
+  if (path === "/sitemap.xml" && method === "GET") { await ensureDOSchema(env); return dynamicSitemap(env); }
 
   if (["GET", "HEAD"].includes(method) &&
       (/^\/products\/[a-z0-9-]+$/i.test(path) ||
