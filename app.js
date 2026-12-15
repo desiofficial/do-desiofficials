@@ -445,7 +445,7 @@
       ${uniqueStage(unique, "reveal")}
       <div class="reveal"><p class="eyebrow">02 · Limited edition · Member access</p><h2 class="display">Not everyone gets a <span class="accent">Unique DO.</span></h2>
         <p>${unique ? esc(unique.description) : "One-of-one pieces for DO ID holders. The next Unique DO drop is on the way."}</p>
-        ${unique ? `<div class="hero-meta" style="margin:0 0 28px"><div><b>${S.inr(S.priceInfo(unique).amount)}</b><span>${S.priceInfo(unique).label}</span></div><div><b>${unique.bidCount || 0}</b><span>Bids</span></div><div><b data-countdown="${esc(unique.auctionEnd || "")}">${unique.auctionEnd ? timeLeft(unique.auctionEnd) : "Open"}</b><span>Closes in</span></div></div><a class="btn solid" href="#/p/${encodeURIComponent(unique.id)}">Discover this piece →</a>` : `<a class="btn solid" href="#/account/membership">Get my DO ID →</a>`}
+        ${unique ? `<div class="hero-meta" style="margin:0 0 28px"><div><b>${S.inr(S.priceInfo(unique).amount)}</b><span>${S.priceInfo(unique).label}</span></div><div><b>${unique.bidCount || 0}</b><span>Bids</span></div><div><b data-countdown="${esc(unique.auctionEnd || "")}">${unique.auctionEnd ? timeLeft(unique.auctionEnd) : "Open"}</b><span>Closes in</span></div></div><a class="btn solid" href="/products/${encodeURIComponent(unique.slug || slug(unique.name) || unique.id)}">Discover this piece →</a>` : `<a class="btn solid" href="#/account/membership">Get my DO ID →</a>`}
       </div>
     </div></section>
 
@@ -870,7 +870,7 @@
     }
     if (tab === "bids") {
       const bids = await S.myBids();
-      body.innerHTML = bids.length ? `<div class="olist">${bids.map(b => { const win = Number(b.amount) >= Number(b.highest_bid); return `<div class="orow"><div><b>${esc(b.product_name)}</b><span>${fmtDate(b.created_at)}${b.auction_end ? " · ends " + fmtDate(b.auction_end) : ""}</span></div><div class="orow-mid"><span class="pill ${win ? "ok" : "bad"}">${win ? "Highest bid" : "Outbid"}</span></div><b class="price">${S.inr(b.amount)}</b><a class="btn small ghost" href="#/p/${encodeURIComponent(b.product_id || b.product_slug || "")}">${win ? "View" : "Bid again"}</a></div>`; }).join("")}</div>`
+      body.innerHTML = bids.length ? `<div class="olist">${bids.map(b => { const win = Number(b.amount) >= Number(b.highest_bid); return `<div class="orow"><div><b>${esc(b.product_name)}</b><span>${fmtDate(b.created_at)}${b.auction_end ? " · ends " + fmtDate(b.auction_end) : ""}</span></div><div class="orow-mid"><span class="pill ${win ? "ok" : "bad"}">${win ? "Highest bid" : "Outbid"}</span></div><b class="price">${S.inr(b.amount)}</b><a class="btn small ghost" href="/products/${encodeURIComponent(b.product_slug || b.product_id || "")}">${win ? "View" : "Bid again"}</a></div>`; }).join("")}</div>`
         : `<div class="empty"><b>No bids yet</b>Unique DOs are one-of-one pieces auctioned to members.<br><a class="btn solid" href="#/shop?c=unique-do" style="margin-top:16px">See Unique DOs</a></div>`;
       return;
     }
@@ -1035,7 +1035,7 @@
       const route = location.pathname.split("/").filter(Boolean);
       if (route[0] === "products" && route[1]) {
         const key = decodeURIComponent(route[1]);
-        const product = catalog.find(p => p.slug === key || slug(p.name) === key);
+        const product = catalog.find(p => p.id === key || p.slug === key || slug(p.name) === key);
         h = "/p/" + encodeURIComponent(product?.id || key);
       } else if (route[0] === "s" && route[1]) {
         h = "/shop/" + encodeURIComponent(route[1]);
@@ -1076,6 +1076,7 @@
     setMeta('meta[property="og:type"]', "content", seoProduct ? "product" : "website");
     setMeta('meta[name="twitter:title"]', "content", seoTitle);
     setMeta('meta[name="twitter:description"]', "content", seoDescription);
+    if (seoProduct?.image) { const seoImage = new URL(seoProduct.image, location.origin).href; setMeta('meta[property="og:image"]', "content", seoImage); setMeta('meta[name="twitter:image"]', "content", seoImage); }
     const canonicalTag = $('link[rel="canonical"]'); if (canonicalTag) canonicalTag.href = canonical;
     if (seoProduct) {
       let ld = $("#do-page-jsonld");
