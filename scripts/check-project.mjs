@@ -155,6 +155,11 @@ assert.ok(front.includes("Founded &amp; owned by") && front.includes("Rakesh Sun
 assert.ok(adminSource.includes('id="quickAddProduct"') && adminSource.includes("activateTab(\"products\").then(resetProduct)"), "Authorised DO Control Room must provide a one-tap official product listing shortcut");
 assert.ok(readFileSync("admin/index.html","utf8").includes('name="back_image_url"') && readFileSync("admin/index.html","utf8").includes("f.elements.back_image_url.value"), "Admin product editor must save and reload optional back product images");
 assert.ok(readFileSync("admin/index.html","utf8").includes("Rakesh Sunda") && readFileSync("admin/index.html","utf8").includes("Founded &amp; owned by"), "DO Control Room footer must identify the founder and owner");
+const adminIndexSource=readFileSync("admin/index.html","utf8");
+assert.ok(adminIndexSource.includes('id="frontImageFile"') && adminIndexSource.includes('id="backImageFile"') && adminIndexSource.includes('"/api/admin/media"'), "Owner product editor must upload front and back photos directly");
+assert.ok(worker.includes('path === "/api/admin/media"') && worker.includes('requireAdmin(request, env)') && worker.includes('official-products/'), "Direct product photo uploads must be restricted to authenticated DO administrators and stored in the official product namespace");
+assert.ok(worker.includes("back_image_url,") && worker.includes("backImageUrl || null"), "Owner product create and update handlers must persist back image URLs");
+
 assert.ok(adminSource.includes('data-tab="customers"') && adminSource.includes('id="customerSearch"') && adminSource.includes("/api/admin/customers"), "Control Room must include a searchable private DO customer directory");
 assert.ok(adminSource.includes('name="back_image_url"') && adminSource.includes('f.elements.back_image_url.value'), "Official product editor must support front and back images");
 assert.ok(worker.includes("body.refund_confirmed !== true") && worker.includes("sendDOEmail(env") && worker.includes("DO order cancellation"), "Paid-order cancellation must require explicit refund handling and customer unpaid cancellations notify DO when email is configured");
