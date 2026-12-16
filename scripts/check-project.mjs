@@ -152,7 +152,7 @@ assert.ok(worker.includes('path === "/api/careers/apply"') && worker.includes("R
 assert.ok(frontApp.includes('["#/careers", "Careers"') && frontApp.includes('id="careerForm"') && frontApp.includes("age_confirmed"), "DO Careers must be linked and require an adult applicant confirmation");
 assert.ok(front.includes('mailto:desiofficials@gmail.com?subject=Contact%20Desi%20Officials') && front.includes('href="#/careers"'), "Footer must provide email contact and Careers");
 assert.ok(front.includes("Founded &amp; owned by") && front.includes("Rakesh Sunda"), "Public footer must credit the DO founder and owner");
-assert.ok(adminSource.includes('id="quickAddProduct"') && adminSource.includes("activateTab(\"products\").then(resetProduct)"), "Authorised DO Control Room must provide a one-tap official product listing shortcut");
+assert.ok(readFileSync("admin/index.html","utf8").includes('id="quickAddProduct"') && readFileSync("admin/index.html","utf8").includes('activateTab("products").then(resetProduct)'), "Authorised DO Control Room must provide a one-tap official product listing shortcut");
 assert.ok(readFileSync("admin/index.html","utf8").includes('name="back_image_url"') && readFileSync("admin/index.html","utf8").includes("f.elements.back_image_url.value"), "Admin product editor must save and reload optional back product images");
 assert.ok(readFileSync("admin/index.html","utf8").includes("Rakesh Sunda") && readFileSync("admin/index.html","utf8").includes("Founded &amp; owned by"), "DO Control Room footer must identify the founder and owner");
 const adminIndexSource=readFileSync("admin/index.html","utf8");
