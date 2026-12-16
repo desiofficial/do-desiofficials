@@ -161,7 +161,7 @@ assert.ok(worker.includes('path === "/api/admin/media"') && worker.includes('req
 assert.ok(worker.includes("back_image_url,") && worker.includes("backImageUrl || null"), "Owner product create and update handlers must persist back image URLs");
 
 assert.ok(adminSource.includes('data-tab="customers"') && adminSource.includes('id="customerSearch"') && adminSource.includes("/api/admin/customers"), "Control Room must include a searchable private DO customer directory");
-assert.ok(adminSource.includes('name="back_image_url"') && adminSource.includes('f.elements.back_image_url.value'), "Official product editor must support front and back images");
+assert.ok(readFileSync("admin/index.html","utf8").includes('name="back_image_url"') && readFileSync("admin/index.html","utf8").includes('f.elements.back_image_url.value'), "Official product editor must support front and back images");
 assert.ok(worker.includes("body.refund_confirmed !== true") && worker.includes("sendDOEmail(env") && worker.includes("DO order cancellation"), "Paid-order cancellation must require explicit refund handling and customer unpaid cancellations notify DO when email is configured");
 assert.ok(existsSync("store/index.html") && readFileSync("store/index.html","utf8").includes('location.replace("/"'), "Old /store/ links must redirect to the homepage");
 console.log("PASS store front: homepage, themed menu without classic store, DO logo, ₹49 Join The DO plan, UPI payment API, /store/ redirect");
