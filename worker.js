@@ -2528,6 +2528,55 @@ async function adminOverview(env) {
   });
 }
 
+async function adminIntelligence(env) {
+  const [orders, recentSales, topProducts, inventory, products] = await Promise.all([
+    env.DB.prepare(`
+      SELECT COUNT(*) AS total_orders,
+        COALESCE(SUM(CASE WHEN payment_status = 'paid' AND order_status <> 'cancelled' THEN 1 ELSE 0 END), 0) AS paid_orders,
+        COALESCE(SUM(CASE WHEN payment_status = 'paid' AND order_status <> 'cancelled' THEN total_amount ELSE 0 END), 0) AS verified_revenue,
+        COALESCE(SUM(CASE WHEN payment_status = 'submitted' AND order_status <> 'cancelled' THEN 1 ELSE 0 END), 0) AS payment_reviews,
+        COALESCE(SUM(CASE WHEN order_status = 'cancelled' THEN 1 ELSE 0 END), 0) AS cancelled_orders
+      FROM store_orders
+    `).first(),
+    env.DB.prepare(`
+      SELECT date(created_at) AS day, COUNT(*) AS paid_orders,
+        COALESCE(SUM(total_amount), 0) AS revenue
+      FROM store_orders
+      WHERE payment_status = 'paid' AND order_status <> 'cancelled'
+        AND created_at >= datetime('now', '-13 days')
+      GROUP BY date(created_at) ORDER BY day ASC
+    `).all(),
+    env.DB.prepare(`
+      SELECT i.product_code, i.product_name, SUM(i.quantity) AS units_sold,
+        SUM(i.line_total) AS revenue
+      FROM store_order_items i
+      INNER JOIN store_orders o ON o.id = i.order_id
+      WHERE o.payment_status = 'paid' AND o.order_status <> 'cancelled'
+      GROUP BY i.product_code, i.product_name
+      ORDER BY units_sold DESC, revenue DESC LIMIT 5
+    `).all(),
+    env.DB.prepare(`
+      SELECT
+        COALESCE(SUM(CASE WHEN stock = 0 THEN 1 ELSE 0 END), 0) AS out_of_stock_variants,
+        COALESCE(SUM(CASE WHEN stock BETWEEN 1 AND 2 THEN 1 ELSE 0 END), 0) AS low_stock_variants
+      FROM product_inventory
+    `).first(),
+    env.DB.prepare(`
+      SELECT COUNT(*) AS total_products,
+        COALESCE(SUM(CASE WHEN status = 'live' THEN 1 ELSE 0 END), 0) AS live_products
+      FROM products
+    `).first()
+  ]);
+  return json({
+    generated_at: new Date().toISOString(),
+    orders: orders || {},
+    recent_sales: recentSales.results || [],
+    top_products: topProducts.results || [],
+    inventory: inventory || {},
+    products: products || {}
+  });
+}
+
 async function adminCustomers(env) {
   const result = await env.DB.prepare(`
     SELECT
@@ -4025,6 +4074,10 @@ async function handleRequest(request, env) {
       method === "GET"
     ) {
       return adminOverview(env);
+    }
+
+    if (path === "/api/admin/intelligence" && method === "GET") {
+      return adminIntelligence(env);
     }
 
     if (
