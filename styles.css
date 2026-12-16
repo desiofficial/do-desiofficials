@@ -1310,3 +1310,46 @@ html[data-theme] .hero-media::after{background:linear-gradient(90deg,var(--bg) 0
 #menuDrawer .mlist a[aria-current="page"] {
   color: #c6ff1a;
 }
+
+
+/* Featured membership card: make JOIN THE DO the menu's visual focal point. */
+#menuDrawer .m-join {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  color: #080b00;
+  background: linear-gradient(125deg, #d9ff55 0%, #c6ff1a 48%, #a8e600 100%);
+  border: 1px solid #e4ff8a;
+  box-shadow: 0 0 0 1px rgba(198,255,26,.22), 0 8px 28px rgba(158,220,0,.22), 0 0 24px rgba(198,255,26,.18);
+  transition: transform .22s ease, box-shadow .22s ease, filter .22s ease;
+}
+#menuDrawer .m-join::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  width: 120px;
+  height: 120px;
+  right: -34px;
+  top: -58px;
+  border: 1px solid rgba(8,11,0,.18);
+  border-radius: 50%;
+  box-shadow: 0 0 0 12px rgba(8,11,0,.045), 0 0 0 25px rgba(8,11,0,.035);
+}
+#menuDrawer .m-join:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.06);
+  border-color: #efffb4;
+  box-shadow: 0 10px 32px rgba(158,220,0,.3), 0 0 30px rgba(198,255,26,.25);
+}
+#menuDrawer .m-join span,
+#menuDrawer .m-join b,
+#menuDrawer .m-join small,
+#menuDrawer .m-join em {
+  color: #080b00;
+}
+#menuDrawer .m-join small { opacity: .78; }
+#menuDrawer .m-join b { letter-spacing: .025em; }
+#menuDrawer .m-join em { font-weight: 800; }
+@media (prefers-reduced-motion: reduce) {
+  #menuDrawer .m-join { transition: none; }
+}
