@@ -1839,6 +1839,7 @@ async function createProduct(request, env) {
   const description = String(body.description || "");
   const category = String(body.category || "").trim();
   const imageUrl = String(body.image_url || "").trim();
+  const backImageUrl = String(body.back_image_url || "").trim();
 
   const startingPrice = Number(body.starting_price);
   const price = Number(body.price ?? body.starting_price);
@@ -1872,12 +1873,18 @@ async function createProduct(request, env) {
     auctionEnd <= auctionStart ||
     description.length > 10000 ||
     category.length > 100 ||
-    imageUrl.length > 2000
+    imageUrl.length > 2000 ||
+    backImageUrl.length > 2000 ||
+    backImageUrl.length > 2000
   ) {
     return json({
       error: "Please provide valid product details."
     }, 400);
   }
+
+  if (backImageUrl && !backImageUrl.startsWith("/") && !/^https:\/\//i.test(backImageUrl)) return json({ error: "Back product image must use a site path or HTTPS URL." }, 400);
+
+  if (backImageUrl && !backImageUrl.startsWith("/") && !/^https:\/\//i.test(backImageUrl)) return json({ error: "Back product image must use a site path or HTTPS URL." }, 400);
 
   if (
     imageUrl &&
@@ -1901,12 +1908,13 @@ async function createProduct(request, env) {
         description,
         category,
         image_url,
+        back_image_url,
         starting_price,
         auction_start,
         auction_end,
         status
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).bind(
       id,
       name,
@@ -1915,6 +1923,7 @@ async function createProduct(request, env) {
       description,
       category,
       imageUrl,
+      backImageUrl || null,
       startingPrice,
       auctionStart.toISOString(),
       auctionEnd.toISOString(),
@@ -1936,6 +1945,7 @@ async function createProduct(request, env) {
       description,
       category,
       image_url: imageUrl,
+      back_image_url: backImageUrl || null,
       starting_price: startingPrice,
       auction_start: auctionStart.toISOString(),
       auction_end: auctionEnd.toISOString(),
@@ -1981,6 +1991,8 @@ async function updateProduct(request, env, id) {
   const imageUrl = String(
     body.image_url ?? existing.image_url
   ).trim();
+
+  const backImageUrl = String(body.back_image_url ?? existing.back_image_url ?? "").trim();
 
   const startingPrice = Number(
     body.starting_price ?? existing.starting_price
@@ -2044,6 +2056,7 @@ async function updateProduct(request, env, id) {
         description = ?,
         category = ?,
         image_url = ?,
+        back_image_url = ?,
         starting_price = ?,
         auction_start = ?,
         auction_end = ?,
@@ -2056,6 +2069,7 @@ async function updateProduct(request, env, id) {
       description,
       category,
       imageUrl,
+      backImageUrl || null,
       startingPrice,
       auctionStart.toISOString(),
       auctionEnd.toISOString(),
@@ -3974,6 +3988,36 @@ async function handleRequest(request, env) {
       return json({
         error: "Invalid request origin."
       }, 403);
+    }
+
+    if (path === "/api/admin/media" && method === "POST") {
+      if (!env.DO_MEDIA) return json({ error: "DO image storage is not connected. Add the DO_MEDIA R2 binding, then retry." }, 503);
+      const requestBytes = Number(request.headers.get("Content-Length") || 0);
+      if (requestBytes > 9 * 1024 * 1024) return json({ error: "Each product photo must be 8 MB or smaller." }, 413);
+      const form = await request.formData();
+      const file = form.get("image");
+      if (!(file instanceof File) || !file.size) return json({ error: "Choose a product image to upload." }, 400);
+      if (file.size > 8 * 1024 * 1024) return json({ error: "Each product photo must be 8 MB or smaller." }, 413);
+      const extensions = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif" };
+      const ext = extensions[file.type];
+      if (!ext) return json({ error: "Use a JPG, PNG, WebP or AVIF image." }, 415);
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const isJpeg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+      const isPng = bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+      const isWebp = String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" && String.fromCharCode(...bytes.slice(8, 12)) === "WEBP";
+      const isAvif = String.fromCharCode(...bytes.slice(4, 12)).includes("ftypavif") || String.fromCharCode(...bytes.slice(4, 12)).includes("ftypavis");
+      if (!(file.type === "image/jpeg" && isJpeg || file.type === "image/png" && isPng || file.type === "image/webp" && isWebp || file.type === "image/avif" && isAvif)) return json({ error: "The selected file does not match its image type." }, 415);
+      const key = "official-products/" + randomString(20) + "." + ext;
+      try {
+        await env.DO_MEDIA.put(key, bytes, {
+          httpMetadata: { contentType: file.type, cacheControl: "public, max-age=31536000, immutable" },
+          customMetadata: { purpose: "official-product-image" }
+        });
+      } catch (error) {
+        console.error("Official product image upload failed:", error);
+        return json({ error: "Product image storage failed. Check the DO_MEDIA R2 binding and try again." }, 503);
+      }
+      return json({ success: true, url: "/media/" + key, size: file.size, type: file.type }, 201);
     }
 
     if (
