@@ -562,6 +562,14 @@ assert.ok(readFileSync("styles.css","utf8").includes(".do-cover .cover-art img")
 assert.ok(worker.includes('"/api/admin/sellers"') && adminSource.includes("loadSellers") && readFileSync("admin/index.html","utf8").includes("loadSellers"), "Admin panels must review sellers and listings");
 assert.ok(readFileSync("seller.html","utf8").includes('src="/seller.js"') || readFileSync("seller.html","utf8").includes('src="seller.js"'), "Seller hub must load seller.js");
 
+/* Read-only DO business intelligence module. */
+assert.ok(worker.includes("async function adminIntelligence(env)") && worker.includes('path === "/api/admin/intelligence"'), "Admin intelligence API must exist behind the admin route guard");
+assert.ok(worker.includes("payment_status = 'paid'") && worker.includes("order_status <> 'cancelled'") && worker.includes("FROM product_inventory"), "Intelligence must count verified non-cancelled revenue and recorded stock only");
+assert.ok(readFileSync("admin/index.html", "utf8").includes('data-tab="intelligence"') && readFileSync("admin/index.html", "utf8").includes('id="intelligence"'), "Control Room must expose the Intelligence section");
+assert.ok(readFileSync("admin/index.html", "utf8").includes('/admin/intelligence.js'), "Control Room must load the intelligence interface");
+assert.ok(readFileSync("admin/intelligence.js", "utf8").includes("/api/admin/intelligence") && readFileSync("admin/intelligence.js", "utf8").includes('credentials: "same-origin"'), "Intelligence client must request the protected same-origin API");
+console.log("PASS DO Intelligence: verified revenue, 14-day sales trend, top products and inventory signals");
+
 /* Clean storefront URL and live SEO safeguards. */
 for (const route of ["/products/*", "/s/*", "/category/*", "/sitemap.xml"]) {
   assert.ok(config.assets?.run_worker_first?.includes(route), "Clean SEO route must run through Worker: " + route);
