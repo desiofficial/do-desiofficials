@@ -15,11 +15,21 @@
 <section id="login" class="login"><h1>ENTER THE <span>CONTROL ROOM</span></h1><p>Secure administrator access using one of the authorised Google accounts. No separate admin password is stored on this device.</p><a class="btn primary" href="/auth/google?mode=admin" style="display:inline-block;text-decoration:none">Continue with Google ↗</a></section>
 <main id="app" class="hidden">
 <nav class="tabs" aria-label="Admin sections">
-<button class="tab" data-tab="overview" aria-selected="true">Overview</button><button class="tab" data-tab="orders" aria-selected="false">Orders</button><button class="tab" data-tab="memberships" aria-selected="false">Plan payments</button><button class="tab" data-tab="products" aria-selected="false">Products</button><button class="tab" data-tab="sellers" aria-selected="false">Sellers <span id="sellerBadge"></span></button>
+<button class="tab" data-tab="overview" aria-selected="true">Overview</button><button class="tab" data-tab="intelligence" aria-selected="false">Intelligence</button><button class="tab" data-tab="orders" aria-selected="false">Orders</button><button class="tab" data-tab="memberships" aria-selected="false">Plan payments</button><button class="tab" data-tab="products" aria-selected="false">Products</button><button class="tab" data-tab="sellers" aria-selected="false">Sellers <span id="sellerBadge"></span></button>
 </nav>
 <section id="overview" class="view">
 <div class="grid" id="stats"></div>
 <div class="section-head"><h2>Quick status</h2><div class="row"><button class="btn" id="refreshOverview">Refresh data</button><button class="btn primary" id="quickAddProduct">+ Add official DO product</button></div></div><div class="notice">Official DO product listing is private to authorised administrators. Open Products → Add product, enter the product name, category, price, front image, optional back image and real size-wise stock, then choose Draft or Live. Customers continue to see only published products.</div><div class="notice">Payments submitted by customers remain pending until you verify them. Never approve a payment based only on a screenshot or an unverified message.</div>
+</section>
+<section id="intelligence" class="view hidden">
+<div class="section-head"><h2>DO Business Intelligence</h2><button class="btn" id="refreshIntelligence">Refresh intelligence</button></div>
+<div class="notice">Read-only insights from verified store orders and recorded inventory. Revenue includes paid, non-cancelled orders only; pending UTRs are not counted as revenue.</div>
+<div class="grid" id="intelligenceStats"><div class="empty">Open this section to load business insights.</div></div>
+<div class="section-head"><h2>Verified sales · last 14 days</h2></div>
+<div class="panel" id="intelligenceTrend"><div class="empty">Sales trend will appear here.</div></div>
+<div class="section-head"><h2>Top products · verified orders</h2></div>
+<div class="panel" id="intelligenceTopProducts"><div class="empty">Product performance will appear here.</div></div>
+<div class="notice" id="intelligenceGenerated" aria-live="polite">Insights have not been refreshed yet.</div>
 </section>
 <section id="orders" class="view hidden"><div class="notice">Before verifying: Match UTR + exact amount + credit time in your bank/UPI app. Never rely on screenshots alone.</div><div class="section-head"><h2>Store orders</h2><button class="btn" id="refreshOrders">Refresh</button></div><div class="list" id="orderList"></div></section>
 <section id="memberships" class="view hidden"><div class="section-head"><h2>Subscription plan payments</h2><button class="btn" id="refreshPayments">Refresh</button></div><div class="list" id="paymentList"></div></section>
@@ -155,5 +165,6 @@ $("#refreshOverview").onclick=()=>activateTab("overview");$("#refreshOrders").on
 $("#logout").onclick=async()=>{try{await api("/auth/logout",{method:"POST",body:"{}"})}catch{}showApp(null)};
 (async()=>{try{const d=await api("/api/me");if(!d.authenticated||d.user?.role!=="admin")throw new Error("Admin access required.");showApp(d.user);if(new URLSearchParams(location.search).get("next")==="studio"||sessionStorage.getItem("do-admin-next")==="studio"){sessionStorage.removeItem("do-admin-next");location.replace("/studio");return}await activateTab("overview");loadSellers().catch(()=>{})}catch{showApp(null);if(new URLSearchParams(location.search).get("next")==="studio"){sessionStorage.setItem("do-admin-next","studio");const n=document.createElement("p");n.className="notice";n.textContent="Product studio is for DO administrators only. Sign in with an authorised admin Google account to continue.";$("#login").prepend(n)}}})();
 </script>
+<script src="/admin/intelligence.js" defer></script>
 <footer style="border-top:1px solid var(--line);margin:36px 18px 0;padding:18px 0 8px;text-align:center;color:var(--muted);font-size:11px;letter-spacing:.08em">DO — DESI OFFICIALS · Founded &amp; owned by <strong style="color:var(--acc)">Rakesh Sunda</strong></footer>
 </body></html>
