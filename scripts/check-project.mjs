@@ -151,6 +151,10 @@ assert.ok(frontApp.includes('id="cancelForm"') && frontApp.includes('id="cancelP
 assert.ok(worker.includes('path === "/api/careers/apply"') && worker.includes("RESEND_API_KEY") && worker.includes("career-application"), "Careers applications must be server-validated, rate-limited and sent through a secret-backed email provider");
 assert.ok(frontApp.includes('["#/careers", "Careers"') && frontApp.includes('id="careerForm"') && frontApp.includes("age_confirmed"), "DO Careers must be linked and require an adult applicant confirmation");
 assert.ok(front.includes('mailto:desiofficials@gmail.com?subject=Contact%20Desi%20Officials') && front.includes('href="#/careers"'), "Footer must provide email contact and Careers");
+assert.ok(front.includes("Founded &amp; owned by") && front.includes("Rakesh Sunda"), "Public footer must credit the DO founder and owner");
+assert.ok(adminSource.includes('id="quickAddProduct"') && adminSource.includes("activateTab(\"products\").then(resetProduct)"), "Authorised DO Control Room must provide a one-tap official product listing shortcut");
+assert.ok(adminSource.includes('name="back_image_url"') && adminSource.includes("f.elements.back_image_url.value"), "Admin product editor must save and reload optional back product images");
+assert.ok(adminSource.includes("Rakesh Sunda") && adminSource.includes("Founded &amp; owned by"), "DO Control Room footer must identify the founder and owner");
 assert.ok(adminSource.includes('data-tab="customers"') && adminSource.includes('id="customerSearch"') && adminSource.includes("/api/admin/customers"), "Control Room must include a searchable private DO customer directory");
 assert.ok(adminSource.includes('name="back_image_url"') && adminSource.includes('f.elements.back_image_url.value'), "Official product editor must support front and back images");
 assert.ok(worker.includes("body.refund_confirmed !== true") && worker.includes("sendDOEmail(env") && worker.includes("DO order cancellation"), "Paid-order cancellation must require explicit refund handling and customer unpaid cancellations notify DO when email is configured");
