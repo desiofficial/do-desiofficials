@@ -1874,15 +1874,12 @@ async function createProduct(request, env) {
     description.length > 10000 ||
     category.length > 100 ||
     imageUrl.length > 2000 ||
-    backImageUrl.length > 2000 ||
     backImageUrl.length > 2000
   ) {
     return json({
       error: "Please provide valid product details."
     }, 400);
   }
-
-  if (backImageUrl && !backImageUrl.startsWith("/") && !/^https:\/\//i.test(backImageUrl)) return json({ error: "Back product image must use a site path or HTTPS URL." }, 400);
 
   if (backImageUrl && !backImageUrl.startsWith("/") && !/^https:\/\//i.test(backImageUrl)) return json({ error: "Back product image must use a site path or HTTPS URL." }, 400);
 
@@ -2029,12 +2026,15 @@ async function updateProduct(request, env, id) {
     !["draft", "live", "closed"].includes(status) ||
     description.length > 10000 ||
     category.length > 100 ||
-    imageUrl.length > 2000
+    imageUrl.length > 2000 ||
+    backImageUrl.length > 2000
   ) {
     return json({
       error: "Please provide valid product details."
     }, 400);
   }
+
+  if (backImageUrl && !backImageUrl.startsWith("/") && !/^https:\/\//i.test(backImageUrl)) return json({ error: "Back product image must use a site path or HTTPS URL." }, 400);
 
   if (
     imageUrl &&
