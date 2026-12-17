@@ -3714,6 +3714,142 @@ async function dynamicSitemap(env) {
   });
 }
 
+
+/* =========================================
+   DAI CUSTOMER SUPPORT
+========================================= */
+const SUPPORT_CATEGORIES = new Set(["orders","payments","membership","products","seller","returns_refunds","account","technical","general"]);
+
+async function createSupportCase(request, env) {
+  if (!checkOrigin(request)) return json({ error: "Invalid request origin." }, 403);
+  if (!await rateLimitRequest(request, env, "dai-support-case", 5, 3600)) return json({ error: "Too many support requests. Please try again later." }, 429);
+  let body;
+  try { body = await readJSON(request); } catch (error) { return json({ error: errorMessage(error) }, 400); }
+
+  const session = await getCurrentUser(request, env).catch(() => null);
+  let customerId = null;
+  let name = cleanText(body.name, 100);
+  let email = cleanText(body.email, 160).toLowerCase();
+  if (session?.customerId) {
+    const customer = await env.DB.prepare("SELECT id, full_name, email FROM customers WHERE id = ? LIMIT 1").bind(session.customerId).first();
+    if (customer) {
+      customerId = customer.id;
+      name = customer.full_name || session.name || name;
+      email = customer.email || session.email || email;
+    }
+  }
+
+  const category = SUPPORT_CATEGORIES.has(String(body.category || "")) ? String(body.category) : "general";
+  const subject = cleanText(body.subject, 120);
+  const message = String(body.message || "").trim().slice(0, 3000);
+  if (name.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || subject.length < 4 || message.length < 15) {
+    return json({ error: "Please provide your name, a valid email, a subject and a message of at least 15 characters." }, 400);
+  }
+
+  const id = "DO-" + randomString(12).toUpperCase();
+  const now = new Date().toISOString();
+  try {
+    await env.DB.prepare(\`
+      INSERT INTO support_cases (
+        id, customer_id, customer_name, customer_email, category,
+        subject, message, status, priority, source, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', 'normal', 'website', ?, ?)
+    \`).bind(id, customerId, name, email, category, subject, message, now, now).run();
+  } catch (error) { return databaseError(error); }
+  return json({ success: true, case_id: id, status: "open", message: "Your support request has been received. Keep this case ID for reference." }, 201);
+}
+
+async function supportChat(request, env) {
+  if (!checkOrigin(request)) return json({ error: "Invalid request origin." }, 403);
+  if (!await rateLimitRequest(request, env, "dai-support-chat", 20, 600)) return json({ error: "Please wait a moment before sending another message." }, 429);
+  let body;
+  try { body = await readJSON(request); } catch (error) { return json({ error: errorMessage(error) }, 400); }
+
+  const messages = Array.isArray(body.messages) ? body.messages.slice(-10) : [];
+  const cleanMessages = messages
+    .filter(item => item && ["user", "assistant"].includes(item.role) && typeof item.content === "string")
+    .map(item => ({ role: item.role, content: item.content.trim().slice(0, 1200) }))
+    .filter(item => item.content);
+  if (!cleanMessages.length || cleanMessages[cleanMessages.length - 1].role !== "user") return json({ error: "Send a message to start the conversation." }, 400);
+
+  if (!env.DAI_API_KEY) {
+    return json({
+      success: true, ai_enabled: false, needs_human: true,
+      reply: "Thanks for contacting Desi Officials. The AI support connection is not configured yet. For an order, use the order-tracking section. For payment, refund or account-specific issues, please submit a support request so the DO team can review it."
+    });
+  }
+
+  const system = [
+    "You are DAI, the customer support executive for Desi Officials (DO), an Indian fashion brand and marketplace.",
+    "Be polite, concise, practical and conversational. Reply in the language used by the customer (Hindi or English).",
+    "Explain general website processes, product browsing, membership and seller onboarding when known.",
+    "You do not have access to customer accounts, live orders, payment records, inventory or seller dashboards. Never pretend that you checked them.",
+    "Never invent delivery dates, stock, order status, payment confirmation, refund completion, policies or guarantees.",
+    "For account-specific order questions, direct the customer to sign in and use order tracking, then create a support case if unresolved.",
+    "For UPI/UTR, payment disputes, refunds, cancellations, account security, complaints or uncertain matters, recommend a support case for human review. Never approve payments, promise refunds or change orders.",
+    "Never ask for passwords, OTPs, UPI PINs, full payment credentials or unnecessary sensitive information.",
+    "Do not disclose private information about other customers or sellers. Keep answers under 120 words unless detail is necessary."
+  ].join(" ");
+
+  try {
+    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: { "Authorization": "Bearer " + env.DAI_API_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: String(env.DAI_MODEL || "gpt-4o-mini").slice(0, 80),
+        messages: [{ role: "system", content: system }, ...cleanMessages],
+        temperature: 0.3, max_tokens: 220
+      })
+    });
+    if (!response.ok) {
+      console.error("DAI support provider returned status:", response.status);
+      return json({ error: "DAI is temporarily unable to answer. Please create a support request instead.", fallback_available: true }, 503);
+    }
+    const data = await response.json();
+    const reply = String(data.choices?.[0]?.message?.content || "").trim().slice(0, 1600);
+    if (!reply) throw new Error("The AI provider returned an empty response.");
+    return json({ success: true, ai_enabled: true, needs_human: false, reply });
+  } catch (error) {
+    console.error("DAI support request failed:", String(error?.message || error));
+    return json({ error: "DAI is temporarily unavailable. Please create a support request instead.", fallback_available: true }, 503);
+  }
+}
+
+async function adminSupportCases(env, url) {
+  const status = url.searchParams.get("status");
+  const allowed = new Set(["open","in_progress","waiting_customer","resolved","closed"]);
+  if (status && !allowed.has(status)) return json({ error: "Invalid support status filter." }, 400);
+  const query = status
+    ? env.DB.prepare("SELECT id, customer_id, customer_name, customer_email, category, subject, message, status, priority, source, admin_note, created_at, updated_at FROM support_cases WHERE status = ? ORDER BY created_at DESC LIMIT 200").bind(status)
+    : env.DB.prepare("SELECT id, customer_id, customer_name, customer_email, category, subject, message, status, priority, source, admin_note, created_at, updated_at FROM support_cases ORDER BY created_at DESC LIMIT 200");
+  const result = await query.all();
+  return json({ cases: result.results || [] });
+}
+
+async function updateSupportCase(request, env, id) {
+  if (!/^[A-Za-z0-9_-]{8,60}$/.test(id)) return json({ error: "Invalid support case ID." }, 400);
+  let body;
+  try { body = await readJSON(request); } catch (error) { return json({ error: errorMessage(error) }, 400); }
+  const status = String(body.status || "");
+  const priority = String(body.priority || "");
+  const note = body.admin_note === undefined ? undefined : String(body.admin_note).trim().slice(0, 1000);
+  const validStatuses = new Set(["open","in_progress","waiting_customer","resolved","closed"]);
+  const validPriorities = new Set(["low","normal","high"]);
+  if (!validStatuses.has(status) && !validPriorities.has(priority) && note === undefined) return json({ error: "No valid support-case update was supplied." }, 400);
+  const existing = await env.DB.prepare("SELECT id FROM support_cases WHERE id = ? LIMIT 1").bind(id).first();
+  if (!existing) return json({ error: "Support case not found." }, 404);
+  await env.DB.prepare(\`
+    UPDATE support_cases SET
+      status = COALESCE(?, status),
+      priority = COALESCE(?, priority),
+      admin_note = CASE WHEN ? = 1 THEN ? ELSE admin_note END,
+      updated_at = ?
+    WHERE id = ?
+  \`).bind(validStatuses.has(status) ? status : null, validPriorities.has(priority) ? priority : null,
+    note === undefined ? 0 : 1, note === undefined ? null : note, new Date().toISOString(), id).run();
+  return json({ success: true, case_id: id });
+}
+
 async function handleRequest(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
@@ -3944,6 +4080,16 @@ async function handleRequest(request, env) {
     return getStoreOrder(env, orderId);
   }
 
+  /* DAI customer support — public chat, case creation and private case history. */
+  if (path === "/api/support/chat" && method === "POST") return supportChat(request, env);
+  if (path === "/api/support/cases" && method === "POST") return createSupportCase(request, env);
+  if (path === "/api/support/cases" && method === "GET") {
+    const auth = await requireCustomer(request, env);
+    if (auth.error) return auth.error;
+    const result = await env.DB.prepare("SELECT id, category, subject, status, priority, created_at, updated_at FROM support_cases WHERE customer_id = ? ORDER BY created_at DESC LIMIT 50").bind(auth.user.customerId).all();
+    return json({ cases: result.results || [] });
+  }
+
   /* PUBLIC PRODUCTS */
 
   if (path === "/api/products" && method === "GET") {
@@ -4074,6 +4220,15 @@ async function handleRequest(request, env) {
       method === "GET"
     ) {
       return adminOverview(env);
+    }
+
+    if (path === "/api/admin/support/cases" && method === "GET") return adminSupportCases(env, url);
+    const supportCaseMatch = path.match(/^\/api\/admin\/support\/cases\/([^/]+)$/);
+    if (supportCaseMatch && method === "PATCH") {
+      let supportId;
+      try { supportId = decodeURIComponent(supportCaseMatch[1]); }
+      catch { return json({ error: "Invalid support case ID." }, 400); }
+      return updateSupportCase(request, env, supportId);
     }
 
     if (path === "/api/admin/intelligence" && method === "GET") {
