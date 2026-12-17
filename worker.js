@@ -3790,10 +3790,10 @@ async function supportChat(request, env) {
     .filter(item => item.content);
   if (!cleanMessages.length || cleanMessages[cleanMessages.length - 1].role !== "user") return json({ error: "Send a message to start the conversation." }, 400);
 
-  if (!env.DAI_API_KEY) {
+  if (!env.AI?.run && !env.DAI_API_KEY) {
     return json({
       success: true, ai_enabled: false, needs_human: true,
-      reply: "Thanks for contacting Desi Officials. The AI support connection is not configured yet. For an order, use the order-tracking section. For payment, refund or account-specific issues, please submit a support request so the DO team can review it."
+      reply: "Thanks for contacting Desi Officials. The AI model connection is not configured yet. For an order, use the order-tracking section. For payment, refund or account-specific issues, please submit a support request so the DO team can review it."
     });
   }
 
@@ -3810,21 +3810,33 @@ async function supportChat(request, env) {
   ].join(" ");
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: { "Authorization": "Bearer " + env.DAI_API_KEY, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: String(env.DAI_MODEL || "gpt-4o-mini").slice(0, 80),
+    let reply = "";
+    if (env.AI?.run) {
+      const model = String(env.DAI_MODEL || "@cf/meta/llama-3.1-8b-instruct").slice(0, 100);
+      const result = await env.AI.run(model, {
         messages: [{ role: "system", content: system }, ...cleanMessages],
-        temperature: 0.3, max_tokens: 220
-      })
-    });
-    if (!response.ok) {
-      console.error("DAI support provider returned status:", response.status);
-      return json({ error: "DAI is temporarily unable to answer. Please create a support request instead.", fallback_available: true }, 503);
+        temperature: 0.3,
+        max_tokens: 220
+      });
+      reply = String(result?.response || result?.choices?.[0]?.message?.content || "").trim();
+    } else {
+      const response = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: { "Authorization": "Bearer " + env.DAI_API_KEY, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: String(env.DAI_MODEL || "gpt-4o-mini").slice(0, 80),
+          messages: [{ role: "system", content: system }, ...cleanMessages],
+          temperature: 0.3, max_tokens: 220
+        })
+      });
+      if (!response.ok) {
+        console.error("DAI support provider returned status:", response.status);
+        return json({ error: "DAI is temporarily unable to answer. Please create a support request instead.", fallback_available: true }, 503);
+      }
+      const data = await response.json();
+      reply = String(data.choices?.[0]?.message?.content || "").trim();
     }
-    const data = await response.json();
-    const reply = String(data.choices?.[0]?.message?.content || "").trim().slice(0, 1600);
+    reply = reply.slice(0, 1600);
     if (!reply) throw new Error("The AI provider returned an empty response.");
     return json({ success: true, ai_enabled: true, needs_human: false, reply });
   } catch (error) {
