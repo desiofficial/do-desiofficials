@@ -317,7 +317,7 @@
     async plans() {
       await detect();
       // Same plans and prices as MEMBERSHIP_PLANS in worker.js.
-      const fallback = { infinite: { label: "Join The DO", price: 49, lifetime: true }, m1: { label: "1 Month", price: 99, days: 30 }, m6: { label: "6 Months", price: 499, days: 183 }, m12: { label: "12 Months", price: 899, days: 365 } };
+      const fallback = { infinite: { label: "Join The DO", price: 49, lifetime: true }, m1: { label: "1 Month", price: 99, days: 30 }, m6: { label: "6 Months", price: 499, days: 183 }, m12: { label: "12 Months", price: 999, days: 365 } };
       if (mode === "demo") return fallback;
       try { const r = await fetch("/api/membership/plans"); const d = await r.json(); return d.plans || fallback; } catch { return fallback; }
     },
