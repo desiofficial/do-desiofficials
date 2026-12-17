@@ -3912,7 +3912,7 @@ async function handleRequest(request, env) {
   }
 
   if (path === "/api/terms" && method === "GET") {
-    return json({ version: TERMS_VERSION, url: "/terms.html", owner: "Rakesh Kumar", business: "Desi Officials (DO)" });
+    return json({ version: TERMS_VERSION, url: "/terms.html", business: "Desi Officials" });
   }
 
   if (path.startsWith("/api/seller/") || path === "/api/seller") {
