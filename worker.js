@@ -12,7 +12,7 @@ const MEMBERSHIP_PLANS = {
   infinite: { label: "Join The DO", price: 49, lifetime: true },
   m1:  { label: "1 Month",   price: 99,  days: 30 },
   m6:  { label: "6 Months",  price: 499, days: 183 },
-  m12: { label: "12 Months", price: 899, days: 365 }
+  m12: { label: "12 Months", price: 999, days: 365 }
 };
 const DAY_MS = 86400000;
 
