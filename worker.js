@@ -3767,12 +3767,12 @@ async function createSupportCase(request, env) {
   const id = "DO-" + randomString(12).toUpperCase();
   const now = new Date().toISOString();
   try {
-    await env.DB.prepare(\`
+    await env.DB.prepare(`
       INSERT INTO support_cases (
         id, customer_id, customer_name, customer_email, category,
         subject, message, status, priority, source, created_at, updated_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', 'normal', 'website', ?, ?)
-    \`).bind(id, customerId, name, email, category, subject, message, now, now).run();
+    `).bind(id, customerId, name, email, category, subject, message, now, now).run();
   } catch (error) { return databaseError(error); }
   return json({ success: true, case_id: id, status: "open", message: "Your support request has been received. Keep this case ID for reference." }, 201);
 }
@@ -3868,14 +3868,14 @@ async function updateSupportCase(request, env, id) {
   if (!validStatuses.has(status) && !validPriorities.has(priority) && note === undefined) return json({ error: "No valid support-case update was supplied." }, 400);
   const existing = await env.DB.prepare("SELECT id FROM support_cases WHERE id = ? LIMIT 1").bind(id).first();
   if (!existing) return json({ error: "Support case not found." }, 404);
-  await env.DB.prepare(\`
+  await env.DB.prepare(`
     UPDATE support_cases SET
       status = COALESCE(?, status),
       priority = COALESCE(?, priority),
       admin_note = CASE WHEN ? = 1 THEN ? ELSE admin_note END,
       updated_at = ?
     WHERE id = ?
-  \`).bind(validStatuses.has(status) ? status : null, validPriorities.has(priority) ? priority : null,
+  `).bind(validStatuses.has(status) ? status : null, validPriorities.has(priority) ? priority : null,
     note === undefined ? 0 : 1, note === undefined ? null : note, new Date().toISOString(), id).run();
   return json({ success: true, case_id: id });
 }
