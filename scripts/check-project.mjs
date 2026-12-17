@@ -151,7 +151,7 @@ assert.ok(frontApp.includes('id="cancelForm"') && frontApp.includes('id="cancelP
 assert.ok(worker.includes('path === "/api/careers/apply"') && worker.includes("RESEND_API_KEY") && worker.includes("career-application"), "Careers applications must be server-validated, rate-limited and sent through a secret-backed email provider");
 assert.ok(frontApp.includes('["#/careers", "Careers"') && frontApp.includes('id="careerForm"') && frontApp.includes("age_confirmed"), "DO Careers must be linked and require an adult applicant confirmation");
 assert.ok(front.includes('mailto:desiofficials@gmail.com?subject=Contact%20Desi%20Officials') && front.includes('href="#/careers"'), "Footer must provide email contact and Careers");
-assert.ok(front.includes("Founded &amp; owned by") && front.includes("Rakesh Sunda"), "Public footer must credit the DO founder and owner");
+assert.ok(front.includes("Desi Officials") && !front.includes("Rakesh Sunda"), "Public footer must identify the brand without a personal owner name");
 assert.ok(readFileSync("admin/index.html","utf8").includes('id="quickAddProduct"') && readFileSync("admin/index.html","utf8").includes('activateTab("products").then(resetProduct)'), "Authorised DO Control Room must provide a one-tap official product listing shortcut");
 assert.ok(readFileSync("admin/index.html","utf8").includes('name="back_image_url"') && readFileSync("admin/index.html","utf8").includes("f.elements.back_image_url.value"), "Admin product editor must save and reload optional back product images");
 assert.ok(readFileSync("admin/index.html","utf8").includes("Rakesh Sunda") && readFileSync("admin/index.html","utf8").includes("Founded &amp; owned by"), "DO Control Room footer must identify the founder and owner");
@@ -215,7 +215,7 @@ try {
       { id:"do-002", name:"Joggers", code:"DO-002", price:9999, status:"live", sizes:["S","M","L","XL","XXL"], images:["assets/images/4.png"] },
       { id:"do-003", name:"Signature Hoodie", code:"DO-003", price:11999, status:"live", sizes:["S","M","L","XL","XXL"], images:["assets/images/5.png"] }
     ]) });
-    if (url.pathname === "/api/membership/plans") return route.fulfill({ status:200, contentType:"application/json", body:JSON.stringify({ plans:{m1:{label:"Monthly",price:99},m6:{label:"Six months",price:499},m12:{label:"Annual",price:899}} }) });
+    if (url.pathname === "/api/membership/plans") return route.fulfill({ status:200, contentType:"application/json", body:JSON.stringify({ plans:{m1:{label:"Monthly",price:99},m6:{label:"Six months",price:499},m12:{label:"Annual",price:999}} }) });
     return route.fulfill({ status:200, contentType:"application/json", body:JSON.stringify({authenticated:false,user:null}) });
   });
   await page.goto("http://127.0.0.1:" + server.address().port + "/classic/", { waitUntil:"networkidle" });
@@ -553,7 +553,7 @@ for (const f of ["seller.html", "seller.js", "seller.css", "img/unique-do.webp",
   assert.ok(w.includes("UPDATE sellers SET commission_pct = 5"), "Existing seller commissions must be normalized to 5 percent");
   assert.ok(w.includes("api\\/shops") && w.includes("TERMS_REQUIRED_ERROR"), "Seller shops and terms enforcement must exist");
   for (const f of ["store.js", "membership.js", "seller.js"]) assert.ok(readFileSync(f, "utf8").includes("accept_terms"), f + " must send accept_terms");
-  assert.ok(readFileSync("terms.html", "utf8").includes("Rakesh Kumar"), "Terms must name the owner");
+  assert.ok(!worker.includes('owner: "Rakesh Kumar"'), "Terms API must not expose a personal owner name");
 }
 assert.ok(frontApp.includes('img src="/assets/images/7.gif"') && frontApp.includes("data-do-jacket") && readFileSync("store.js","utf8").includes('"/api/bids"'), "Unique DO stage must render the themed 7.gif directly");
 assert.ok(frontApp.includes('src="/assets/images/do-cover.png"') && !frontApp.includes("data-cover-slide") && !frontApp.includes("bindHomeCarousel"), "Homepage must use one static DO cover image without the old carousel");
