@@ -1,5 +1,2 @@
-# Copy to .dev.vars and use a freshly generated Razorpay TEST key pair.
-RAZORPAY_KEY_ID=rzp_test_REPLACE_WITH_KEY_ID
-RAZORPAY_KEY_SECRET=REPLACE_WITH_FRESH_TEST_SECRET
 RESEND_API_KEY=re_REPLACE_WITH_RESEND_API_KEY
 RESEND_FROM_EMAIL="Desi Officials <careers@desiofficials.com>"
