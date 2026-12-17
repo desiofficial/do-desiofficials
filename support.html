@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#080b09">
+<meta name="description" content="Get help with DO orders, payments, membership, products and seller support.">
+<title>DO Support — Desi Officials</title>
+<style>
+:root{color-scheme:dark;--bg:#080b09;--panel:#111713;--line:#27332b;--ink:#f2f7f2;--muted:#a1ada4;--green:#9cff57;--green2:#c1ff8d}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 15% 0%,#14251a 0,transparent 42%),var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,-apple-system,Segoe UI,sans-serif}a{color:var(--green)}.wrap{width:min(920px,100% - 28px);margin:auto}.top{padding:22px 0;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}.brand{font-weight:900;letter-spacing:.08em}.brand span{color:var(--green)}.top a{text-decoration:none;font-size:13px}.hero{padding:42px 0 24px}.eyebrow{color:var(--green);font-size:11px;letter-spacing:.2em;font-weight:800}.hero h1{font-size:clamp(32px,7vw,54px);line-height:1.02;margin:10px 0}.hero p{color:var(--muted);max-width:620px}.status{display:inline-flex;align-items:center;gap:8px;border:1px solid #36513a;background:#122016;border-radius:99px;padding:7px 12px;color:var(--green2);font-size:12px}.dot{width:7px;height:7px;background:var(--green);border-radius:50%;box-shadow:0 0 12px var(--green)}.tabs{display:flex;gap:8px;margin:18px 0}.tab{border:1px solid var(--line);border-radius:12px;background:#101611;color:var(--muted);padding:11px 15px;font-weight:750;cursor:pointer}.tab.active{background:var(--green);border-color:var(--green);color:#081007}.panel{background:linear-gradient(145deg,#121a14,#0e130f);border:1px solid var(--line);border-radius:18px;padding:clamp(16px,4vw,26px);margin-bottom:30px;box-shadow:0 18px 60px #0005}.panel h2{margin:0 0 5px;font-size:21px}.hint{color:var(--muted);font-size:13px;margin:0 0 18px}.chat{height:340px;overflow:auto;display:flex;flex-direction:column;gap:12px;padding:12px;background:#090e0b;border:1px solid var(--line);border-radius:13px}.bubble{max-width:88%;padding:11px 13px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere}.bot{align-self:flex-start;background:#1a241d;border:1px solid #2c3b30}.user{align-self:flex-end;background:#24401d;border:1px solid #426b32}.chatform{display:flex;gap:8px;margin-top:10px}.chatform input{flex:1;min-width:0}input,select,textarea{width:100%;background:#080d09;border:1px solid #344239;border-radius:10px;color:var(--ink);padding:12px;font:inherit;outline:none}input:focus,select:focus,textarea:focus{border-color:var(--green)}textarea{min-height:130px;resize:vertical}button.primary{border:0;border-radius:10px;background:var(--green);color:#081007;font-weight:850;padding:12px 17px;cursor:pointer}button:disabled{opacity:.55;cursor:wait}.grid{display:grid;grid-template-columns:1fr 1fr;gap:13px}.field{display:grid;gap:6px;margin-bottom:13px}.field label{font-size:12px;color:var(--muted);font-weight:700}.full{grid-column:1/-1}.notice{font-size:12px;color:var(--muted);margin-top:12px}.result{margin-top:13px;color:var(--green2);font-size:13px;overflow-wrap:anywhere}.hidden{display:none!important}.footer{color:var(--muted);font-size:12px;padding:10px 0 35px}@media(max-width:560px){.grid{grid-template-columns:1fr}.full{grid-column:auto}.chatform{flex-direction:column}.chatform button{width:100%}.hero{padding-top:30px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="top"><a class="brand" href="/">DO <span>·</span> DESI OFFICIALS</a><a href="/">Back to Store ←</a></header>
+<section class="hero"><div class="eyebrow">DESI OFFICIALS ASSISTANCE</div><h1>How can we<br><span style="color:var(--green)">help you?</span></h1><p>Ask about your DO experience or send a support request. For private order, payment and account issues, our team may need to review your case.</p><div class="status"><i class="dot"></i> DAI support desk · Always available online</div></section>
+<div class="tabs"><button class="tab active" id="chatTab" type="button">Chat with DAI</button><button class="tab" id="ticketTab" type="button">Create support case</button></div>
+<section class="panel" id="chatPanel">
+<h2>DAI Customer Executive</h2><p class="hint">Ask in English or Hindi. DAI will be clear when a human review is needed.</p>
+<div class="chat" id="chatLog" aria-live="polite"><div class="bubble bot">Namaste! I’m DAI, the Desi Officials support assistant. What can I help you with today?</div></div>
+<form class="chatform" id="chatForm"><input id="chatInput" maxlength="1200" placeholder="Type your question…" autocomplete="off" required><button class="primary" id="sendChat">Send</button></form>
+<p class="notice">Never share your password, OTP or UPI PIN. DAI cannot confirm payments or issue refunds.</p>
+</section>
+<section class="panel hidden" id="ticketPanel">
+<h2>Send a support request</h2><p class="hint">Create a case for order problems, payment disputes, refunds, seller issues or anything that needs a person.</p>
+<form id="ticketForm">
+<div class="grid">
+<div class="field"><label for="name">Your name</label><input id="name" maxlength="100" required></div>
+<div class="field"><label for="email">Email address</label><input id="email" type="email" maxlength="160" required></div>
+<div class="field"><label for="category">Topic</label><select id="category"><option value="general">General question</option><option value="orders">Orders and tracking</option><option value="payments">Payment / UTR</option><option value="returns_refunds">Cancellation / refund</option><option value="membership">Membership</option><option value="products">Products</option><option value="seller">Seller support</option><option value="account">Account / login</option><option value="technical">Website problem</option></select></div>
+<div class="field"><label for="subject">Subject</label><input id="subject" maxlength="120" minlength="4" required></div>
+<div class="field full"><label for="message">Tell us what happened</label><textarea id="message" maxlength="3000" minlength="15" required placeholder="Include an order ID only if relevant. Never include passwords, OTPs or payment PINs."></textarea></div>
+</div>
+<button class="primary" id="submitTicket">Submit support request</button><div class="result" id="ticketResult" role="status"></div>
+<p class="notice">Your contact details and message are used to handle this support case. Keep the case ID shown after submission.</p>
+</form>
+</section>
+<div class="footer">DESI OFFICIALS · DAI SUPPORT · <a href="/terms.html">Terms</a></div>
+</div>
+<script>
+(() => {
+"use strict";
+const $=id=>document.getElementById(id);
+const chatTab=$("chatTab"),ticketTab=$("ticketTab"),chatPanel=$("chatPanel"),ticketPanel=$("ticketPanel");
+function show(which){const chat=which==="chat";chatPanel.classList.toggle("hidden",!chat);ticketPanel.classList.toggle("hidden",chat);chatTab.classList.toggle("active",chat);ticketTab.classList.toggle("active",!chat);}
+chatTab.addEventListener("click",()=>show("chat"));ticketTab.addEventListener("click",()=>show("ticket"));
+const history=[];
+function bubble(text,role){const el=document.createElement("div");el.className="bubble "+(role==="user"?"user":"bot");el.textContent=text;$("chatLog").appendChild(el);$("chatLog").scrollTop=$("chatLog").scrollHeight;}
+$("chatForm").addEventListener("submit",async event=>{
+ event.preventDefault();const input=$("chatInput"),message=input.value.trim();if(!message)return;
+ history.push({role:"user",content:message});bubble(message,"user");input.value="";$("sendChat").disabled=true;
+ try{const response=await fetch("/api/support/chat",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({messages:history})});const data=await response.json();if(!response.ok)throw new Error(data.error||"DAI is temporarily unavailable.");
+ const reply=data.reply||"I couldn't prepare a response. Please create a support case.";history.push({role:"assistant",content:reply});bubble(reply,"assistant");
+ if(data.ai_enabled===false)bubble("AI connection is not configured yet. You can still submit a support case for the DO team.","assistant");
+ }catch(error){bubble(error.message+" You can create a support case using the other tab.","assistant");}
+ finally{$("sendChat").disabled=false;input.focus();}
+});
+fetch("/api/me",{credentials:"same-origin",cache:"no-store"}).then(r=>r.ok?r.json():null).then(data=>{
+ const u=data?.user;if(!u)return;$("name").value=u.name||"";$("email").value=u.email||"";$("name").readOnly=true;$("email").readOnly=true;
+}).catch(()=>{});
+$("ticketForm").addEventListener("submit",async event=>{
+ event.preventDefault();const button=$("submitTicket"),result=$("ticketResult");button.disabled=true;button.textContent="Submitting…";result.textContent="";
+ const payload={name:$("name").value,email:$("email").value,category:$("category").value,subject:$("subject").value,message:$("message").value};
+ try{const response=await fetch("/api/support/cases",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify(payload)});const data=await response.json();if(!response.ok)throw new Error(data.error||"Could not submit your request.");result.textContent="Received. Your case ID is "+data.case_id+". Keep it for reference."; $("ticketForm").reset();}
+ catch(error){result.textContent=error.message;}
+ finally{button.disabled=false;button.textContent="Submit support request";}
+});
+})();
+</script>
+</body>
+</html>
