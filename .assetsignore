@@ -20,3 +20,4 @@ package.json
 package-lock.json
 docrawler.js
 todo.html
+classic/
