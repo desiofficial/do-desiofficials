@@ -14,7 +14,7 @@
 <body>
 <div class="wrap">
 <header class="top"><a class="brand" href="/">DO <span>·</span> DESI OFFICIALS</a><a href="/">Back to Store ←</a></header>
-<section class="hero"><div class="eyebrow">DESI OFFICIALS ASSISTANCE</div><h1>How can we<br><span style="color:var(--green)">help you?</span></h1><p>Ask about your DO experience or send a support request. For private order, payment and account issues, our team may need to review your case.</p><div class="status"><i class="dot"></i> DAI support desk · Always available online</div></section>
+<section class="hero"><div class="eyebrow">DESI OFFICIALS ASSISTANCE</div><h1>How can we<br><span style="color:var(--green)">help you?</span></h1><p>Ask about your DO experience or send a support request. For private order, payment and account issues, our team may need to review your case.</p><div class="status"><i class="dot"></i> Support desk · Requests accepted anytime</div></section>
 <div class="tabs"><button class="tab active" id="chatTab" type="button">Chat with DAI</button><button class="tab" id="ticketTab" type="button">Create support case</button></div>
 <section class="panel" id="chatPanel">
 <h2>DAI Customer Executive</h2><p class="hint">Ask in English or Hindi. DAI will be clear when a human review is needed.</p>
@@ -62,7 +62,7 @@ fetch("/api/me",{credentials:"same-origin",cache:"no-store"}).then(r=>r.ok?r.jso
 $("ticketForm").addEventListener("submit",async event=>{
  event.preventDefault();const button=$("submitTicket"),result=$("ticketResult");button.disabled=true;button.textContent="Submitting…";result.textContent="";
  const payload={name:$("name").value,email:$("email").value,category:$("category").value,subject:$("subject").value,message:$("message").value};
- try{const response=await fetch("/api/support/cases",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify(payload)});const data=await response.json();if(!response.ok)throw new Error(data.error||"Could not submit your request.");result.textContent="Received. Your case ID is "+data.case_id+". Keep it for reference."; $("ticketForm").reset();}
+ try{const response=await fetch("/api/support/cases",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify(payload)});const data=await response.json();if(!response.ok)throw new Error(data.error||"Could not submit your request.");result.textContent="Received. Your case ID is "+data.case_id+". Keep it for reference.";}
  catch(error){result.textContent=error.message;}
  finally{button.disabled=false;button.textContent="Submit support request";}
 });
