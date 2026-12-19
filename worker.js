@@ -3796,7 +3796,8 @@ function daiKnowledgeReply(message) {
   if (has("membership", "member plan", "join the do", "₹99", "₹499", "₹999", "सदस्यता", "मेंबरशिप")) return "DO membership options currently include ₹99 for 1 month, ₹499 for 6 months and ₹999 for 12 months. Check the Membership Plans section on the website for the current benefits and checkout instructions. If a membership payment is not reflected, contact support with your payment reference.";
   if (has("seller", "sell on do", "become a seller", "vendor", "स्टोर खोल", "सेलर")) return "Interested in selling on DO? Open the “Sell on DO” section and follow the seller onboarding steps. DO provides a platform for discovery and promotion; sellers are responsible for packing and shipping their own orders. For onboarding help, choose Seller Support at https://desiofficials.com/support.html.";
   if (has("shipping", "delivery", "courier", "dispatch", "शिपिंग", "डिलीवरी", "कूरियर")) return "Delivery and dispatch are handled by the seller for marketplace orders. Check the order details and tracking information in your account. If tracking is unavailable or you need help with a delivery issue, submit a support case with the order reference.";
-  if (has("product", "size", "colour", "color", "stock", "available", "price", "प्रोडक्ट", "साइज़", "कीमत")) return "You can browse products from the Shop section and open a product page to review its available details, sizes, price and options. Availability can change, so rely on the current product page. If a listing looks incorrect, send its link to DO support.";
+  if (has("what products", "which products", "show products", "list products", "product catalogue", "available products", "products under", "price of", "how much is", "stock of", "is this product", "is it available")) return null;
+  if (has("product", "size", "colour", "color", "stock", "available", "price", "प्रोडक्ट", "साइज़", "कीमत")) return "Browse the Shop section and open a product page to check its current images, description, price, sizes and options. Availability can change, so the product page is the source of truth. If you tell me the product name, I can try to find its public listing.";
   if (has("account", "login", "sign in", "signup", "sign up", "google", "लॉगिन", "अकाउंट")) return "Use the Profile / account option on the website to sign in or manage your account. If sign-in is not working, try again with the same method used when creating the account. For an unresolved issue, submit an Account / Login support case.";
   if (has("contact", "email", "instagram", "support team", "कॉन्टैक्ट", "संपर्क")) return "You can reach the DO support desk through the form at https://desiofficials.com/support.html. Choose the closest topic and include a clear description. Please never include passwords, OTPs or UPI PINs.";
   if (has("return", "exchange", "replace", "wrong item", "damaged", "size exchange", "वापसी", "बदलना")) return "Need a return or exchange? Eligibility depends on the order and the applicable listing terms, so I can’t confirm it in chat. Open your order details and contact the DO team through the Support page with the order reference and a brief description.";
@@ -3828,6 +3829,27 @@ async function supportChat(request, env) {
   const knowledgeReply = daiKnowledgeReply(latestQuestion);
   if (knowledgeReply) {
     return json({ success: true, ai_enabled: false, knowledge_base: true, needs_human: false, reply: knowledgeReply });
+  }
+  const productIntent = /\\b(product|products|hoodie|t.?shirt|tee|jacket|shirt|trouser|pant|size|colour|color|stock|catalogue|catalog|प्रोडक्ट|कपड़े)\\b/i.test(latestQuestion);
+  if (productIntent) {
+    try {
+      const catalogueResponse = await listProducts(env);
+      const catalogue = (await catalogueResponse.json()).products || [];
+      const words = latestQuestion.toLowerCase().normalize("NFKC").split(/[^a-z0-9]+/).filter(word => word.length > 2 && !["the","and","for","are","you","show","find","with","this","that","available","product","products","price","size","stock"].includes(word));
+      const matches = catalogue.filter(product => product.status === "live" && words.some(word =>
+        [product.name, product.category, product.description].some(value => String(value || "").toLowerCase().includes(word))
+      )).slice(0,5);
+      if (matches.length) {
+        const lines = matches.map(product => {
+          const price = Number(product.price || 0);
+          return "• " + String(product.name || "DO product").slice(0,100) + (price ? " — ₹" + price.toLocaleString("en-IN") : "") + (product.slug ? " — https://desiofficials.com/products/" + encodeURIComponent(product.slug) : "");
+        });
+        return json({ success: true, ai_enabled: false, knowledge_base: true, needs_human: false, reply: "I found these matching live listings in the public DO catalogue:\\n" + lines.join("\\n") + "\\nOpen a listing to confirm its current sizes, stock and details." });
+      }
+      if (words.length) return json({ success: true, ai_enabled: false, knowledge_base: true, needs_human: false, reply: "I couldn’t find a live listing matching those words in the public catalogue right now. Try the Shop page or send me the exact product name. Listings and availability can change." });
+    } catch (error) {
+      console.error("DAI product lookup failed:", String(error?.message || error));
+    }
   }
   if (!env.AI?.run && !env.DAI_API_KEY) {
     return json({
