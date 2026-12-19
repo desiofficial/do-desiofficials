@@ -1441,4 +1441,3 @@ html[data-theme] .hero-media::after{background:linear-gradient(90deg,var(--bg) 0
 .dai-foot a { color:var(--accent); font-weight:700; white-space:nowrap; }
 @media(max-width:860px) { #dai-widget { right:12px; bottom:calc(88px + env(safe-area-inset-bottom)); } .dai-panel { width:min(370px,calc(100vw - 24px)); height:min(570px, min(70dvh, 620px)); border-radius:18px; } .dai-launch { width:50px; height:50px; } .dai-launch-mark { width:37px; height:37px; font-size:14px; } .dai-launch-hint { right:57px; } }
 @media(prefers-reduced-motion:reduce) { .dai-launch { transition:none; } }
- { transition:none; } }
