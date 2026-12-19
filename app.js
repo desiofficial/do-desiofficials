@@ -1096,17 +1096,17 @@
     const host = document.createElement("div");
     host.id = "dai-widget";
     host.innerHTML = `
-      <button class="dai-launch" id="daiLaunch" type="button" aria-label="Open DAI — Need help?" aria-expanded="false">
-        <span class="dai-launch-hint">Need help?</span><span class="dai-launch-mark" aria-hidden="true">DO</span>
+      <button class="dai-launch" id="daiLaunch" type="button" aria-label="Open DOI assistant" aria-expanded="false">
+        <span class="dai-launch-mark" aria-hidden="true">DO</span>
       </button>
-      <section class="dai-panel" id="daiPanel" aria-label="DAI customer support" hidden>
+      <section class="dai-panel" id="daiPanel" aria-label="DOI customer support" hidden>
         <header class="dai-head">
           <div class="dai-avatar">DO</div>
-          <div class="dai-head-copy"><b>DAI <span>· DO Assistant</span></b><small><i></i> Here to help</small></div>
-          <button class="dai-close" id="daiClose" type="button" aria-label="Close DAI">×</button>
+          <div class="dai-head-copy"><b>DOI <span>· DO Assistant</span></b><small><i></i> Here to help</small></div>
+          <button class="dai-close" id="daiClose" type="button" aria-label="Close DOI">×</button>
         </header>
         <div class="dai-log" id="daiLog" role="log" aria-live="polite">
-          <div class="dai-message bot">Namaste! I’m DAI, the DO website guide. I can help you explore the store, products, seller shops, Unique DO, membership, orders and more. What are you looking for?</div>
+          <div class="dai-message bot">Namaste! I’m DOI, your DO website guide. I can help you explore the store, products, seller shops, Unique DO, membership, orders and more. What are you looking for?</div>
         </div>
         <div class="dai-quick" id="daiQuick">
           <button type="button" data-dai-prompt="How can I track my order?">Track order</button>
