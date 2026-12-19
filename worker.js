@@ -3830,7 +3830,7 @@ async function supportChat(request, env) {
   if (knowledgeReply) {
     return json({ success: true, ai_enabled: false, knowledge_base: true, needs_human: false, reply: knowledgeReply });
   }
-  const productIntent = /\\b(product|products|hoodie|t.?shirt|tee|jacket|shirt|trouser|pant|size|colour|color|stock|catalogue|catalog|प्रोडक्ट|कपड़े)\\b/i.test(latestQuestion);
+  const productIntent = /\b(product|products|hoodie|t.?shirt|tee|jacket|shirt|trouser|pant|size|colour|color|stock|catalogue|catalog|प्रोडक्ट|कपड़े)\b/i.test(latestQuestion);
   if (productIntent) {
     try {
       const catalogueResponse = await listProducts(env);
@@ -3839,12 +3839,13 @@ async function supportChat(request, env) {
       const matches = catalogue.filter(product => product.status === "live" && words.some(word =>
         [product.name, product.category, product.description].some(value => String(value || "").toLowerCase().includes(word))
       )).slice(0,5);
-      if (matches.length) {
-        const lines = matches.map(product => {
+      const featured = words.length ? matches : catalogue.filter(product => product.status === "live").slice(0,5);
+      if (featured.length) {
+        const lines = featured.map(product => {
           const price = Number(product.price || 0);
           return "• " + String(product.name || "DO product").slice(0,100) + (price ? " — ₹" + price.toLocaleString("en-IN") : "") + (product.slug ? " — https://desiofficials.com/products/" + encodeURIComponent(product.slug) : "");
         });
-        return json({ success: true, ai_enabled: false, knowledge_base: true, needs_human: false, reply: "I found these matching live listings in the public DO catalogue:\\n" + lines.join("\\n") + "\\nOpen a listing to confirm its current sizes, stock and details." });
+        return json({ success: true, ai_enabled: false, knowledge_base: true, needs_human: false, reply: "I found these matching live listings in the public DO catalogue:\n" + lines.join("\n") + "\nOpen a listing to confirm its current sizes, stock and details." });
       }
       if (words.length) return json({ success: true, ai_enabled: false, knowledge_base: true, needs_human: false, reply: "I couldn’t find a live listing matching those words in the public catalogue right now. Try the Shop page or send me the exact product name. Listings and availability can change." });
     } catch (error) {
