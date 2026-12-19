@@ -13,6 +13,7 @@ assert.equal(classifyDOIIntent("How do I become a seller?"), "seller");
 assert.equal(classifyDOIIntent("I paid by UPI"), "payment");
 assert.equal(classifyDOIIntent("Show me black hoodies"), "product");
 assert.equal(resolveDOIQuestion("and sizes?", [{role:"user",content:"Show me the black hoodie"},{role:"assistant",content:"Here is the listing."},{role:"user",content:"and sizes?"}]), "Show me the black hoodie and sizes?");
+assert.equal(resolveDOIQuestion("hello", [{role:"user",content:"Show me the black hoodie"},{role:"user",content:"hello"}]), "hello");
 
 const context = {
   currentPage: "/",
