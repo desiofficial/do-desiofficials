@@ -249,6 +249,8 @@ function makeAnswer(intent, context, ranked) {
 export function resolveDOIQuestion(question, messages = []) {
   const latest = safeText(question, 1200);
   const words = tokenizeDOI(latest);
+  const intent = classifyDOIIntent(latest);
+  if (["greeting","gratitude","goodbye"].includes(intent)) return latest;
   const isFollowUp = words.length <= 3 ||
     /^(and|also|what about|how about|this|that|it|same|और|इसका|उसका)\b/i.test(normalizeDOIText(latest));
   if (!isFollowUp || !Array.isArray(messages)) return latest;
