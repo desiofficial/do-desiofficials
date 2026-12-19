@@ -3866,6 +3866,29 @@ async function daiSiteKnowledge(env, requestUrl, question) {
   }).slice(0, 18000);
 }
 
+function daiLocalSiteAnswer(publicKnowledge, question) {
+  try {
+    const context = JSON.parse(publicKnowledge);
+    const query = String(question || "").toLowerCase().normalize("NFKC");
+    const stop = new Set(["the","and","for","are","you","your","what","which","where","when","how","can","does","have","from","about","please","tell","me","with","this","that","want","need","क्या","कैसे","मुझे","है","का","की","के"]);
+    const terms = (query.match(/[a-z0-9\u0900-\u097f]+/g) || []).filter(word => word.length > 2 && !stop.has(word));
+    if (!terms.length) return null;
+    const ranked = (context.publicPages || []).map(page => {
+      const haystack = (String(page.path || "") + " " + String(page.text || "")).toLowerCase();
+      return { page, score: terms.reduce((total, term) => total + (haystack.includes(term) ? 1 : 0), 0) };
+    }).filter(item => item.score > 0).sort((a, b) => b.score - a.score).slice(0, 2);
+    if (ranked.length) {
+      const snippets = ranked.map(({page}) => String(page.path) + "\n" + String(page.text || "").slice(0, 650) + "\nhttps://desiofficials.com" + page.path);
+      return "I searched DO’s public site pages and found these relevant details:\n\n" + snippets.join("\n\n") + "\n\nIf this does not answer your question, tell me which part you mean or create a support case.";
+    }
+    const paths = (context.sitemapUrls || []).filter(path => terms.some(term => String(path).toLowerCase().includes(term))).slice(0, 4);
+    if (paths.length) return "I found these relevant public pages in DO’s live sitemap:\n" + paths.map(path => "https://desiofficials.com" + path).join("\n") + "\nOpen a page to see its current details.";
+  } catch (error) {
+    console.error("DOI local site retrieval failed:", String(error?.message || error));
+  }
+  return null;
+}
+
 function daiProductSearch(catalogue, question) {
   const query = String(question || "").toLowerCase().normalize("NFKC");
   const stop = new Set(["the","and","for","are","you","your","show","find","with","this","that","what","which","available","product","products","price","size","stock","please","do","how","much","want","need","have","any","में","का","की","के","है","क्या","मुझे"]);
@@ -3950,6 +3973,12 @@ async function supportChat(request, env) {
   }
   const knowledgeReply = daiKnowledgeReply(latestQuestion);
   if (knowledgeReply) return json({ success: true, ai_enabled: false, knowledge_base: true, needs_human: false, reply: knowledgeReply });
+  let publicKnowledge = "Public DO sitemap and catalogue context could not be loaded.";
+  try {
+    publicKnowledge = await daiSiteKnowledge(env, request.url, latestQuestion);
+  } catch (error) {
+    console.error("DOI public site knowledge lookup failed:", String(error?.message || error));
+  }
   if (!env.AI?.run && !env.DAI_API_KEY) {
     return json({
       success: true, ai_enabled: false, knowledge_base: true, needs_human: true,
@@ -3957,11 +3986,13 @@ async function supportChat(request, env) {
     });
   }
 
-  let publicKnowledge = "Public DO sitemap and catalogue context could not be loaded.";
-  try {
-    publicKnowledge = await daiSiteKnowledge(env, request.url, latestQuestion);
-  } catch (error) {
-    console.error("DOI public site knowledge lookup failed:", String(error?.message || error));
+  if (!env.AI?.run && !env.DAI_API_KEY) {
+    const localAnswer = daiLocalSiteAnswer(publicKnowledge, latestQuestion);
+    if (localAnswer) return json({ success: true, ai_enabled: false, knowledge_base: true, needs_human: false, reply: localAnswer });
+    return json({
+      success: true, ai_enabled: false, knowledge_base: true, needs_human: true,
+      reply: "I searched the public DO site information but could not find a reliable answer to that yet. I don’t want to guess. Please create a support case here: https://desiofficials.com/support.html so the DO team can review it."
+    });
   }
   const currentPage = String(body.page || "/").slice(0,240);
   const system = [
