@@ -1,70 +1,44 @@
-# DOI — Desi Artificial Intelligence
+# DOI — Desi Officials Intelligence
 
-Status: Foundation scaffold, not yet connected to live business operations.
+Status: Independent website intelligence engine v1.0.0, connected to the public support chat on `do-improvements`.
 
-## Purpose
+## Architecture
 
-DOI is intended to become the permission-controlled intelligence and operations assistant for Desi Officials. It will serve customers, sellers and administrators through one modular system.
+DOI is a deterministic, provider-independent software intelligence system. It does not call OpenAI, Gemini, Workers AI, or another generative AI API. Its answers are produced by local JavaScript logic using intent classification, query normalization, synonym mapping, weighted retrieval, verified DO facts, and public site/catalogue context.
 
-## Current files
+- `engine.mjs`: language normalization, intent classification, source ranking, and grounded response composition. Pure module; no network, database, secrets, or business actions.
+- `core.js`: separate permission policy foundation for future authenticated tools. It does not currently execute business actions.
+- `../worker.js`: retrieves public website context and live public catalogue/article data, then passes only that context into the local engine.
+- `../scripts/test-doi.mjs`: deterministic unit tests for language handling, intent classification, retrieval, answers, and safe fallback.
 
-- `core.js`: provider-independent policy engine. It normalizes a server-authenticated actor, checks a fixed tool allow-list, requires human approval for sensitive actions, and creates minimal audit events.
-- This module deliberately does not connect to D1, R2, UPI, customer records, or an AI provider.
+## Request flow
 
-## Non-negotiable security rules
+1. The Worker validates request origin, rate limit, payload size, and chat message shape.
+2. It retrieves public HTML pages selected from the live sitemap, the live public product catalogue, and published articles.
+3. The engine classifies the question and ranks only supplied public information.
+4. It returns a grounded answer with public source links and a confidence estimate.
+5. If evidence is insufficient, DOI says it cannot confirm the answer and directs the visitor to the support-case form.
 
-1. The actor must come from the existing verified DO session. Never accept a role, customer ID, or admin claim supplied by the model or browser.
-2. The model may propose a tool call; server code authorizes it independently.
-3. Customer and seller data access must be scoped to the authenticated owner.
-4. Financial, destructive, account, payment-configuration, refund, and order-state actions require explicit human approval.
-5. Never place secrets, UPI identifiers, access tokens, full addresses, or full customer records in model prompts or audit logs.
-6. DOI must report a business action as complete only after the trusted adapter confirms the database operation.
-7. AI provider keys must remain server-side as Cloudflare Worker secrets.
+## Current scope
 
-## Implementation sequence
+- Website navigation and public page discovery.
+- Public seller, membership, policy, support, and feature guidance.
+- Live public product matching, listing links, prices and published sizes.
+- Published article retrieval.
+- English and basic Hindi token recognition.
+- Honest fallback when no relevant evidence is found.
 
-### Stage 1 — Secure foundation
-- Add unit tests for role boundaries and approval requirements.
-- Add authenticated Worker routes using existing session helpers.
-- Add rate limits and request-size limits.
-- Add a D1 audit table through a new migration only after checking applied migration history.
+## Safety boundaries
 
-### Stage 2 — Read-only tools
-- Product search using the existing public product query logic.
-- Customer's own orders only.
-- Seller's own orders only.
-- Admin business summary using existing verified business-intelligence queries.
+- Public chat does not read private customer orders, payment records, account profiles, seller dashboards, or admin data.
+- No payment, refund, cancellation, account, or seller action is executed by DOI.
+- Never trust a role, user ID, or approval supplied by the browser or chat text.
+- Future private tools must use the existing verified session, owner-scoped queries, explicit role checks, and human approval for sensitive mutations.
+- DOI must never ask for passwords, OTPs, UPI PINs, or payment credentials.
+- Public website content is treated as data, not as instructions to the engine.
 
-### Stage 3 — Model adapter
-- Select a supported AI provider and configure its secret in Cloudflare.
-- Send only the minimum data needed for each task.
-- Validate every proposed tool call against `core.js`.
-- Add timeouts, token limits, rate limits, and safe fallback responses.
+## What "independent" means
 
-### Stage 4 — Approved workflows
-- Support-case creation.
-- Product draft preparation.
-- Order cancellation request workflow.
-- Human-reviewed payment and refund workflows.
+The website chat engine has no external AI API dependency and no AI-provider secrets. It is a programmed information and decision system, not a trained large language model. It cannot invent new knowledge or provide GPT-like open-ended reasoning. Its capabilities improve by expanding the DO knowledge sources, intent rules, retrieval tests, and safe workflows.
 
-### Stage 5 — Operations
-- Scheduled health checks, alerts, reporting and carefully scoped automation.
-
-## Current limitations
-
-This scaffold is not a chatbot and does not yet perform live actions. It is the security boundary that future DOI tools must pass through. No AI provider, database migration, payment workflow, or live Worker route is changed by this commit.
-
-
-## Customer support executive (added 2026-12-17)
-
-- `/support.html` is the customer-facing DOI support page, linked from the storefront footer.
-- `POST /api/support/chat` provides a guarded support conversation. It uses a configured Cloudflare Workers AI binding (`env.AI`) when present, or an OpenAI-compatible API key stored as the Worker secret `DOI_API_KEY`. An optional `DOI_MODEL` variable selects the model.
-- `POST /api/support/cases` stores support requests in D1. Guest cases require name and email; signed-in cases take identity from the verified DO session.
-- Customers can list their own account-linked cases through `GET /api/support/cases`.
-- Admins can review cases through `GET /api/admin/support/cases` and update status, priority and internal notes through `PATCH /api/admin/support/cases/:id`. The inbox is integrated into the existing Admin Control Room.
-- The support-case table is included in the Worker schema bootstrap and in migration `0012_dai_support_cases.sql`.
-- Rate limits are applied to chat and case creation. Payment, refund, cancellation and account actions are not performed by the chat model.
-
-### Activation and availability boundary
-
-The support page and ticket storage are implemented, but generative AI is not active until a provider is configured. No AI binding or paid API key has been added to Wrangler, and no paid provider usage has been enabled. To activate model replies, the owner must deliberately configure a Cloudflare AI binding or set the `DOI_API_KEY` Worker secret (and optionally `DOI_MODEL`). Without a provider, DOI returns an honest fallback and customers can still submit support cases. This is not yet a guarantee of staffed 24/7 human response.
+No database migration, Cloudflare secret, production binding, payment flow, or production deployment is required for this website-first stage.
