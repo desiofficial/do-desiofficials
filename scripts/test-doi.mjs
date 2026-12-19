@@ -12,6 +12,9 @@ assert.equal(classifyDOIIntent("I need order tracking"), "order_tracking");
 assert.equal(classifyDOIIntent("How do I become a seller?"), "seller");
 assert.equal(classifyDOIIntent("I paid by UPI"), "payment");
 assert.equal(classifyDOIIntent("Show me black hoodies"), "product");
+assert.equal(classifyDOIIntent("Who is Rakesh Kumar Sunda?"), "owner");
+assert.equal(classifyDOIIntent("Who owns DO Desi Officials?"), "owner");
+assert.equal(classifyDOIIntent("Tell me about the DO brand"), "about");
 assert.equal(resolveDOIQuestion("and sizes?", [{role:"user",content:"Show me the black hoodie"},{role:"assistant",content:"Here is the listing."},{role:"user",content:"and sizes?"}]), "Show me the black hoodie and sizes?");
 assert.equal(resolveDOIQuestion("hello", [{role:"user",content:"Show me the black hoodie"},{role:"user",content:"hello"}]), "hello");
 
@@ -29,6 +32,11 @@ const context = {
 };
 const ranked = rankDOISources("seller onboarding", context);
 assert.equal(ranked[0].path, "/seller.html");
+const owner = answerDOIQuestion({question:"Who is Rakesh Kumar Sunda?",context});
+assert.match(owner.answer, /owner of DO/);
+assert.match(owner.answer, /founder.html/);
+const about = answerDOIQuestion({question:"Tell me about the DO brand",context});
+assert.match(about.answer, /DESI OFFICIALS/);
 const seller = answerDOIQuestion({question:"How do I become a seller?",context});
 assert.equal(seller.intent, "seller");
 assert.match(seller.answer, /Sell on DO/);
