@@ -1,3 +1,5 @@
+import { answerDOIQuestion } from "./dai/engine.mjs";
+
 function getRedirectUri(request) {
   return new URL("/auth/google/callback", request.url).toString();
 }
@@ -3779,7 +3781,7 @@ async function createSupportCase(request, env) {
 }
 
 
-async function daiSiteKnowledge(env, requestUrl, question) {
+async function doiSiteKnowledge(env, requestUrl, question, currentPageHint = "/") {
   const origin = "https://desiofficials.com";
   let sitemapUrls = [];
   try {
@@ -3789,40 +3791,51 @@ async function daiSiteKnowledge(env, requestUrl, question) {
       sitemapUrls = [...xml.matchAll(/<loc>(https:\/\/desiofficials\.com[^<]+)<\/loc>/gi)]
         .map(match => match[1])
         .filter(value => { try { return new URL(value).origin === origin; } catch { return false; } })
-        .slice(0, 120);
+        .slice(0, 160);
     }
   } catch (error) {
     console.error("DOI sitemap context unavailable:", String(error?.message || error));
   }
-  const currentPath = (() => {
-    try {
-      const parsed = new URL(requestUrl);
-      return parsed.origin === origin && /^\/(?:seller|terms|support|founder)\.html$/.test(parsed.pathname) ? parsed.pathname : null;
-    } catch { return null; }
+  const currentPage = (() => {
+    const hint = String(currentPageHint || "/").slice(0, 240);
+    if (!hint.startsWith("/") || hint.startsWith("//") || /[\r\n]/.test(hint)) return "/";
+    try { const parsed = new URL(hint, origin); return parsed.origin === origin ? parsed.pathname + parsed.hash : "/"; }
+    catch { return "/"; }
   })();
-  const paths = [...new Set([...(currentPath ? [currentPath] : []), "/", "/seller.html", "/terms.html", "/support.html", "/founder.html"])].slice(0, 6);
+  const currentPath = currentPage.split("#")[0].split("?")[0] || "/";
+  const corePaths = ["/", "/seller.html", "/terms.html", "/support.html", "/founder.html"];
+  const sitemapPaths = sitemapUrls.map(value => { try { return new URL(value).pathname; } catch { return null; } })
+    .filter(path => path && (path === "/" || /\.html?$/i.test(path)));
+  const candidates = [...new Set([currentPath, ...corePaths, ...sitemapPaths])]
+    .filter(path => path.startsWith("/") && !path.startsWith("//") && !path.includes(".."));
+  const queryTerms = (String(question || "").toLowerCase().match(/[a-z0-9\u0900-\u097f]+/g) || []).filter(term => term.length > 2);
+  const selectedPaths = candidates.map(path => ({
+    path,
+    score: queryTerms.reduce((score, term) => score + (path.toLowerCase().includes(term) ? 3 : 0), 0) +
+      (path === currentPath ? 5 : 0) + (corePaths.includes(path) ? 1 : 0)
+  })).sort((a,b) => b.score-a.score).slice(0, 12).map(item => item.path);
   const pages = [];
   if (env.ASSETS?.fetch) {
-    for (const path of paths) {
+    const fetchedPages = await Promise.all(selectedPaths.map(async path => {
       try {
         const response = await env.ASSETS.fetch(new Request(origin + path, { method: "GET", headers: { "Accept": "text/html" } }));
-        if (!response.ok || !/text\/html/i.test(response.headers.get("content-type") || "")) continue;
+        if (!response.ok || !/text\/html/i.test(response.headers.get("content-type") || "")) return null;
         let html = await response.text();
-        html = html.replace(/<(script|style|noscript|svg|nav|footer)[^>]*>[\s\S]*?<\/\1>/gi, " ")
-          .replace(/<\/(?:p|div|section|article|h[1-6]|li|br|tr)>/gi, "\n")
-          .replace(/<[^>]+>/g, " ")
-          .replace(/&nbsp;|&#160;/gi, " ").replace(/&amp;/gi, "&")
-          .replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'")
-          .replace(/&lt;/gi, "<").replace(/&gt;/gi, ">")
+        const title = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || path;
+        const text = html.replace(/<(script|style|noscript|svg|nav|footer|header)[^>]*>[\s\S]*?<\/\1>/gi, " ")
+          .replace(/<\/(?:p|div|section|article|h[1-6]|li|br|tr)>/gi, "\n").replace(/<[^>]+>/g, " ")
+          .replace(/&nbsp;|&#160;/gi, " ").replace(/&amp;/gi, "&").replace(/&quot;/gi, '"')
+          .replace(/&#39;|&apos;/gi, "'").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">")
           .replace(/\s+/g, " ").trim();
-        if (html) pages.push({ path, text: html.slice(0, 1500) });
+        return text ? { path, title: title.replace(/<[^>]+>/g, "").slice(0,160), text: text.slice(0,2400) } : null;
       } catch (error) {
         console.error("DOI page context skipped:", path, String(error?.message || error));
+        return null;
       }
-    }
+    }));
+    pages.push(...fetchedPages.filter(Boolean));
   }
-  let products = [];
-  let articles = [];
+  let products = [], articles = [];
   try {
     const [productResponse, articleResponse] = await Promise.all([
       listProducts(env),
@@ -3830,66 +3843,26 @@ async function daiSiteKnowledge(env, requestUrl, question) {
     ]);
     const productData = await productResponse.json();
     products = (productData.products || []).filter(p => p.status === "live").map(p => ({
-      name: String(p.name || "").slice(0, 100), slug: String(p.slug || "").slice(0, 100),
-      category: String(p.category || "").slice(0, 60), price: Number(p.price || 0),
-      description: String(p.description || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").slice(0, 260),
-      sizes: Array.isArray(p.sizes) ? p.sizes.slice(0, 12) : [],
-      seller: String(p.seller_name || "").slice(0, 80)
-    })).slice(0, 80);
+      name: String(p.name || "").slice(0,100), slug: String(p.slug || "").slice(0,100),
+      category: String(p.category || "").slice(0,60), price: Number(p.price || 0),
+      description: String(p.description || "").replace(/<[^>]*>/g," ").replace(/\s+/g," ").slice(0,320),
+      sizes: Array.isArray(p.sizes) ? p.sizes.slice(0,12) : [],
+      seller: String(p.seller_name || "").slice(0,80)
+    })).slice(0,100);
     articles = (articleResponse.results || []).map(a => ({
-      title: String(a.title || "").slice(0, 140), slug: String(a.slug || "").slice(0, 100),
-      content: String(a.content || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").slice(0, 350)
+      title: String(a.title || "").slice(0,140), slug: String(a.slug || "").slice(0,100),
+      content: String(a.content || "").replace(/<[^>]*>/g," ").replace(/\s+/g," ").slice(0,500)
     }));
   } catch (error) {
     console.error("DOI catalogue/article context unavailable:", String(error?.message || error));
   }
-  const currentPage = (() => {
-    try { const parsed = new URL(requestUrl); return parsed.origin === origin ? parsed.pathname + parsed.hash : "/"; }
-    catch { return "/"; }
-  })();
-  const query = String(question || "").toLowerCase().normalize("NFKC");
-  const words = query.match(/[a-z0-9\u0900-\u097f]+/g) || [];
-  const stop = new Set(["the","and","for","are","you","show","find","with","this","that","what","which","where","how","can","does","have","from","about","price","size","stock","product","products","please","मुझे","क्या","कैसे","है","का","की","के"]);
-  const terms = words.filter(word => word.length > 2 && !stop.has(word));
-  const rankedProducts = products.map(product => {
-    const haystack = [product.name, product.category, product.description, product.seller].join(" ").toLowerCase();
-    const score = terms.reduce((total, term) => total + (haystack.includes(term) ? (product.name.toLowerCase().includes(term) ? 4 : 1) : 0), 0);
-    return { ...product, score };
-  }).sort((a, b) => b.score - a.score).slice(0, terms.length ? 12 : 8).map(({ score, ...product }) => product);
-  const rankedArticles = articles.map(article => {
-    const haystack = (article.title + " " + article.content).toLowerCase();
-    return { ...article, score: terms.reduce((total, term) => total + (haystack.includes(term) ? 1 : 0), 0) };
-  }).sort((a, b) => b.score - a.score).slice(0, 6).map(({ score, ...article }) => article);
   return JSON.stringify({
-    currentPage, sitemapUrls: sitemapUrls.map(value => value.replace(origin, "")).slice(0, 100),
-    publicPages: pages, liveProducts: rankedProducts, publishedArticles: rankedArticles
-  }).slice(0, 18000);
+    currentPage, sitemapUrls: sitemapUrls.map(value => value.replace(origin,"")).slice(0,120),
+    publicPages: pages, liveProducts: products, publishedArticles: articles
+  }).slice(0,26000);
 }
 
-function daiLocalSiteAnswer(publicKnowledge, question) {
-  try {
-    const context = JSON.parse(publicKnowledge);
-    const query = String(question || "").toLowerCase().normalize("NFKC");
-    const stop = new Set(["the","and","for","are","you","your","what","which","where","when","how","can","does","have","from","about","please","tell","me","with","this","that","want","need","क्या","कैसे","मुझे","है","का","की","के"]);
-    const terms = (query.match(/[a-z0-9\u0900-\u097f]+/g) || []).filter(word => word.length > 2 && !stop.has(word));
-    if (!terms.length) return null;
-    const ranked = (context.publicPages || []).map(page => {
-      const haystack = (String(page.path || "") + " " + String(page.text || "")).toLowerCase();
-      return { page, score: terms.reduce((total, term) => total + (haystack.includes(term) ? 1 : 0), 0) };
-    }).filter(item => item.score > 0).sort((a, b) => b.score - a.score).slice(0, 2);
-    if (ranked.length) {
-      const snippets = ranked.map(({page}) => String(page.path) + "\n" + String(page.text || "").slice(0, 650) + "\nhttps://desiofficials.com" + page.path);
-      return "I searched DO’s public site pages and found these relevant details:\n\n" + snippets.join("\n\n") + "\n\nIf this does not answer your question, tell me which part you mean or create a support case.";
-    }
-    const paths = (context.sitemapUrls || []).filter(path => terms.some(term => String(path).toLowerCase().includes(term))).slice(0, 4);
-    if (paths.length) return "I found these relevant public pages in DO’s live sitemap:\n" + paths.map(path => "https://desiofficials.com" + path).join("\n") + "\nOpen a page to see its current details.";
-  } catch (error) {
-    console.error("DOI local site retrieval failed:", String(error?.message || error));
-  }
-  return null;
-}
-
-function daiProductSearch(catalogue, question) {
+function doiProductSearch(catalogue, question) {
   const query = String(question || "").toLowerCase().normalize("NFKC");
   const stop = new Set(["the","and","for","are","you","your","show","find","with","this","that","what","which","available","product","products","price","size","stock","please","do","how","much","want","need","have","any","में","का","की","के","है","क्या","मुझे"]);
   const words = (query.match(/[a-z0-9\u0900-\u097f]+/g) || []).filter(word => word.length > 2 && !stop.has(word)).map(word => ({hoodies:"hoodie",tees:"tee",jackets:"jacket",shirts:"shirt",joggers:"jogger",trousers:"trouser",pants:"pant"}[word] || word));
@@ -3902,7 +3875,7 @@ function daiProductSearch(catalogue, question) {
   return rows.slice(0, 5).map(row => row.product);
 }
 
-function daiKnowledgeReply(message) {
+function doiKnowledgeReply(message) {
   const q = String(message || "").toLowerCase().normalize("NFKC").replace(/[’']/g, "'").replace(/\s+/g, " ").trim();
   const has = (...terms) => terms.some(term => q.includes(term));
   if (!q) return null;
@@ -3937,17 +3910,13 @@ function daiKnowledgeReply(message) {
 
 async function supportChat(request, env) {
   if (!checkOrigin(request)) return json({ error: "Invalid request origin." }, 403);
-  if (!await rateLimitRequest(request, env, "dai-support-chat", 20, 600)) return json({ error: "Please wait a moment before sending another message." }, 429);
+  if (!await rateLimitRequest(request, env, "doi-support-chat", 20, 600)) return json({ error: "Please wait a moment before sending another message." }, 429);
   let body;
   try { body = await readJSON(request); } catch (error) { return json({ error: errorMessage(error) }, 400); }
-
   const messages = Array.isArray(body.messages) ? body.messages.slice(-10) : [];
-  const cleanMessages = messages
-    .filter(item => item && ["user", "assistant"].includes(item.role) && typeof item.content === "string")
-    .map(item => ({ role: item.role, content: item.content.trim().slice(0, 1200) }))
-    .filter(item => item.content);
-  if (!cleanMessages.length || cleanMessages[cleanMessages.length - 1].role !== "user") return json({ error: "Send a message to start the conversation." }, 400);
-
+  const cleanMessages = messages.filter(item => item && ["user","assistant"].includes(item.role) && typeof item.content === "string")
+    .map(item => ({ role:item.role, content:item.content.trim().slice(0,1200) })).filter(item => item.content);
+  if (!cleanMessages.length || cleanMessages[cleanMessages.length - 1].role !== "user") return json({ error:"Send a message to start the conversation." },400);
   const latestQuestion = cleanMessages[cleanMessages.length - 1].content;
   const productIntent = /\b(product|products|hoodies?|tees?|t.?shirts?|jackets?|shirts?|joggers?|trousers?|pants?|clothes|clothing|apparel|size|colour|color|stock|catalogue|catalog|price|प्रोडक्ट|कपड़े|कीमत|साइज़)\b/i.test(latestQuestion)
     || /(?:show|find|search|looking for|available|price|cost|how much|what do you sell|दिखाओ|खोजो|कीमत)/i.test(latestQuestion);
@@ -3955,95 +3924,38 @@ async function supportChat(request, env) {
     try {
       const catalogueResponse = await listProducts(env);
       const catalogue = (await catalogueResponse.json()).products || [];
-      const matches = daiProductSearch(catalogue, latestQuestion);
+      const matches = doiProductSearch(catalogue, latestQuestion);
       if (matches.length) {
         const lines = matches.map(product => {
           const price = Number(product.price || 0);
           const sizes = Array.isArray(product.sizes) && product.sizes.length ? " · Sizes: " + product.sizes.join(", ") : "";
-          const seller = product.seller_name ? " · By " + String(product.seller_name).slice(0, 60) : "";
-          return "• " + String(product.name || "DO product").slice(0, 100) + (price ? " — ₹" + price.toLocaleString("en-IN") : "") + sizes + seller + (product.slug ? " — https://desiofficials.com/products/" + encodeURIComponent(product.slug) : "");
+          const seller = product.seller_name ? " · By " + String(product.seller_name).slice(0,60) : "";
+          const link = product.slug ? "https://desiofficials.com/products/" + encodeURIComponent(product.slug) : "https://desiofficials.com/#/shop";
+          return "• " + String(product.name || "DO product").slice(0,100) + (price ? " — ₹" + price.toLocaleString("en-IN") : "") + sizes + seller + "\n" + link;
         });
-        return json({ success: true, ai_enabled: false, knowledge_base: true, needs_human: false, reply: "Here are the matching live DO listings from the current catalogue:\n" + lines.join("\n") + "\nOpen a product page to confirm its current photos, options and availability." });
+        return json({ success:true, ai_enabled:false, independent:true, engine:"doi-local-core", knowledge_base:true, needs_human:false,
+          reply:"Here are matching live DO catalogue listings:\n" + lines.join("\n") + "\nOpen a listing to confirm its current details and availability." });
       }
-      const hasSpecificTerm = (latestQuestion.match(/[a-z0-9\u0900-\u097f]{3,}/gi) || []).length > 2;
-      if (hasSpecificTerm) return json({ success: true, ai_enabled: false, knowledge_base: true, needs_human: false, reply: "I couldn’t find a live DO listing matching those details. Try another product name or browse the Shop catalogue. Product listings can change." });
-    } catch (error) {
-      console.error("DOI product lookup failed:", String(error?.message || error));
-    }
+      const queryWords = latestQuestion.match(/[a-z0-9\u0900-\u097f]{3,}/gi) || [];
+      if (queryWords.length > 2) return json({ success:true, ai_enabled:false, independent:true, engine:"doi-local-core", knowledge_base:true, needs_human:false,
+        reply:"I couldn’t find a live DO listing matching those details. Try another product name or browse the Shop catalogue. Listings can change." });
+    } catch (error) { console.error("DOI product lookup failed:", String(error?.message || error)); }
   }
-  const knowledgeReply = daiKnowledgeReply(latestQuestion);
-  if (knowledgeReply) return json({ success: true, ai_enabled: false, knowledge_base: true, needs_human: false, reply: knowledgeReply });
-  let publicKnowledge = "Public DO sitemap and catalogue context could not be loaded.";
-  try {
-    publicKnowledge = await daiSiteKnowledge(env, request.url, latestQuestion);
-  } catch (error) {
-    console.error("DOI public site knowledge lookup failed:", String(error?.message || error));
-  }
-  if (!env.AI?.run && !env.DAI_API_KEY) {
-    return json({
-      success: true, ai_enabled: false, knowledge_base: true, needs_human: true,
-      reply: "I don’t have a reliable answer for that yet, and I don’t want to guess. Please choose a topic and send the DO team a support request here: https://desiofficials.com/support.html. A human can review account-specific or unusual questions."
-    });
-  }
-
-  if (!env.AI?.run && !env.DAI_API_KEY) {
-    const localAnswer = daiLocalSiteAnswer(publicKnowledge, latestQuestion);
-    if (localAnswer) return json({ success: true, ai_enabled: false, knowledge_base: true, needs_human: false, reply: localAnswer });
-    return json({
-      success: true, ai_enabled: false, knowledge_base: true, needs_human: true,
-      reply: "I searched the public DO site information but could not find a reliable answer to that yet. I don’t want to guess. Please create a support case here: https://desiofficials.com/support.html so the DO team can review it."
-    });
-  }
-  const currentPage = String(body.page || "/").slice(0,240);
-  const system = [
-    "You are DOI, the customer support executive for Desi Officials (DO), an Indian fashion brand and marketplace.",
-    "Be polite, concise, practical and conversational. Reply in the language used by the customer (Hindi or English).",
-    "Use the supplied current DO sitemap, same-origin public page extracts, live product catalogue and published articles as your source of truth. If a page or policy is absent from those sources, say you cannot confirm it.",
-    "When asked how to find a feature, use sitemap paths and current page context to give concise navigation steps. Product prices and options must come from the live catalogue context.",
-    "You do not have access to customer accounts, live orders, payment records, inventory or seller dashboards. Never pretend that you checked them.",
-    "Never invent delivery dates, stock, order status, payment confirmation, refund completion, policies or guarantees.",
-    "For account-specific order questions, direct the customer to sign in and use order tracking, then create a support case if unresolved.",
-    "For UPI/UTR, payment disputes, refunds, cancellations, account security, complaints or uncertain matters, recommend a support case for human review. Never approve payments, promise refunds or change orders.",
-    "Never ask for passwords, OTPs, UPI PINs, full payment credentials or unnecessary sensitive information.",
-    "Do not disclose private information about other customers or sellers. Keep answers under 120 words unless detail is necessary.",
-    "Use the following live, public DO catalogue and published-article context for product and content questions. It does not include private customer data: " + publicKnowledge,
-    "The visitor is currently viewing this site location: " + currentPage + ". Use this only to make navigation guidance more relevant."
-  ].join(" ");
-
-  try {
-    let reply = "";
-    if (env.AI?.run) {
-      const model = String(env.DAI_MODEL || "@cf/meta/llama-3.1-8b-instruct").slice(0, 100);
-      const result = await env.AI.run(model, {
-        messages: [{ role: "system", content: system }, ...cleanMessages],
-        temperature: 0.3,
-        max_tokens: 220
-      });
-      reply = String(result?.response || result?.choices?.[0]?.message?.content || "").trim();
-    } else {
-      const response = await fetch("https://api.openai.com/v1/chat/completions", {
-        method: "POST",
-        headers: { "Authorization": "Bearer " + env.DAI_API_KEY, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          model: String(env.DAI_MODEL || "gpt-4o-mini").slice(0, 80),
-          messages: [{ role: "system", content: system }, ...cleanMessages],
-          temperature: 0.3, max_tokens: 220
-        })
-      });
-      if (!response.ok) {
-        console.error("DOI support provider returned status:", response.status);
-        return json({ error: "DOI is temporarily unable to answer. Please create a support request instead.", fallback_available: true }, 503);
-      }
-      const data = await response.json();
-      reply = String(data.choices?.[0]?.message?.content || "").trim();
-    }
-    reply = reply.slice(0, 1600);
-    if (!reply) throw new Error("The AI provider returned an empty response.");
-    return json({ success: true, ai_enabled: true, needs_human: false, reply });
-  } catch (error) {
-    console.error("DOI support request failed:", String(error?.message || error));
-    return json({ error: "DOI is temporarily unavailable. Please create a support request instead.", fallback_available: true }, 503);
-  }
+  let publicKnowledge = "{}";
+  try { publicKnowledge = await doiSiteKnowledge(env, request.url, latestQuestion, body.page || "/"); }
+  catch (error) { console.error("DOI public site knowledge lookup failed:", String(error?.message || error)); }
+  let context = {};
+  try { context = JSON.parse(publicKnowledge); } catch { context = {}; }
+  const local = answerDOIQuestion({ question:latestQuestion, context, messages:cleanMessages });
+  if (local.answer) return json({
+    success:true, ai_enabled:false, independent:true, engine:"doi-local-core", engine_version:local.engine,
+    intent:local.intent, confidence:local.confidence, sources:local.sources, knowledge_base:true,
+    needs_human:local.needsHuman, reply:local.answer
+  });
+  const knowledgeReply = doiKnowledgeReply(latestQuestion);
+  if (knowledgeReply) return json({ success:true, ai_enabled:false, independent:true, engine:"doi-local-core", knowledge_base:true, needs_human:false, reply:knowledgeReply });
+  return json({ success:true, ai_enabled:false, independent:true, engine:"doi-local-core", knowledge_base:true, needs_human:true,
+    reply:"I searched the public DO website information but couldn’t find a reliable answer. I don’t want to guess. Please create a support case at https://desiofficials.com/support.html so the DO team can review it." });
 }
 
 async function adminSupportCases(env, url) {
