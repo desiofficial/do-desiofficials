@@ -1,4 +1,4 @@
-import { answerDOIQuestion } from "./dai/engine.mjs";
+import { answerDOIQuestion, resolveDOIQuestion } from "./dai/engine.mjs";
 
 function getRedirectUri(request) {
   return new URL("/auth/google/callback", request.url).toString();
@@ -3918,13 +3918,14 @@ async function supportChat(request, env) {
     .map(item => ({ role:item.role, content:item.content.trim().slice(0,1200) })).filter(item => item.content);
   if (!cleanMessages.length || cleanMessages[cleanMessages.length - 1].role !== "user") return json({ error:"Send a message to start the conversation." },400);
   const latestQuestion = cleanMessages[cleanMessages.length - 1].content;
-  const productIntent = /\b(product|products|hoodies?|tees?|t.?shirts?|jackets?|shirts?|joggers?|trousers?|pants?|clothes|clothing|apparel|size|colour|color|stock|catalogue|catalog|price|प्रोडक्ट|कपड़े|कीमत|साइज़)\b/i.test(latestQuestion)
-    || /(?:show|find|search|looking for|available|price|cost|how much|what do you sell|दिखाओ|खोजो|कीमत)/i.test(latestQuestion);
+  const interpretedQuestion = resolveDOIQuestion(latestQuestion, cleanMessages);
+  const productIntent = /\b(product|products|hoodies?|tees?|t.?shirts?|jackets?|shirts?|joggers?|trousers?|pants?|clothes|clothing|apparel|size|colour|color|stock|catalogue|catalog|price|प्रोडक्ट|कपड़े|कीमत|साइज़)\b/i.test(interpretedQuestion)
+    || /(?:show|find|search|looking for|available|price|cost|how much|what do you sell|दिखाओ|खोजो|कीमत)/i.test(interpretedQuestion);
   if (productIntent) {
     try {
       const catalogueResponse = await listProducts(env);
       const catalogue = (await catalogueResponse.json()).products || [];
-      const matches = doiProductSearch(catalogue, latestQuestion);
+      const matches = doiProductSearch(catalogue, interpretedQuestion);
       if (matches.length) {
         const lines = matches.map(product => {
           const price = Number(product.price || 0);
@@ -3936,23 +3937,23 @@ async function supportChat(request, env) {
         return json({ success:true, ai_enabled:false, independent:true, engine:"doi-local-core", knowledge_base:true, needs_human:false,
           reply:"Here are matching live DO catalogue listings:\n" + lines.join("\n") + "\nOpen a listing to confirm its current details and availability." });
       }
-      const queryWords = latestQuestion.match(/[a-z0-9\u0900-\u097f]{3,}/gi) || [];
+      const queryWords = interpretedQuestion.match(/[a-z0-9\u0900-\u097f]{3,}/gi) || [];
       if (queryWords.length > 2) return json({ success:true, ai_enabled:false, independent:true, engine:"doi-local-core", knowledge_base:true, needs_human:false,
         reply:"I couldn’t find a live DO listing matching those details. Try another product name or browse the Shop catalogue. Listings can change." });
     } catch (error) { console.error("DOI product lookup failed:", String(error?.message || error)); }
   }
   let publicKnowledge = "{}";
-  try { publicKnowledge = await doiSiteKnowledge(env, request.url, latestQuestion, body.page || "/"); }
+  try { publicKnowledge = await doiSiteKnowledge(env, request.url, interpretedQuestion, body.page || "/"); }
   catch (error) { console.error("DOI public site knowledge lookup failed:", String(error?.message || error)); }
   let context = {};
   try { context = JSON.parse(publicKnowledge); } catch { context = {}; }
-  const local = answerDOIQuestion({ question:latestQuestion, context, messages:cleanMessages });
+  const local = answerDOIQuestion({ question:interpretedQuestion, context, messages:cleanMessages });
   if (local.answer) return json({
     success:true, ai_enabled:false, independent:true, engine:"doi-local-core", engine_version:local.engine,
     intent:local.intent, confidence:local.confidence, sources:local.sources, knowledge_base:true,
     needs_human:local.needsHuman, reply:local.answer
   });
-  const knowledgeReply = doiKnowledgeReply(latestQuestion);
+  const knowledgeReply = doiKnowledgeReply(interpretedQuestion);
   if (knowledgeReply) return json({ success:true, ai_enabled:false, independent:true, engine:"doi-local-core", knowledge_base:true, needs_human:false, reply:knowledgeReply });
   return json({ success:true, ai_enabled:false, independent:true, engine:"doi-local-core", knowledge_base:true, needs_human:true,
     reply:"I searched the public DO website information but couldn’t find a reliable answer. I don’t want to guess. Please create a support case at https://desiofficials.com/support.html so the DO team can review it." });
