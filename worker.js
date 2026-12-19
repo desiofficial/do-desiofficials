@@ -3735,7 +3735,7 @@ async function dynamicSitemap(env) {
 
 
 /* =========================================
-   DAI CUSTOMER SUPPORT
+   DOI CUSTOMER SUPPORT
 ========================================= */
 const SUPPORT_CATEGORIES = new Set(["orders","payments","membership","products","seller","returns_refunds","account","technical","general"]);
 
@@ -4001,7 +4001,7 @@ async function supportChat(request, env) {
       });
       if (!response.ok) {
         console.error("DOI support provider returned status:", response.status);
-        return json({ error: "DAI is temporarily unable to answer. Please create a support request instead.", fallback_available: true }, 503);
+        return json({ error: "DOI is temporarily unable to answer. Please create a support request instead.", fallback_available: true }, 503);
       }
       const data = await response.json();
       reply = String(data.choices?.[0]?.message?.content || "").trim();
@@ -4011,7 +4011,7 @@ async function supportChat(request, env) {
     return json({ success: true, ai_enabled: true, needs_human: false, reply });
   } catch (error) {
     console.error("DOI support request failed:", String(error?.message || error));
-    return json({ error: "DAI is temporarily unavailable. Please create a support request instead.", fallback_available: true }, 503);
+    return json({ error: "DOI is temporarily unavailable. Please create a support request instead.", fallback_available: true }, 503);
   }
 }
 
@@ -4280,7 +4280,7 @@ async function handleRequest(request, env) {
     return getStoreOrder(env, orderId);
   }
 
-  /* DAI customer support — public chat, case creation and private case history. */
+  /* DOI customer support — public chat, case creation and private case history. */
   if (path === "/api/support/chat" && method === "POST") return supportChat(request, env);
   if (path === "/api/support/cases" && method === "POST") return createSupportCase(request, env);
   if (path === "/api/support/cases" && method === "GET") {
