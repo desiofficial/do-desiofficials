@@ -3908,8 +3908,33 @@ function doiKnowledgeReply(message) {
   return null;
 }
 
+let doiRateLimitSchemaReady = null;
+
+async function ensureDOIRateLimitSchema(env) {
+  if (!env.DB) throw new Error("DOI database binding is unavailable.");
+  if (!doiRateLimitSchemaReady) {
+    doiRateLimitSchemaReady = env.DB.prepare(`
+      CREATE TABLE IF NOT EXISTS rate_limit_events (
+        bucket_key TEXT PRIMARY KEY,
+        window_start INTEGER NOT NULL,
+        request_count INTEGER NOT NULL DEFAULT 0
+      )
+    `).run().catch(error => {
+      doiRateLimitSchemaReady = null;
+      throw error;
+    });
+  }
+  await doiRateLimitSchemaReady;
+}
+
 async function supportChat(request, env) {
   if (!checkOrigin(request)) return json({ error: "Invalid request origin." }, 403);
+  try {
+    await ensureDOIRateLimitSchema(env);
+  } catch (error) {
+    console.error("DOI rate-limit storage unavailable:", String(error?.message || error));
+    return json({ error: "DOI is temporarily unavailable. Please try again shortly." }, 503);
+  }
   if (!await rateLimitRequest(request, env, "doi-support-chat", 20, 600)) return json({ error: "Please wait a moment before sending another message." }, 429);
   let body;
   try { body = await readJSON(request); } catch (error) { return json({ error: errorMessage(error) }, 400); }
@@ -3942,6 +3967,19 @@ async function supportChat(request, env) {
         reply:"I couldn’t find a live DO listing matching those details. Try another product name or browse the Shop catalogue. Listings can change." });
     } catch (error) { console.error("DOI product lookup failed:", String(error?.message || error)); }
   }
+  // Answer common, well-defined questions immediately. Do not make greetings,
+  // order guidance, payment guidance or membership help depend on page crawling.
+  const quickLocal = answerDOIQuestion({
+    question: interpretedQuestion,
+    context: { currentPage: String(body.page || "/").slice(0, 240) },
+    messages: cleanMessages
+  });
+  if (quickLocal.answer) return json({
+    success:true, ai_enabled:false, independent:true, engine:"doi-local-core", engine_version:quickLocal.engine,
+    intent:quickLocal.intent, confidence:quickLocal.confidence, sources:quickLocal.sources, knowledge_base:true,
+    needs_human:quickLocal.needsHuman, reply:quickLocal.answer
+  });
+
   let publicKnowledge = "{}";
   try { publicKnowledge = await doiSiteKnowledge(env, request.url, interpretedQuestion, body.page || "/"); }
   catch (error) { console.error("DOI public site knowledge lookup failed:", String(error?.message || error)); }
