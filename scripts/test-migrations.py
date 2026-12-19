@@ -17,6 +17,7 @@ EXPECTED = [
     "0009_seller_commission_five_percent.sql",
     "0010_product_back_image.sql",
     "0011_razorpay_checkout.sql",
+    "0012_dai_support_cases.sql",
 ]
 assert [path.name for path in FILES] == EXPECTED, (
     "Migration files/order changed. Review the real sorted D1 migration sequence: "
@@ -49,7 +50,7 @@ def assert_final_schema(db, context):
     required = {
         "articles", "customers", "products", "membership_payments",
         "store_orders", "store_order_items", "product_inventory",
-        "payment_references", "sellers", "seller_plans",
+        "payment_references", "sellers", "seller_plans", "support_cases",
     }
     assert required <= tables, f"{context}: missing tables {sorted(required - tables)}"
 
@@ -76,7 +77,7 @@ def assert_final_schema(db, context):
     default_pct = db.execute(
         "SELECT dflt_value FROM pragma_table_info('sellers') WHERE name='commission_pct'"
     ).fetchone()[0]
-    assert default_pct == "5", f"{context}: new sellers must default to five percent"
+    assert default_pct == "5", f"{context}: new sellers must default to five percent"\n\n    support_columns = {row[1] for row in db.execute("PRAGMA table_info(support_cases)")}\n    assert {"id", "customer_id", "customer_name", "customer_email", "category", "subject", "message", "status", "priority", "source", "admin_note", "created_at", "updated_at"} <= support_columns, f"{context}: support case schema is incomplete"
 
 
 def run_fresh():
