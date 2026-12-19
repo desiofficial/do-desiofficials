@@ -3799,7 +3799,15 @@ function daiKnowledgeReply(message) {
   if (has("product", "size", "colour", "color", "stock", "available", "price", "प्रोडक्ट", "साइज़", "कीमत")) return "You can browse products from the Shop section and open a product page to review its available details, sizes, price and options. Availability can change, so rely on the current product page. If a listing looks incorrect, send its link to DO support.";
   if (has("account", "login", "sign in", "signup", "sign up", "google", "लॉगिन", "अकाउंट")) return "Use the Profile / account option on the website to sign in or manage your account. If sign-in is not working, try again with the same method used when creating the account. For an unresolved issue, submit an Account / Login support case.";
   if (has("contact", "email", "instagram", "support team", "कॉन्टैक्ट", "संपर्क")) return "You can reach the DO support desk through the form at https://desiofficials.com/support.html. Choose the closest topic and include a clear description. Please never include passwords, OTPs or UPI PINs.";
-  if (has("what is do", "about do", "desi officials", "who are you", "आप कौन", "do kya hai")) return "DO stands for DESI OFFICIALS — an independent Indian fashion and marketplace platform based in Jaipur. DAI is the DO website assistant, here to guide visitors with common questions and help them reach the support team when a person needs to review something.";
+  if (has("return", "exchange", "replace", "wrong item", "damaged", "size exchange", "वापसी", "बदलना")) return "Need a return or exchange? Eligibility depends on the order and the applicable listing terms, so I can’t confirm it in chat. Open your order details and contact the DO team through the Support page with the order reference and a brief description.";
+  if (has("cod", "cash on delivery", "cash delivery")) return "DO checkout currently uses UPI-based payment; cash on delivery is not offered in this checkout flow. Follow the payment instructions displayed at checkout. For payment help, use the Payment / UTR topic on the Support page.";
+  if (has("card", "credit card", "debit card", "net banking")) return "The current DO checkout flow guides customers through UPI-based payment. Please use the payment method shown on the checkout screen and never send payment credentials in chat.";
+  if (has("theme", "colour theme", "color theme", "layout", "style")) return "You can personalise the storefront using the palette icon in the top navigation. Choose a colour theme or store layout; this changes the appearance, not product availability.";
+  if (has("unique do", "unique collection", "bid", "auction")) return "Unique DO is the store’s one-of-one discovery and bidding experience. Open Unique DO from the menu, review the item page and its displayed bidding details, and sign in with your DO ID before participating. The live item page is the source for current status and terms.";
+  if (has("career", "job", "work with do", "collaborate", "vacancy")) return "Want to work or collaborate with DO? Open Careers from the main menu and complete the application form. Share accurate details about your skills and interests for the DO team to review.";
+  if (has("shop", "seller store", "storefront", "find seller", "seller shops")) return "Explore the Shop section to browse products and categories. Open a seller name or shop link to view its public storefront where available. Marketplace sellers handle their own packing and dispatch.";
+  if (has("360", "360°", "product view", "product analysis")) return "Some product experiences may offer additional imagery or interactive views. Open the product page and use the viewing controls shown there; not every listing has a 360° view.";
+  if (has("what is do", "about do", "desi officials", "who are you", "आप कौन", "do kya hai")) return "DO stands for DESI OFFICIALS — an independent Indian fashion and marketplace platform based in Jaipur. It brings together DO’s fashion identity and discovery for independent sellers. DAI guides visitors with store navigation, products, membership, orders and support.";
   return null;
 }
 
@@ -3828,6 +3836,32 @@ async function supportChat(request, env) {
     });
   }
 
+  let publicKnowledge = "No public catalogue or article context was available for this request.";
+  try {
+    const [productsResult, articlesResult] = await Promise.all([
+      env.DB.prepare("SELECT name, slug, category, price, description, status FROM products WHERE status IN ('live','closed') ORDER BY created_at DESC LIMIT 18").all(),
+      env.DB.prepare("SELECT title, slug, content FROM articles WHERE status = 'published' ORDER BY created_at DESC LIMIT 8").all()
+    ]);
+    const products = (productsResult.results || []).map(p => ({
+      name: String(p.name || "").slice(0,100), slug: String(p.slug || "").slice(0,100),
+      category: String(p.category || "").slice(0,60), price: Number(p.price || 0),
+      description: String(p.description || "").replace(/<[^>]*>/g," ").replace(/\\s+/g," ").slice(0,220),
+      status: p.status
+    }));
+    const articles = (articlesResult.results || []).map(a => ({
+      title: String(a.title || "").slice(0,140), slug: String(a.slug || "").slice(0,100),
+      content: String(a.content || "").replace(/<[^>]*>/g," ").replace(/\\s+/g," ").slice(0,420)
+    }));
+    publicKnowledge = JSON.stringify({ products, publishedArticles: articles, siteAreas: [
+      "Home and Shop catalogue", "Product detail pages", "Unique DO one-of-one bidding",
+      "DO ID account and order tracking", "Membership plans: ₹99/1 month, ₹499/6 months, ₹999/12 months",
+      "Sell on DO seller onboarding and public seller storefronts", "Careers application",
+      "Style & Themes palette and layouts", "Support page and support cases"
+    ] }).slice(0,11000);
+  } catch (error) {
+    console.error("DAI public knowledge lookup failed:", String(error?.message || error));
+  }
+  const currentPage = String(body.page || "/").slice(0,160);
   const system = [
     "You are DAI, the customer support executive for Desi Officials (DO), an Indian fashion brand and marketplace.",
     "Be polite, concise, practical and conversational. Reply in the language used by the customer (Hindi or English).",
@@ -3837,7 +3871,9 @@ async function supportChat(request, env) {
     "For account-specific order questions, direct the customer to sign in and use order tracking, then create a support case if unresolved.",
     "For UPI/UTR, payment disputes, refunds, cancellations, account security, complaints or uncertain matters, recommend a support case for human review. Never approve payments, promise refunds or change orders.",
     "Never ask for passwords, OTPs, UPI PINs, full payment credentials or unnecessary sensitive information.",
-    "Do not disclose private information about other customers or sellers. Keep answers under 120 words unless detail is necessary."
+    "Do not disclose private information about other customers or sellers. Keep answers under 120 words unless detail is necessary.",
+    "Use the following live, public DO catalogue and published-article context for product and content questions. It does not include private customer data: " + publicKnowledge,
+    "The visitor is currently viewing this site location: " + currentPage + ". Use this only to make navigation guidance more relevant."
   ].join(" ");
 
   try {
