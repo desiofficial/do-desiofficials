@@ -3778,6 +3778,31 @@ async function createSupportCase(request, env) {
   return json({ success: true, case_id: id, status: "open", message: "Your support request has been received. Keep this case ID for reference." }, 201);
 }
 
+
+function daiKnowledgeReply(message) {
+  const q = String(message || "").toLowerCase().normalize("NFKC").replace(/[’']/g, "'").replace(/[^\\p{L}\\p{N}\\s₹@._-]/gu, " ").replace(/\\s+/g, " ").trim();
+  const has = (...terms) => terms.some(term => q.includes(term));
+  if (!q) return null;
+  if (has("hi", "hello", "hey", "namaste", "namaskar", "नमस्ते", "हेलो", "हाय", "राम राम")) {
+    return "Namaste! Welcome to DO — DESI OFFICIALS. I’m DAI, your website help assistant. I can guide you with products, orders, UPI payments, membership, seller onboarding and account help. What would you like to know?";
+  }
+  if (has("thank", "thanks", "धन्यवाद", "शुक्रिया", "thx")) return "You’re welcome! Happy to help. Is there anything else about your DO experience I can guide you with?";
+  if (has("bye", "goodbye", "see you", "अलविदा", "फिर मिलेंगे")) return "Thanks for visiting DO. Have a great day — you can open DAI again whenever you need help!";
+  if (has("password", "otp", "upi pin", "pin share", "पासवर्ड", "ओटीपी")) return "For your safety, never share your password, OTP or UPI PIN with anyone — including DAI or DO support. DO will never need those details in chat.";
+  if (has("track", "tracking", "where is my order", "order status", "मेरा ऑर्डर", "ऑर्डर कहाँ", "ऑर्डर ट्रैक")) return "To check an order, sign in with the account used at checkout and open Profile → Orders & Tracking. I can’t see private order records in this chat. If the order is missing or the status looks wrong, submit a support case at https://desiofficials.com/support.html.";
+  if (has("cancel", "cancellation", "cancel order", "रद्द", "कैंसिल")) return "For an order cancellation, open Profile → Orders & Tracking and check the options shown for that order. If no cancellation option is available, send a request through https://desiofficials.com/support.html with your order details. Cancellation is not confirmed until the DO team reviews it.";
+  if (has("refund", "money back", "पैसे वापस", "रिफंड")) return "Refund requests need review by the DO team. Please create a support case at https://desiofficials.com/support.html and include your order reference and a short explanation. DAI cannot approve or promise a refund.";
+  if (has("upi", "utr", "payment", "paid", "payment failed", "qr", "पेमेंट", "भुगतान", "यूपीआई")) return "DO checkout currently uses UPI-based payment. Follow the payment instructions shown for your order and enter the exact details requested. If money was debited but the order is not updated, do not pay repeatedly; submit a Payment / UTR support case at https://desiofficials.com/support.html. DAI cannot verify payments.";
+  if (has("membership", "member plan", "join the do", "₹99", "₹499", "₹999", "सदस्यता", "मेंबरशिप")) return "DO membership options currently include ₹99 for 1 month, ₹499 for 6 months and ₹999 for 12 months. Check the Membership Plans section on the website for the current benefits and checkout instructions. If a membership payment is not reflected, contact support with your payment reference.";
+  if (has("seller", "sell on do", "become a seller", "vendor", "स्टोर खोल", "सेलर")) return "Interested in selling on DO? Open the “Sell on DO” section and follow the seller onboarding steps. DO provides a platform for discovery and promotion; sellers are responsible for packing and shipping their own orders. For onboarding help, choose Seller Support at https://desiofficials.com/support.html.";
+  if (has("shipping", "delivery", "courier", "dispatch", "शिपिंग", "डिलीवरी", "कूरियर")) return "Delivery and dispatch are handled by the seller for marketplace orders. Check the order details and tracking information in your account. If tracking is unavailable or you need help with a delivery issue, submit a support case with the order reference.";
+  if (has("product", "size", "colour", "color", "stock", "available", "price", "प्रोडक्ट", "साइज़", "कीमत")) return "You can browse products from the Shop section and open a product page to review its available details, sizes, price and options. Availability can change, so rely on the current product page. If a listing looks incorrect, send its link to DO support.";
+  if (has("account", "login", "sign in", "signup", "sign up", "google", "लॉगिन", "अकाउंट")) return "Use the Profile / account option on the website to sign in or manage your account. If sign-in is not working, try again with the same method used when creating the account. For an unresolved issue, submit an Account / Login support case.";
+  if (has("contact", "email", "instagram", "support team", "कॉन्टैक्ट", "संपर्क")) return "You can reach the DO support desk through the form at https://desiofficials.com/support.html. Choose the closest topic and include a clear description. Please never include passwords, OTPs or UPI PINs.";
+  if (has("what is do", "about do", "desi officials", "who are you", "आप कौन", "do kya hai")) return "DO stands for DESI OFFICIALS — an independent Indian fashion and marketplace platform based in Jaipur. DAI is the DO website assistant, here to guide visitors with common questions and help them reach the support team when a person needs to review something.";
+  return null;
+}
+
 async function supportChat(request, env) {
   if (!checkOrigin(request)) return json({ error: "Invalid request origin." }, 403);
   if (!await rateLimitRequest(request, env, "dai-support-chat", 20, 600)) return json({ error: "Please wait a moment before sending another message." }, 429);
@@ -3791,10 +3816,15 @@ async function supportChat(request, env) {
     .filter(item => item.content);
   if (!cleanMessages.length || cleanMessages[cleanMessages.length - 1].role !== "user") return json({ error: "Send a message to start the conversation." }, 400);
 
+  const latestQuestion = cleanMessages[cleanMessages.length - 1].content;
+  const knowledgeReply = daiKnowledgeReply(latestQuestion);
+  if (knowledgeReply) {
+    return json({ success: true, ai_enabled: false, knowledge_base: true, needs_human: false, reply: knowledgeReply });
+  }
   if (!env.AI?.run && !env.DAI_API_KEY) {
     return json({
-      success: true, ai_enabled: false, needs_human: true,
-      reply: "Thanks for contacting Desi Officials. The AI model connection is not configured yet. For an order, use the order-tracking section. For payment, refund or account-specific issues, please submit a support request so the DO team can review it."
+      success: true, ai_enabled: false, knowledge_base: true, needs_human: true,
+      reply: "I don’t have a reliable answer for that yet, and I don’t want to guess. Please choose a topic and send the DO team a support request here: https://desiofficials.com/support.html. A human can review account-specific or unusual questions."
     });
   }
 
