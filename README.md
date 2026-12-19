@@ -7,6 +7,8 @@ The DO storefront is a Cloudflare Worker with static assets, a D1 database, Goog
 - `index.html` — storefront and customer shopping experience
 - `admin.html` — administrator control room
 - `worker.js` — Worker API, authentication, product and order routes
+- `dai/engine.mjs` — independent, provider-free DOI language and public-knowledge engine
+- `dai/core.js` — permission policy foundation for future authenticated DOI tools
 - `assets/images/` — product and brand imagery
 - `assets/css/` and `assets/js/` — storefront experience layers
 - `migrations/` — ordered D1 schema and payment migrations (0001–0010)
