@@ -61,7 +61,7 @@ export function classifyDOIIntent(value) {
   if (has(/\b(shipping|delivery|courier|dispatch|shipment)\b/, /शिपिंग|डिलीवरी|कूरियर/)) return "shipping";
   if (has(/\b(membership|member plan|join the do|subscription)\b/, /सदस्यता|मेंबरशिप/)) return "membership";
   if (has(/\b(seller|sell on do|become a seller|vendor|storefront)\b/, /सेलर|दुकान खोल|स्टोर खोल/)) return "seller";
-  if (has(/\b(product|products|hoodie|tee|t.?shirt|jacket|shirt|jogger|trouser|pant|catalog|catalogue|stock|price|size|colour|color)\b/, /प्रोडक्ट|कपड़े|कीमत|साइज़/)) return "product";
+  if (has(/\b(product|products|hoodies?|tees?|t.?shirts?|jackets?|shirts?|joggers?|trousers?|pants?|catalog|catalogue|stock|prices?|sizes?|colours?|colors?)\b/, /प्रोडक्ट|कपड़े|कीमत|साइज़/)) return "product";
   if (has(/\b(account|login|log in|sign in|sign up|profile|google sign)\b/, /लॉगिन|अकाउंट/)) return "account";
   if (has(/\b(theme|layout|style|palette|colour theme|color theme)\b/)) return "themes";
   if (has(/\b(career|job|vacancy|work with do|collaborate)\b/)) return "careers";
@@ -246,8 +246,22 @@ function makeAnswer(intent, context, ranked) {
   };
 }
 
+export function resolveDOIQuestion(question, messages = []) {
+  const latest = safeText(question, 1200);
+  const words = tokenizeDOI(latest);
+  const isFollowUp = words.length <= 3 ||
+    /^(and|also|what about|how about|this|that|it|same|और|इसका|उसका)\b/i.test(normalizeDOIText(latest));
+  if (!isFollowUp || !Array.isArray(messages)) return latest;
+  const previous = [...messages].reverse().find(item =>
+    item && item.role === "user" && typeof item.content === "string" &&
+    safeText(item.content, 1200) !== latest
+  );
+  if (!previous) return latest;
+  return (safeText(previous.content, 700) + " " + latest).slice(0, 1400);
+}
+
 export function answerDOIQuestion({ question, context = {}, messages = [] } = {}) {
-  const cleanQuestion = safeText(question, 1200);
+  const cleanQuestion = resolveDOIQuestion(question, messages);
   const intent = classifyDOIIntent(cleanQuestion);
   const ranked = rankDOISources(cleanQuestion, context, 8);
   const result = makeAnswer(intent, context, ranked);
