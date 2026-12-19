@@ -1,0 +1,39 @@
+import assert from "node:assert/strict";
+import {
+  DOI_ENGINE_VERSION, normalizeDOIText, tokenizeDOI, classifyDOIIntent,
+  rankDOISources, answerDOIQuestion
+} from "../dai/engine.mjs";
+
+assert.equal(DOI_ENGINE_VERSION, "1.0.0");
+assert.equal(normalizeDOIText("  Hello   DO!  "), "hello do");
+assert.ok(tokenizeDOI("hoodies and membership").includes("hoodie"));
+assert.equal(classifyDOIIntent("Hi DOI"), "greeting");
+assert.equal(classifyDOIIntent("I need order tracking"), "order_tracking");
+assert.equal(classifyDOIIntent("How do I become a seller?"), "seller");
+assert.equal(classifyDOIIntent("I paid by UPI"), "payment");
+assert.equal(classifyDOIIntent("Show me black hoodies"), "product");
+
+const context = {
+  currentPage: "/",
+  publicPages: [
+    {path:"/seller.html",title:"Sell on DO",text:"Seller onboarding and seller storefront information. Sellers handle packing and dispatch."},
+    {path:"/terms.html",title:"Terms and Conditions",text:"Membership terms and customer policies."},
+    {path:"/support.html",title:"DO Support",text:"Create a support case for account and order issues."}
+  ],
+  liveProducts: [
+    {name:"DO Black Hoodie",slug:"do-black-hoodie",category:"Hoodies",description:"Black streetwear hoodie",price:1999,sizes:["M","L"]}
+  ],
+  publishedArticles: []
+};
+const ranked = rankDOISources("seller onboarding", context);
+assert.equal(ranked[0].path, "/seller.html");
+const seller = answerDOIQuestion({question:"How do I become a seller?",context});
+assert.equal(seller.intent, "seller");
+assert.match(seller.answer, /Sell on DO/);
+const product = answerDOIQuestion({question:"Show me black hoodies",context});
+assert.match(product.answer, /DO Black Hoodie/);
+assert.match(product.answer, /₹1,999/);
+assert.equal(answerDOIQuestion({question:"What is the weather?",context}).answer, null);
+assert.equal(answerDOIQuestion({question:"What are the membership plans?",context}).intent, "membership");
+assert.equal(answerDOIQuestion({question:"I need a refund",context}).needsHuman, true);
+console.log("PASS DOI independent engine: normalization, intent, retrieval, grounded answers and safe fallback");
