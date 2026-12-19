@@ -3845,12 +3845,12 @@ async function supportChat(request, env) {
     const products = (productsResult.results || []).map(p => ({
       name: String(p.name || "").slice(0,100), slug: String(p.slug || "").slice(0,100),
       category: String(p.category || "").slice(0,60), price: Number(p.price || 0),
-      description: String(p.description || "").replace(/<[^>]*>/g," ").replace(/\\s+/g," ").slice(0,220),
+      description: String(p.description || "").replace(/<[^>]*>/g," ").replace(/\s+/g," ").slice(0,220),
       status: p.status
     }));
     const articles = (articlesResult.results || []).map(a => ({
       title: String(a.title || "").slice(0,140), slug: String(a.slug || "").slice(0,100),
-      content: String(a.content || "").replace(/<[^>]*>/g," ").replace(/\\s+/g," ").slice(0,420)
+      content: String(a.content || "").replace(/<[^>]*>/g," ").replace(/\s+/g," ").slice(0,420)
     }));
     publicKnowledge = JSON.stringify({ products, publishedArticles: articles, siteAreas: [
       "Home and Shop catalogue", "Product detail pages", "Unique DO one-of-one bidding",
