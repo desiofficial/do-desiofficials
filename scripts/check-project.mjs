@@ -79,7 +79,7 @@ function checkInlineScripts(path) {
   console.log("PASS " + path + ": " + checked + " inline JavaScript block(s)");
 }
 
-const worker = readFileSync("worker.js", "utf8").replace(/\bexport\s+default\s+/, "const __worker = ");
+const worker = readFileSync("worker.js", "utf8").replace(/^import\s+.*?;\s*$/gm, "").replace(/\bexport\s+default\s+/, "const __worker = ");
 new Script(worker, { filename: "worker.js" });
 console.log("PASS worker.js: JavaScript syntax");
 assert.ok(worker.includes("product_inventory") && worker.includes("stock_by_size"), "Worker must expose per-size inventory");
@@ -151,8 +151,10 @@ assert.ok(frontApp.includes('id="cancelForm"') && frontApp.includes('id="cancelP
 assert.ok(worker.includes('path === "/api/careers/apply"') && worker.includes("RESEND_API_KEY") && worker.includes("career-application"), "Careers applications must be server-validated, rate-limited and sent through a secret-backed email provider");
 assert.ok(frontApp.includes('["#/careers", "Careers"') && frontApp.includes('id="careerForm"') && frontApp.includes("age_confirmed"), "DO Careers must be linked and require an adult applicant confirmation");
 assert.ok(front.includes('mailto:desiofficials@gmail.com?subject=Contact%20Desi%20Officials') && front.includes('href="#/careers"'), "Footer must provide email contact and Careers");
-assert.ok(worker.includes("daiSiteKnowledge") && worker.includes("dynamicSitemap(env)") && worker.includes("sitemapUrls"), "DOI must build public knowledge from the live DO sitemap");
-assert.ok(worker.includes("DOI") && worker.includes("daiProductSearch"), "DOI must use the DOI identity and live product search");
+assert.ok(worker.includes("doiSiteKnowledge") && worker.includes("dynamicSitemap(env)") && worker.includes("sitemapUrls"), "DOI must build public knowledge from the live DO sitemap");
+assert.ok(worker.includes("DOI") && worker.includes("doiProductSearch"), "DOI must use the DOI identity and live product search");
+assert.ok(readFileSync("worker.js","utf8").includes('from "./dai/engine.mjs"') && worker.includes("answerDOIQuestion"), "DOI must route chat through its independent local reasoning engine");
+assert.ok(!worker.includes("api.openai.com") && !worker.includes("env.AI?.run") && !worker.includes("DOI_API_KEY"), "DOI public chat must not depend on an external AI API");
 assert.ok(frontApp.includes("page:location.pathname+(location.hash||\"/\")"), "DOI must send the current public site location as context");
 assert.ok(front.includes("Desi Officials") && front.includes("Owned by Rakesh Kumar Sunda"), "Public footer must retain the approved DO brand and owner credit");
 assert.ok(readFileSync("admin/index.html","utf8").includes('id="quickAddProduct"') && readFileSync("admin/index.html","utf8").includes('activateTab("products").then(resetProduct)'), "Authorised DO Control Room must provide a one-tap official product listing shortcut");
