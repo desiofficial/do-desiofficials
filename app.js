@@ -1089,6 +1089,65 @@
     if (keepScroll) { window.scrollTo(0, y); if (focused === "q") { const el = $("#q"); if (el) { el.focus(); try { el.setSelectionRange(caret, caret); } catch { } } } }
     else window.scrollTo(0, 0);
   }
+
+  /* ---------- DAI floating DO help assistant ---------- */
+  function initDaiWidget() {
+    if ($("#dai-widget")) return;
+    const host = document.createElement("div");
+    host.id = "dai-widget";
+    host.innerHTML = `
+      <button class="dai-launch" id="daiLaunch" type="button" aria-label="Open DAI help assistant" aria-expanded="false">
+        <span class="dai-launch-mark">DO</span><span class="dai-launch-copy"><b>DAI</b><small>Need help?</small></span><span class="dai-launch-dot" aria-hidden="true"></span>
+      </button>
+      <section class="dai-panel" id="daiPanel" aria-label="DAI customer support" hidden>
+        <header class="dai-head">
+          <div class="dai-avatar">DO</div>
+          <div class="dai-head-copy"><b>DAI <span>· DO Assistant</span></b><small><i></i> Here to help</small></div>
+          <button class="dai-close" id="daiClose" type="button" aria-label="Close DAI">×</button>
+        </header>
+        <div class="dai-log" id="daiLog" role="log" aria-live="polite">
+          <div class="dai-message bot">Namaste! Welcome to DO. I’m DAI, your website help assistant. Ask me about products, orders, UPI payments, membership or selling on DO.</div>
+        </div>
+        <div class="dai-quick" id="daiQuick">
+          <button type="button" data-dai-prompt="How can I track my order?">Track order</button>
+          <button type="button" data-dai-prompt="How do UPI payments work?">UPI payment</button>
+          <button type="button" data-dai-prompt="How can I become a seller on DO?">Sell on DO</button>
+          <button type="button" data-dai-prompt="What are the membership plans?">Membership</button>
+        </div>
+        <form class="dai-compose" id="daiForm">
+          <input id="daiInput" type="text" maxlength="1200" autocomplete="off" placeholder="Type your question…" aria-label="Your message" required>
+          <button id="daiSend" type="submit" aria-label="Send message">➤</button>
+        </form>
+        <div class="dai-foot"><span>Never share OTP, password or UPI PIN.</span><a href="/support.html">Contact support</a></div>
+      </section>`;
+    document.body.appendChild(host);
+    const launch=$("#daiLaunch"), panel=$("#daiPanel"), log=$("#daiLog"), input=$("#daiInput"), form=$("#daiForm"), send=$("#daiSend");
+    const history=[];
+    let busy=false;
+    const open=()=>{panel.hidden=false;launch.setAttribute("aria-expanded","true");launch.classList.add("is-open");input.focus();};
+    const close=()=>{panel.hidden=true;launch.setAttribute("aria-expanded","false");launch.classList.remove("is-open");};
+    const addBubble=(message,role)=>{const node=document.createElement("div");node.className="dai-message "+(role==="user"?"user":"bot");node.textContent=message;log.appendChild(node);log.scrollTop=log.scrollHeight;return node;};
+    async function ask(question) {
+      const clean=String(question||"").trim(); if(!clean||busy)return;
+      history.push({role:"user",content:clean}); addBubble(clean,"user"); input.value=""; busy=true; send.disabled=true;
+      const typing=addBubble("DAI is thinking…","assistant"); typing.classList.add("typing");
+      try {
+        const response=await fetch("/api/support/chat",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({messages:history.slice(-10)})});
+        const data=await response.json();
+        if(!response.ok) throw new Error(data.error||"DAI is temporarily unavailable.");
+        const reply=String(data.reply||"I couldn’t prepare an answer. Please contact DO support.");
+        history.push({role:"assistant",content:reply}); typing.remove(); addBubble(reply,"assistant");
+      } catch(error) {
+        typing.remove(); addBubble((error?.message||"Connection issue.")+" You can still contact the DO team using the support link below.","assistant");
+      } finally {busy=false;send.disabled=false;input.focus();}
+    }
+    launch.addEventListener("click",()=>panel.hidden?open():close());
+    $("#daiClose").addEventListener("click",close);
+    form.addEventListener("submit",e=>{e.preventDefault();ask(input.value);});
+    $("#daiQuick").addEventListener("click",e=>{const b=e.target.closest("[data-dai-prompt]");if(b)ask(b.dataset.daiPrompt);});
+    document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!panel.hidden)close();});
+  }
+
   window.addEventListener("hashchange", () => { closePanels(); closeModal(); render(false); });
   setInterval(() => $$("[data-countdown]").forEach(el => el.textContent = timeLeft(el.dataset.countdown)), 30000);
 
@@ -1112,6 +1171,7 @@
     }
     if (mode === "demo") { const b = $("#modeBanner"); b.hidden = false; b.innerHTML = "<b>Preview mode</b> · products, sign-in and orders are saved on this device. On the live Worker this store uses your real D1 catalogue and Google sign-in."; }
     renderAuthUI(); updateCount(); updateSaved(); render(false);
+    initDaiWidget();
     closeSplash(false);
   })();
 })();
