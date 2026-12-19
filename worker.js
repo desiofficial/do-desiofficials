@@ -3868,8 +3868,8 @@ async function daiSiteKnowledge(env, requestUrl, question) {
 
 function daiProductSearch(catalogue, question) {
   const query = String(question || "").toLowerCase().normalize("NFKC");
-  const stop = new Set(["the","and","for","are","you","show","find","with","this","that","what","which","available","product","products","price","size","stock","please","do","में","का","की","के","है","क्या","मुझे"]);
-  const words = (query.match(/[a-z0-9\u0900-\u097f]+/g) || []).filter(word => word.length > 2 && !stop.has(word));
+  const stop = new Set(["the","and","for","are","you","your","show","find","with","this","that","what","which","available","product","products","price","size","stock","please","do","how","much","want","need","have","any","में","का","की","के","है","क्या","मुझे"]);
+  const words = (query.match(/[a-z0-9\u0900-\u097f]+/g) || []).filter(word => word.length > 2 && !stop.has(word)).map(word => ({hoodies:"hoodie",tees:"tee",jackets:"jacket",shirts:"shirt",joggers:"jogger",trousers:"trouser",pants:"pant"}[word] || word));
   const rows = (catalogue || []).filter(product => product.status === "live").map(product => {
     const name = String(product.name || "").toLowerCase();
     const haystack = [product.name, product.category, product.description, product.seller_name].join(" ").toLowerCase();
@@ -3904,7 +3904,7 @@ function daiKnowledgeReply(message) {
   if (has("return", "exchange", "replace", "wrong item", "damaged", "size exchange", "वापसी", "बदलना")) return "Need a return or exchange? Eligibility depends on the order and the applicable listing terms, so I can’t confirm it in chat. Open your order details and contact the DO team through the Support page with the order reference and a brief description.";
   if (has("card", "credit card", "debit card", "net banking")) return "The current DO checkout flow guides customers through UPI-based payment. Please use the payment method shown on the checkout screen and never send payment credentials in chat.";
   if (has("theme", "colour theme", "color theme", "layout", "style")) return "You can personalise the storefront using the palette icon in the top navigation. Choose a colour theme or store layout; this changes the appearance, not product availability.";
-  if (has("unique do", "unique collection", "bid", "auction")) return "Unique DO is the store’s one-of-one discovery and bidding experience. Open Unique DO from the menu, review the item page and its displayed bidding details, and sign in with your DO ID before participating. The live item page is the source for current status and terms.";
+  if (has("unique do", "unique collection", "one of one", "one-of-one")) return "Unique DO is DO’s special one-of-one collection experience. Open Unique DO from the main menu to explore its featured pieces and read the details shown on each listing. The individual listing is the source of truth for its current availability and terms.";
   if (has("career", "job", "work with do", "collaborate", "vacancy")) return "Want to work or collaborate with DO? Open Careers from the main menu and complete the application form. Share accurate details about your skills and interests for the DO team to review.";
   if (has("shop", "seller store", "storefront", "find seller", "seller shops")) return "Explore the Shop section to browse products and categories. Open a seller name or shop link to view its public storefront where available. Marketplace sellers handle their own packing and dispatch.";
   if (has("360", "360°", "product view", "product analysis")) return "Some product experiences may offer additional imagery or interactive views. Open the product page and use the viewing controls shown there; not every listing has a 360° view.";
@@ -3926,8 +3926,8 @@ async function supportChat(request, env) {
   if (!cleanMessages.length || cleanMessages[cleanMessages.length - 1].role !== "user") return json({ error: "Send a message to start the conversation." }, 400);
 
   const latestQuestion = cleanMessages[cleanMessages.length - 1].content;
-  const productIntent = /\b(product|products|hoodie|t.?shirt|tee|jacket|shirt|trouser|pant|size|colour|color|stock|catalogue|catalog|price|प्रोडक्ट|कपड़े|कीमत|साइज़)\b/i.test(latestQuestion)
-    || /(?:show|find|search|looking for|available|price|cost|दिखाओ|खोजो|कीमत)/i.test(latestQuestion);
+  const productIntent = /\b(product|products|hoodies?|tees?|t.?shirts?|jackets?|shirts?|joggers?|trousers?|pants?|clothes|clothing|apparel|size|colour|color|stock|catalogue|catalog|price|प्रोडक्ट|कपड़े|कीमत|साइज़)\b/i.test(latestQuestion)
+    || /(?:show|find|search|looking for|available|price|cost|how much|what do you sell|दिखाओ|खोजो|कीमत)/i.test(latestQuestion);
   if (productIntent) {
     try {
       const catalogueResponse = await listProducts(env);
