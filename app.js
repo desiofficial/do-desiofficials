@@ -113,7 +113,7 @@
     const ly = e.target.closest("[data-layout-set]");
     if (ly) { S.setLayout(ly.dataset.layoutSet); toast(LAYOUTS.find(l => l.id === ly.dataset.layoutSet).name + " layout on"); refreshStyleViews(); render(true); }
   });
-  function refreshStyleViews() { if ($("#styleDrawer").classList.contains("open")) renderStyle(); if (/^#\/(themes|account)/.test(location.hash)) render(true); }
+  function refreshStyleViews() { if ($("#styleDrawer").classList.contains("open")) renderStyle(); if ($("#menuDrawer").classList.contains("open")) renderMenu(); if (/^#\/(themes|account)/.test(location.hash)) render(true); }
 
   function swatchBtn(t, cur) {
     return `<button class="sw-btn" data-theme-set="${t.id}" aria-pressed="${t.id === cur}" aria-label="${t.name} theme">
