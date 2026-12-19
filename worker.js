@@ -3780,10 +3780,10 @@ async function createSupportCase(request, env) {
 
 
 function daiKnowledgeReply(message) {
-  const q = String(message || "").toLowerCase().normalize("NFKC").replace(/[’']/g, "'").replace(/[^\\p{L}\\p{N}\\s₹@._-]/gu, " ").replace(/\\s+/g, " ").trim();
+  const q = String(message || "").toLowerCase().normalize("NFKC").replace(/[’']/g, "'").replace(/\s+/g, " ").trim();
   const has = (...terms) => terms.some(term => q.includes(term));
   if (!q) return null;
-  if (has("hi", "hello", "hey", "namaste", "namaskar", "नमस्ते", "हेलो", "हाय", "राम राम")) {
+  if (/(^|\s)(hi|hello|hey)(\s|$)/.test(q) || has("namaste", "namaskar", "नमस्ते", "हेलो", "हाय", "राम राम")) {
     return "Namaste! Welcome to DO — DESI OFFICIALS. I’m DAI, your website help assistant. I can guide you with products, orders, UPI payments, membership, seller onboarding and account help. What would you like to know?";
   }
   if (has("thank", "thanks", "धन्यवाद", "शुक्रिया", "thx")) return "You’re welcome! Happy to help. Is there anything else about your DO experience I can guide you with?";
