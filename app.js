@@ -1096,8 +1096,8 @@
     const host = document.createElement("div");
     host.id = "dai-widget";
     host.innerHTML = `
-      <button class="dai-launch" id="daiLaunch" type="button" aria-label="Open DAI help assistant" aria-expanded="false">
-        <span class="dai-launch-mark">DO</span><span class="dai-launch-copy"><b>DAI</b><small>Need help?</small></span><span class="dai-launch-dot" aria-hidden="true"></span>
+      <button class="dai-launch" id="daiLaunch" type="button" aria-label="Open DAI — Need help?" aria-expanded="false">
+        <span class="dai-launch-hint">Need help?</span><span class="dai-launch-mark" aria-hidden="true">DO</span>
       </button>
       <section class="dai-panel" id="daiPanel" aria-label="DAI customer support" hidden>
         <header class="dai-head">
@@ -1106,13 +1106,13 @@
           <button class="dai-close" id="daiClose" type="button" aria-label="Close DAI">×</button>
         </header>
         <div class="dai-log" id="daiLog" role="log" aria-live="polite">
-          <div class="dai-message bot">Namaste! Welcome to DO. I’m DAI, your website help assistant. Ask me about products, orders, UPI payments, membership or selling on DO.</div>
+          <div class="dai-message bot">Namaste! I’m DAI, the DO website guide. I can help you explore the store, products, seller shops, Unique DO, membership, orders and more. What are you looking for?</div>
         </div>
         <div class="dai-quick" id="daiQuick">
           <button type="button" data-dai-prompt="How can I track my order?">Track order</button>
           <button type="button" data-dai-prompt="How do UPI payments work?">UPI payment</button>
           <button type="button" data-dai-prompt="How can I become a seller on DO?">Sell on DO</button>
-          <button type="button" data-dai-prompt="What are the membership plans?">Membership</button>
+          <button type="button" data-dai-prompt="How do I find products and check sizes?">Find products</button><button type="button" data-dai-prompt="What is Unique DO?">Unique DO</button><button type="button" data-dai-prompt="How do I contact DO support?">Contact DO</button>
         </div>
         <form class="dai-compose" id="daiForm">
           <input id="daiInput" type="text" maxlength="1200" autocomplete="off" placeholder="Type your question…" aria-label="Your message" required>
@@ -1132,7 +1132,7 @@
       history.push({role:"user",content:clean}); addBubble(clean,"user"); input.value=""; busy=true; send.disabled=true;
       const typing=addBubble("DAI is thinking…","assistant"); typing.classList.add("typing");
       try {
-        const response=await fetch("/api/support/chat",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({messages:history.slice(-10)})});
+        const response=await fetch("/api/support/chat",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({messages:history.slice(-10),page:location.hash||"/"})});
         const data=await response.json();
         if(!response.ok) throw new Error(data.error||"DAI is temporarily unavailable.");
         const reply=String(data.reply||"I couldn’t prepare an answer. Please contact DO support.");
