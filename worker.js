@@ -3723,9 +3723,10 @@ async function dynamicSitemap(env) {
     if (category) urls.add("https://desiofficials.com/category/" + encodeURIComponent(category));
   }
   const xml = value => String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+  const today = new Date().toISOString().slice(0, 10);
   const body = '<?xml version="1.0" encoding="UTF-8"?>\n' +
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
-    [...urls].sort().map(url => "  <url><loc>" + xml(url) + "</loc></url>").join("\n") +
+    [...urls].sort().map(url => "  <url><loc>" + xml(url) + "</loc><lastmod>" + today + "</lastmod></url>").join("\n") +
     "\n</urlset>";
   return new Response(body, {
     headers: {
