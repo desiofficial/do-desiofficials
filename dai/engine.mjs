@@ -162,6 +162,16 @@ function makeAnswer(intent, context, ranked) {
     answer: "Thanks for visiting DO — DESI OFFICIALS. You can open DOI again whenever you need help with the website.",
     sources: [], confidence: 1, needsHuman: false
   };
+  if (intent === "owner") return {
+    answer: "Rakesh Kumar Sunda, also known as Rakesh Sunda, is the owner of DO — DESI OFFICIALS. DO is an independent Indian fashion and lifestyle brand based in Jaipur, Rajasthan. You can read the official ownership profile at https://desiofficials.com/founder.html and explore the brand at https://desiofficials.com/.",
+    sources: [{title:"Rakesh Kumar Sunda — Owner of DESI OFFICIALS",url:"https://desiofficials.com/founder.html",type:"page"},{title:"DO — DESI OFFICIALS",url:"https://desiofficials.com/",type:"page"}],
+    confidence: 1, needsHuman: false
+  };
+  if (intent === "about") return {
+    answer: "DO stands for DESI OFFICIALS, an independent Indian fashion and lifestyle brand based in Jaipur, Rajasthan. The brand brings together streetwear, creativity, design and opportunities through its website and marketplace. Rakesh Kumar Sunda is the owner of DO. Explore https://desiofficials.com/ or read the ownership profile at https://desiofficials.com/founder.html.",
+    sources: [{title:"DO — DESI OFFICIALS",url:"https://desiofficials.com/",type:"page"},{title:"Owner profile",url:"https://desiofficials.com/founder.html",type:"page"}],
+    confidence: 0.98, needsHuman: false
+  };
   if (intent === "membership") return {
     answer: "DO’s listed membership plans are ₹99 for 1 month, ₹499 for 6 months and ₹999 for 12 months. Please open Membership Plans on the website to review the benefits and current checkout instructions.",
     sources: [{title:"Membership Plans",url:"https://desiofficials.com/#/account/membership",type:"navigation"}],
