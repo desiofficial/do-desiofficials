@@ -3706,9 +3706,10 @@ async function dynamicSitemap(env) {
   const data = await response.json();
   const urls = new Set([
     "https://desiofficials.com/",
+    "https://desiofficials.com/founder.html",
     "https://desiofficials.com/seller.html",
     "https://desiofficials.com/terms.html",
-    "https://desiofficials.com/classic/"
+    "https://desiofficials.com/support.html"
   ]);
   const categories = new Set();
   for (const product of data.products || []) {
