@@ -1130,11 +1130,11 @@
     async function ask(question) {
       const clean=String(question||"").trim(); if(!clean||busy)return;
       history.push({role:"user",content:clean}); addBubble(clean,"user"); input.value=""; busy=true; send.disabled=true;
-      const typing=addBubble("DAI is thinking…","assistant"); typing.classList.add("typing");
+      const typing=addBubble("DOI is thinking…","assistant"); typing.classList.add("typing");
       try {
-        const response=await fetch("/api/support/chat",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({messages:history.slice(-10),page:location.hash||"/"})});
+        const response=await fetch("/api/support/chat",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({messages:history.slice(-10),page:location.pathname+(location.hash||"/")})});
         const data=await response.json();
-        if(!response.ok) throw new Error(data.error||"DAI is temporarily unavailable.");
+        if(!response.ok) throw new Error(data.error||"DOI is temporarily unavailable.");
         const reply=String(data.reply||"I couldn’t prepare an answer. Please contact DO support.");
         history.push({role:"assistant",content:reply}); typing.remove(); addBubble(reply,"assistant");
       } catch(error) {
