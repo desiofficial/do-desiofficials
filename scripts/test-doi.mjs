@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {
-  DOI_ENGINE_VERSION, normalizeDOIText, tokenizeDOI, classifyDOIIntent,
+  DOI_ENGINE_VERSION, normalizeDOIText, tokenizeDOI, classifyDOIIntent, resolveDOIQuestion,
   rankDOISources, answerDOIQuestion
 } from "../dai/engine.mjs";
 
@@ -12,6 +12,7 @@ assert.equal(classifyDOIIntent("I need order tracking"), "order_tracking");
 assert.equal(classifyDOIIntent("How do I become a seller?"), "seller");
 assert.equal(classifyDOIIntent("I paid by UPI"), "payment");
 assert.equal(classifyDOIIntent("Show me black hoodies"), "product");
+assert.equal(resolveDOIQuestion("and sizes?", [{role:"user",content:"Show me the black hoodie"},{role:"assistant",content:"Here is the listing."},{role:"user",content:"and sizes?"}]), "Show me the black hoodie and sizes?");
 
 const context = {
   currentPage: "/",
