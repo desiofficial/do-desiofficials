@@ -3779,21 +3779,121 @@ async function createSupportCase(request, env) {
 }
 
 
+async function daiSiteKnowledge(env, requestUrl, question) {
+  const origin = "https://desiofficials.com";
+  let sitemapUrls = [];
+  try {
+    const sitemap = await dynamicSitemap(env);
+    if (sitemap.ok) {
+      const xml = await sitemap.text();
+      sitemapUrls = [...xml.matchAll(/<loc>(https:\/\/desiofficials\.com[^<]+)<\/loc>/gi)]
+        .map(match => match[1])
+        .filter(value => { try { return new URL(value).origin === origin; } catch { return false; } })
+        .slice(0, 120);
+    }
+  } catch (error) {
+    console.error("DOI sitemap context unavailable:", String(error?.message || error));
+  }
+  const currentPath = (() => {
+    try {
+      const parsed = new URL(requestUrl);
+      return parsed.origin === origin && /^\/(?:seller|terms|support|founder)\.html$/.test(parsed.pathname) ? parsed.pathname : null;
+    } catch { return null; }
+  })();
+  const paths = [...new Set([...(currentPath ? [currentPath] : []), "/", "/seller.html", "/terms.html", "/support.html", "/founder.html"])].slice(0, 6);
+  const pages = [];
+  if (env.ASSETS?.fetch) {
+    for (const path of paths) {
+      try {
+        const response = await env.ASSETS.fetch(new Request(origin + path, { method: "GET", headers: { "Accept": "text/html" } }));
+        if (!response.ok || !/text\/html/i.test(response.headers.get("content-type") || "")) continue;
+        let html = await response.text();
+        html = html.replace(/<(script|style|noscript|svg|nav|footer)[^>]*>[\s\S]*?<\/\1>/gi, " ")
+          .replace(/<\/(?:p|div|section|article|h[1-6]|li|br|tr)>/gi, "\n")
+          .replace(/<[^>]+>/g, " ")
+          .replace(/&nbsp;|&#160;/gi, " ").replace(/&amp;/gi, "&")
+          .replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'")
+          .replace(/&lt;/gi, "<").replace(/&gt;/gi, ">")
+          .replace(/\s+/g, " ").trim();
+        if (html) pages.push({ path, text: html.slice(0, 1500) });
+      } catch (error) {
+        console.error("DOI page context skipped:", path, String(error?.message || error));
+      }
+    }
+  }
+  let products = [];
+  let articles = [];
+  try {
+    const [productResponse, articleResponse] = await Promise.all([
+      listProducts(env),
+      env.DB.prepare("SELECT title, slug, content FROM articles WHERE status = 'published' ORDER BY created_at DESC LIMIT 40").all()
+    ]);
+    const productData = await productResponse.json();
+    products = (productData.products || []).filter(p => p.status === "live").map(p => ({
+      name: String(p.name || "").slice(0, 100), slug: String(p.slug || "").slice(0, 100),
+      category: String(p.category || "").slice(0, 60), price: Number(p.price || 0),
+      description: String(p.description || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").slice(0, 260),
+      sizes: Array.isArray(p.sizes) ? p.sizes.slice(0, 12) : [],
+      seller: String(p.seller_name || "").slice(0, 80)
+    })).slice(0, 80);
+    articles = (articleResponse.results || []).map(a => ({
+      title: String(a.title || "").slice(0, 140), slug: String(a.slug || "").slice(0, 100),
+      content: String(a.content || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").slice(0, 350)
+    }));
+  } catch (error) {
+    console.error("DOI catalogue/article context unavailable:", String(error?.message || error));
+  }
+  const currentPage = (() => {
+    try { const parsed = new URL(requestUrl); return parsed.origin === origin ? parsed.pathname + parsed.hash : "/"; }
+    catch { return "/"; }
+  })();
+  const query = String(question || "").toLowerCase().normalize("NFKC");
+  const words = query.match(/[a-z0-9\u0900-\u097f]+/g) || [];
+  const stop = new Set(["the","and","for","are","you","show","find","with","this","that","what","which","where","how","can","does","have","from","about","price","size","stock","product","products","please","मुझे","क्या","कैसे","है","का","की","के"]);
+  const terms = words.filter(word => word.length > 2 && !stop.has(word));
+  const rankedProducts = products.map(product => {
+    const haystack = [product.name, product.category, product.description, product.seller].join(" ").toLowerCase();
+    const score = terms.reduce((total, term) => total + (haystack.includes(term) ? (product.name.toLowerCase().includes(term) ? 4 : 1) : 0), 0);
+    return { ...product, score };
+  }).sort((a, b) => b.score - a.score).slice(0, terms.length ? 12 : 8).map(({ score, ...product }) => product);
+  const rankedArticles = articles.map(article => {
+    const haystack = (article.title + " " + article.content).toLowerCase();
+    return { ...article, score: terms.reduce((total, term) => total + (haystack.includes(term) ? 1 : 0), 0) };
+  }).sort((a, b) => b.score - a.score).slice(0, 6).map(({ score, ...article }) => article);
+  return JSON.stringify({
+    currentPage, sitemapUrls: sitemapUrls.map(value => value.replace(origin, "")).slice(0, 100),
+    publicPages: pages, liveProducts: rankedProducts, publishedArticles: rankedArticles
+  }).slice(0, 18000);
+}
+
+function daiProductSearch(catalogue, question) {
+  const query = String(question || "").toLowerCase().normalize("NFKC");
+  const stop = new Set(["the","and","for","are","you","show","find","with","this","that","what","which","available","product","products","price","size","stock","please","do","में","का","की","के","है","क्या","मुझे"]);
+  const words = (query.match(/[a-z0-9\u0900-\u097f]+/g) || []).filter(word => word.length > 2 && !stop.has(word));
+  const rows = (catalogue || []).filter(product => product.status === "live").map(product => {
+    const name = String(product.name || "").toLowerCase();
+    const haystack = [product.name, product.category, product.description, product.seller_name].join(" ").toLowerCase();
+    const score = words.reduce((total, word) => total + (haystack.includes(word) ? (name.includes(word) ? 4 : 1) : 0), 0);
+    return { product, score };
+  }).filter(row => !words.length || row.score > 0).sort((a, b) => b.score - a.score);
+  return rows.slice(0, 5).map(row => row.product);
+}
+
 function daiKnowledgeReply(message) {
   const q = String(message || "").toLowerCase().normalize("NFKC").replace(/[’']/g, "'").replace(/\s+/g, " ").trim();
   const has = (...terms) => terms.some(term => q.includes(term));
   if (!q) return null;
   if (/(^|\s)(hi|hello|hey)(\s|$)/.test(q) || has("namaste", "namaskar", "नमस्ते", "हेलो", "हाय", "राम राम")) {
-    return "Namaste! Welcome to DO — DESI OFFICIALS. I’m DAI, your website help assistant. I can guide you with products, orders, UPI payments, membership, seller onboarding and account help. What would you like to know?";
+    return "Namaste! Welcome to DO — DESI OFFICIALS. I’m DOI, your DO website guide. I can guide you with products, orders, UPI payments, membership, seller onboarding and account help. What would you like to know?";
   }
   if (has("thank", "thanks", "धन्यवाद", "शुक्रिया", "thx")) return "You’re welcome! Happy to help. Is there anything else about your DO experience I can guide you with?";
-  if (has("bye", "goodbye", "see you", "अलविदा", "फिर मिलेंगे")) return "Thanks for visiting DO. Have a great day — you can open DAI again whenever you need help!";
+  if (has("bye", "goodbye", "see you", "अलविदा", "फिर मिलेंगे")) return "Thanks for visiting DO. Have a great day — you can open DOI again whenever you need help!";
   if (has("cod", "cash on delivery", "cash delivery")) return "DO checkout currently uses UPI-based payment; cash on delivery is not offered in this checkout flow. Follow the payment instructions displayed at checkout. For payment help, use the Payment / UTR topic on the Support page.";
-  if (has("password", "otp", "upi pin", "pin share", "पासवर्ड", "ओटीपी")) return "For your safety, never share your password, OTP or UPI PIN with anyone — including DAI or DO support. DO will never need those details in chat.";
+  if (has("password", "otp", "upi pin", "pin share", "पासवर्ड", "ओटीपी")) return "For your safety, never share your password, OTP or UPI PIN with anyone — including DOI or DO support. DO will never need those details in chat.";
   if (has("track", "tracking", "where is my order", "order status", "मेरा ऑर्डर", "ऑर्डर कहाँ", "ऑर्डर ट्रैक")) return "To check an order, sign in with the account used at checkout and open Profile → Orders & Tracking. I can’t see private order records in this chat. If the order is missing or the status looks wrong, submit a support case at https://desiofficials.com/support.html.";
   if (has("cancel", "cancellation", "cancel order", "रद्द", "कैंसिल")) return "For an order cancellation, open Profile → Orders & Tracking and check the options shown for that order. If no cancellation option is available, send a request through https://desiofficials.com/support.html with your order details. Cancellation is not confirmed until the DO team reviews it.";
-  if (has("refund", "money back", "पैसे वापस", "रिफंड")) return "Refund requests need review by the DO team. Please create a support case at https://desiofficials.com/support.html and include your order reference and a short explanation. DAI cannot approve or promise a refund.";
-  if (has("upi", "utr", "payment", "paid", "payment failed", "qr", "पेमेंट", "भुगतान", "यूपीआई")) return "DO checkout currently uses UPI-based payment. Follow the payment instructions shown for your order and enter the exact details requested. If money was debited but the order is not updated, do not pay repeatedly; submit a Payment / UTR support case at https://desiofficials.com/support.html. DAI cannot verify payments.";
+  if (has("refund", "money back", "पैसे वापस", "रिफंड")) return "Refund requests need review by the DO team. Please create a support case at https://desiofficials.com/support.html and include your order reference and a short explanation. DOI cannot approve or promise a refund.";
+  if (has("upi", "utr", "payment", "paid", "payment failed", "qr", "पेमेंट", "भुगतान", "यूपीआई")) return "DO checkout currently uses UPI-based payment. Follow the payment instructions shown for your order and enter the exact details requested. If money was debited but the order is not updated, do not pay repeatedly; submit a Payment / UTR support case at https://desiofficials.com/support.html. DOI cannot verify payments.";
   if (has("membership", "member plan", "join the do", "₹99", "₹499", "₹999", "सदस्यता", "मेंबरशिप")) return "DO membership options currently include ₹99 for 1 month, ₹499 for 6 months and ₹999 for 12 months. Check the Membership Plans section on the website for the current benefits and checkout instructions. If a membership payment is not reflected, contact support with your payment reference.";
   if (has("seller", "sell on do", "become a seller", "vendor", "स्टोर खोल", "सेलर")) return "Interested in selling on DO? Open the “Sell on DO” section and follow the seller onboarding steps. DO provides a platform for discovery and promotion; sellers are responsible for packing and shipping their own orders. For onboarding help, choose Seller Support at https://desiofficials.com/support.html.";
   if (has("shipping", "delivery", "courier", "dispatch", "शिपिंग", "डिलीवरी", "कूरियर")) return "Delivery and dispatch are handled by the seller for marketplace orders. Check the order details and tracking information in your account. If tracking is unavailable or you need help with a delivery issue, submit a support case with the order reference.";
@@ -3808,7 +3908,7 @@ function daiKnowledgeReply(message) {
   if (has("career", "job", "work with do", "collaborate", "vacancy")) return "Want to work or collaborate with DO? Open Careers from the main menu and complete the application form. Share accurate details about your skills and interests for the DO team to review.";
   if (has("shop", "seller store", "storefront", "find seller", "seller shops")) return "Explore the Shop section to browse products and categories. Open a seller name or shop link to view its public storefront where available. Marketplace sellers handle their own packing and dispatch.";
   if (has("360", "360°", "product view", "product analysis")) return "Some product experiences may offer additional imagery or interactive views. Open the product page and use the viewing controls shown there; not every listing has a 360° view.";
-  if (has("what is do", "about do", "desi officials", "who are you", "आप कौन", "do kya hai")) return "DO stands for DESI OFFICIALS — an independent Indian fashion and marketplace platform based in Jaipur. It brings together DO’s fashion identity and discovery for independent sellers. DAI guides visitors with store navigation, products, membership, orders and support.";
+  if (has("what is do", "about do", "desi officials", "who are you", "आप कौन", "do kya hai")) return "DO stands for DESI OFFICIALS — an independent Indian fashion and marketplace platform based in Jaipur. It brings together DO’s fashion identity and discovery for independent sellers. DOI guides visitors with store navigation, products, membership, orders and support.";
   return null;
 }
 
@@ -3826,32 +3926,30 @@ async function supportChat(request, env) {
   if (!cleanMessages.length || cleanMessages[cleanMessages.length - 1].role !== "user") return json({ error: "Send a message to start the conversation." }, 400);
 
   const latestQuestion = cleanMessages[cleanMessages.length - 1].content;
-  const knowledgeReply = daiKnowledgeReply(latestQuestion);
-  if (knowledgeReply) {
-    return json({ success: true, ai_enabled: false, knowledge_base: true, needs_human: false, reply: knowledgeReply });
-  }
-  const productIntent = /\b(product|products|hoodie|t.?shirt|tee|jacket|shirt|trouser|pant|size|colour|color|stock|catalogue|catalog|प्रोडक्ट|कपड़े)\b/i.test(latestQuestion);
+  const productIntent = /\b(product|products|hoodie|t.?shirt|tee|jacket|shirt|trouser|pant|size|colour|color|stock|catalogue|catalog|price|प्रोडक्ट|कपड़े|कीमत|साइज़)\b/i.test(latestQuestion)
+    || /(?:show|find|search|looking for|available|price|cost|दिखाओ|खोजो|कीमत)/i.test(latestQuestion);
   if (productIntent) {
     try {
       const catalogueResponse = await listProducts(env);
       const catalogue = (await catalogueResponse.json()).products || [];
-      const words = latestQuestion.toLowerCase().normalize("NFKC").split(/[^a-z0-9]+/).filter(word => word.length > 2 && !["the","and","for","are","you","show","find","with","this","that","available","product","products","price","size","stock"].includes(word));
-      const matches = catalogue.filter(product => product.status === "live" && words.some(word =>
-        [product.name, product.category, product.description].some(value => String(value || "").toLowerCase().includes(word))
-      )).slice(0,5);
-      const featured = words.length ? matches : catalogue.filter(product => product.status === "live").slice(0,5);
-      if (featured.length) {
-        const lines = featured.map(product => {
+      const matches = daiProductSearch(catalogue, latestQuestion);
+      if (matches.length) {
+        const lines = matches.map(product => {
           const price = Number(product.price || 0);
-          return "• " + String(product.name || "DO product").slice(0,100) + (price ? " — ₹" + price.toLocaleString("en-IN") : "") + (product.slug ? " — https://desiofficials.com/products/" + encodeURIComponent(product.slug) : "");
+          const sizes = Array.isArray(product.sizes) && product.sizes.length ? " · Sizes: " + product.sizes.join(", ") : "";
+          const seller = product.seller_name ? " · By " + String(product.seller_name).slice(0, 60) : "";
+          return "• " + String(product.name || "DO product").slice(0, 100) + (price ? " — ₹" + price.toLocaleString("en-IN") : "") + sizes + seller + (product.slug ? " — https://desiofficials.com/products/" + encodeURIComponent(product.slug) : "");
         });
-        return json({ success: true, ai_enabled: false, knowledge_base: true, needs_human: false, reply: "I found these matching live listings in the public DO catalogue:\n" + lines.join("\n") + "\nOpen a listing to confirm its current sizes, stock and details." });
+        return json({ success: true, ai_enabled: false, knowledge_base: true, needs_human: false, reply: "Here are the matching live DO listings from the current catalogue:\n" + lines.join("\n") + "\nOpen a product page to confirm its current photos, options and availability." });
       }
-      if (words.length) return json({ success: true, ai_enabled: false, knowledge_base: true, needs_human: false, reply: "I couldn’t find a live listing matching those words in the public catalogue right now. Try the Shop page or send me the exact product name. Listings and availability can change." });
+      const hasSpecificTerm = (latestQuestion.match(/[a-z0-9\u0900-\u097f]{3,}/gi) || []).length > 2;
+      if (hasSpecificTerm) return json({ success: true, ai_enabled: false, knowledge_base: true, needs_human: false, reply: "I couldn’t find a live DO listing matching those details. Try another product name or browse the Shop catalogue. Product listings can change." });
     } catch (error) {
-      console.error("DAI product lookup failed:", String(error?.message || error));
+      console.error("DOI product lookup failed:", String(error?.message || error));
     }
   }
+  const knowledgeReply = daiKnowledgeReply(latestQuestion);
+  if (knowledgeReply) return json({ success: true, ai_enabled: false, knowledge_base: true, needs_human: false, reply: knowledgeReply });
   if (!env.AI?.run && !env.DAI_API_KEY) {
     return json({
       success: true, ai_enabled: false, knowledge_base: true, needs_human: true,
@@ -3859,36 +3957,18 @@ async function supportChat(request, env) {
     });
   }
 
-  let publicKnowledge = "No public catalogue or article context was available for this request.";
+  let publicKnowledge = "Public DO sitemap and catalogue context could not be loaded.";
   try {
-    const [productsResult, articlesResult] = await Promise.all([
-      env.DB.prepare("SELECT name, slug, category, price, description, status FROM products WHERE status IN ('live','closed') ORDER BY created_at DESC LIMIT 18").all(),
-      env.DB.prepare("SELECT title, slug, content FROM articles WHERE status = 'published' ORDER BY created_at DESC LIMIT 8").all()
-    ]);
-    const products = (productsResult.results || []).map(p => ({
-      name: String(p.name || "").slice(0,100), slug: String(p.slug || "").slice(0,100),
-      category: String(p.category || "").slice(0,60), price: Number(p.price || 0),
-      description: String(p.description || "").replace(/<[^>]*>/g," ").replace(/\s+/g," ").slice(0,220),
-      status: p.status
-    }));
-    const articles = (articlesResult.results || []).map(a => ({
-      title: String(a.title || "").slice(0,140), slug: String(a.slug || "").slice(0,100),
-      content: String(a.content || "").replace(/<[^>]*>/g," ").replace(/\s+/g," ").slice(0,420)
-    }));
-    publicKnowledge = JSON.stringify({ products, publishedArticles: articles, siteAreas: [
-      "Home and Shop catalogue", "Product detail pages", "Unique DO one-of-one bidding",
-      "DO ID account and order tracking", "Membership plans: ₹99/1 month, ₹499/6 months, ₹999/12 months",
-      "Sell on DO seller onboarding and public seller storefronts", "Careers application",
-      "Style & Themes palette and layouts", "Support page and support cases"
-    ] }).slice(0,11000);
+    publicKnowledge = await daiSiteKnowledge(env, request.url, latestQuestion);
   } catch (error) {
-    console.error("DAI public knowledge lookup failed:", String(error?.message || error));
+    console.error("DOI public site knowledge lookup failed:", String(error?.message || error));
   }
-  const currentPage = String(body.page || "/").slice(0,160);
+  const currentPage = String(body.page || "/").slice(0,240);
   const system = [
-    "You are DAI, the customer support executive for Desi Officials (DO), an Indian fashion brand and marketplace.",
+    "You are DOI, the customer support executive for Desi Officials (DO), an Indian fashion brand and marketplace.",
     "Be polite, concise, practical and conversational. Reply in the language used by the customer (Hindi or English).",
-    "Explain general website processes, product browsing, membership and seller onboarding when known.",
+    "Use the supplied current DO sitemap, same-origin public page extracts, live product catalogue and published articles as your source of truth. If a page or policy is absent from those sources, say you cannot confirm it.",
+    "When asked how to find a feature, use sitemap paths and current page context to give concise navigation steps. Product prices and options must come from the live catalogue context.",
     "You do not have access to customer accounts, live orders, payment records, inventory or seller dashboards. Never pretend that you checked them.",
     "Never invent delivery dates, stock, order status, payment confirmation, refund completion, policies or guarantees.",
     "For account-specific order questions, direct the customer to sign in and use order tracking, then create a support case if unresolved.",
@@ -3920,7 +4000,7 @@ async function supportChat(request, env) {
         })
       });
       if (!response.ok) {
-        console.error("DAI support provider returned status:", response.status);
+        console.error("DOI support provider returned status:", response.status);
         return json({ error: "DAI is temporarily unable to answer. Please create a support request instead.", fallback_available: true }, 503);
       }
       const data = await response.json();
@@ -3930,7 +4010,7 @@ async function supportChat(request, env) {
     if (!reply) throw new Error("The AI provider returned an empty response.");
     return json({ success: true, ai_enabled: true, needs_human: false, reply });
   } catch (error) {
-    console.error("DAI support request failed:", String(error?.message || error));
+    console.error("DOI support request failed:", String(error?.message || error));
     return json({ error: "DAI is temporarily unavailable. Please create a support request instead.", fallback_available: true }, 503);
   }
 }
