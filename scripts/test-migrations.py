@@ -44,8 +44,8 @@ def app_tables(db):
 
 def assert_final_schema(db, context):
     tables = app_tables(db)
-    assert len(tables) == 34, (
-        f"{context}: expected 34 application tables, got {len(tables)}: {sorted(tables)}"
+    assert len(tables) == 35, (
+        f"{context}: expected 35 application tables, got {len(tables)}: {sorted(tables)}"
     )
     required = {
         "articles", "customers", "products", "membership_payments",
@@ -77,7 +77,10 @@ def assert_final_schema(db, context):
     default_pct = db.execute(
         "SELECT dflt_value FROM pragma_table_info('sellers') WHERE name='commission_pct'"
     ).fetchone()[0]
-    assert default_pct == "5", f"{context}: new sellers must default to five percent"\n\n    support_columns = {row[1] for row in db.execute("PRAGMA table_info(support_cases)")}\n    assert {"id", "customer_id", "customer_name", "customer_email", "category", "subject", "message", "status", "priority", "source", "admin_note", "created_at", "updated_at"} <= support_columns, f"{context}: support case schema is incomplete"
+    assert default_pct == "5", f"{context}: new sellers must default to five percent"
+
+    support_columns = {row[1] for row in db.execute("PRAGMA table_info(support_cases)")}
+    assert {"id", "customer_id", "customer_name", "customer_email", "category", "subject", "message", "status", "priority", "source", "admin_note", "created_at", "updated_at"} <= support_columns, f"{context}: support case schema is incomplete"
 
 
 def run_fresh():
