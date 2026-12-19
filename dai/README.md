@@ -1,10 +1,10 @@
-# DAI — Desi Artificial Intelligence
+# DOI — Desi Artificial Intelligence
 
 Status: Foundation scaffold, not yet connected to live business operations.
 
 ## Purpose
 
-DAI is intended to become the permission-controlled intelligence and operations assistant for Desi Officials. It will serve customers, sellers and administrators through one modular system.
+DOI is intended to become the permission-controlled intelligence and operations assistant for Desi Officials. It will serve customers, sellers and administrators through one modular system.
 
 ## Current files
 
@@ -18,7 +18,7 @@ DAI is intended to become the permission-controlled intelligence and operations 
 3. Customer and seller data access must be scoped to the authenticated owner.
 4. Financial, destructive, account, payment-configuration, refund, and order-state actions require explicit human approval.
 5. Never place secrets, UPI identifiers, access tokens, full addresses, or full customer records in model prompts or audit logs.
-6. DAI must report a business action as complete only after the trusted adapter confirms the database operation.
+6. DOI must report a business action as complete only after the trusted adapter confirms the database operation.
 7. AI provider keys must remain server-side as Cloudflare Worker secrets.
 
 ## Implementation sequence
@@ -52,13 +52,13 @@ DAI is intended to become the permission-controlled intelligence and operations 
 
 ## Current limitations
 
-This scaffold is not a chatbot and does not yet perform live actions. It is the security boundary that future DAI tools must pass through. No AI provider, database migration, payment workflow, or live Worker route is changed by this commit.
+This scaffold is not a chatbot and does not yet perform live actions. It is the security boundary that future DOI tools must pass through. No AI provider, database migration, payment workflow, or live Worker route is changed by this commit.
 
 
 ## Customer support executive (added 2026-12-17)
 
-- `/support.html` is the customer-facing DAI support page, linked from the storefront footer.
-- `POST /api/support/chat` provides a guarded support conversation. It uses a configured Cloudflare Workers AI binding (`env.AI`) when present, or an OpenAI-compatible API key stored as the Worker secret `DAI_API_KEY`. An optional `DAI_MODEL` variable selects the model.
+- `/support.html` is the customer-facing DOI support page, linked from the storefront footer.
+- `POST /api/support/chat` provides a guarded support conversation. It uses a configured Cloudflare Workers AI binding (`env.AI`) when present, or an OpenAI-compatible API key stored as the Worker secret `DOI_API_KEY`. An optional `DOI_MODEL` variable selects the model.
 - `POST /api/support/cases` stores support requests in D1. Guest cases require name and email; signed-in cases take identity from the verified DO session.
 - Customers can list their own account-linked cases through `GET /api/support/cases`.
 - Admins can review cases through `GET /api/admin/support/cases` and update status, priority and internal notes through `PATCH /api/admin/support/cases/:id`. The inbox is integrated into the existing Admin Control Room.
@@ -67,4 +67,4 @@ This scaffold is not a chatbot and does not yet perform live actions. It is the 
 
 ### Activation and availability boundary
 
-The support page and ticket storage are implemented, but generative AI is not active until a provider is configured. No AI binding or paid API key has been added to Wrangler, and no paid provider usage has been enabled. To activate model replies, the owner must deliberately configure a Cloudflare AI binding or set the `DAI_API_KEY` Worker secret (and optionally `DAI_MODEL`). Without a provider, DAI returns an honest fallback and customers can still submit support cases. This is not yet a guarantee of staffed 24/7 human response.
+The support page and ticket storage are implemented, but generative AI is not active until a provider is configured. No AI binding or paid API key has been added to Wrangler, and no paid provider usage has been enabled. To activate model replies, the owner must deliberately configure a Cloudflare AI binding or set the `DOI_API_KEY` Worker secret (and optionally `DOI_MODEL`). Without a provider, DOI returns an honest fallback and customers can still submit support cases. This is not yet a guarantee of staffed 24/7 human response.
