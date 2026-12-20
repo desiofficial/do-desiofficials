@@ -592,7 +592,7 @@ assert.ok(homepageHtml.includes('<link rel="canonical" href="https://desiofficia
 assert.ok(homepageHtml.includes('"@type": "Organization"') && homepageHtml.includes('"@type": "WebSite"') && homepageHtml.includes('"sameAs"'), "Homepage must describe the official brand and website with structured data");
 assert.ok(homepageHtml.includes("DESI OFFICIALS (DO)") && homepageHtml.includes('name="description"'), "Homepage must have a clear branded title and description");
 assert.ok(robotsTxt.includes("Sitemap: https://desiofficials.com/sitemap.xml") && robotsTxt.includes("Disallow: /api/"), "Robots policy must publish the sitemap and exclude private API routes");
-for (const url of ["https://desiofficials.com/", "https://desiofficials.com/seller.html", "https://desiofficials.com/terms.html", "https://desiofficials.com/classic/"]) assert.ok(sitemapXml.includes("<loc>" + url + "</loc>"), "XML sitemap must include " + url);
+for (const url of ["https://desiofficials.com/", "https://desiofficials.com/founder.html", "https://desiofficials.com/seller.html", "https://desiofficials.com/terms.html", "https://desiofficials.com/support.html"]) assert.ok(sitemapXml.includes("<loc>" + url + "</loc>"), "XML sitemap must include " + url);
 assert.ok(!sitemapXml.includes("sitemap.html"), "XML sitemap must not advertise the retired human-readable sitemap route");
 assert.ok(sellMetaCheck(), "Seller Hub must declare its canonical URL");
 
