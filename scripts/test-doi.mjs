@@ -4,7 +4,7 @@ import {
   rankDOISources, answerDOIQuestion
 } from "../dai/engine.mjs";
 
-assert.equal(DOI_ENGINE_VERSION, "1.3.0");
+assert.equal(DOI_ENGINE_VERSION, "1.4.0");
 assert.equal(normalizeDOIText("  Hello   DO!  "), "hello do");
 assert.ok(tokenizeDOI("hoodies and membership").includes("hoodie"));
 assert.equal(classifyDOIIntent("Hi DOI"), "greeting");
@@ -32,6 +32,16 @@ assert.equal(classifyDOIIntent("Who owns DO Desi Officials?"), "owner");
 assert.equal(classifyDOIIntent("Tell me about the DO brand"), "about");
 assert.equal(resolveDOIQuestion("and sizes?", [{role:"user",content:"Show me the black hoodie"},{role:"assistant",content:"Here is the listing."},{role:"user",content:"and sizes?"}]), "Show me the black hoodie and sizes?");
 assert.equal(resolveDOIQuestion("hello", [{role:"user",content:"Show me the black hoodie"},{role:"user",content:"hello"}]), "hello");
+
+assert.equal(classifyDOIIntent("Mera order kaha hai?"), "order_tracking");
+assert.equal(classifyDOIIntent("Mujhe order ka status batao"), "order_tracking");
+assert.equal(classifyDOIIntent("Paise wapas kab milenge?"), "refund");
+assert.equal(classifyDOIIntent("Payment ho gaya but status nahi hua"), "payment");
+assert.equal(classifyDOIIntent("Mujhe hoodie chahiye"), "product");
+assert.equal(classifyDOIIntent("Seller kaise bane?"), "seller");
+assert.equal(classifyDOIIntent("Mera login nahi ho raha"), "account");
+assert.equal(classifyDOIIntent("Mujhe madad chahiye"), "support");
+assert.equal(resolveDOIQuestion("iska price?", [{role:"user",content:"Show me the black hoodie"}]), "Show me the black hoodie iska price?");
 
 const context = {
   currentPage: "/",
