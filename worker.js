@@ -3972,7 +3972,7 @@ async function supportChat(request, env) {
   // order guidance, payment guidance or membership help depend on page crawling.
   const quickLocal = answerDOIQuestion({
     question: interpretedQuestion,
-    context: { currentPage: String(body.page || "/").slice(0, 240) },
+    context: { currentPage: String(body.page || "/").slice(0, 240), timeZone: String(body.timeZone || "UTC").slice(0, 80) },
     messages: cleanMessages
   });
   if (quickLocal.answer) return json({
