@@ -20,7 +20,7 @@ assert.equal(getDOITimeGreeting("Europe/Paris", new Date("2026-12-20T17:30:00.00
 assert.match(answerDOIQuestion({question:"Hey",context:{timeZone:"Europe/Paris",now:new Date("2026-12-20T17:30:00.000Z")}}).answer, /^Good evening!/);
 
 assert.equal(getDOITimeGreeting("invalid/timezone", new Date("2026-12-20T04:30:00.000Z")), "Hello");
-assert.match(answerDOIQuestion({question:"Hi DOI",context:{timeZone:"Asia/Kolkata"}}).answer, /^Good morning!/);
+assert.match(answerDOIQuestion({question:"Hi DOI",context:{timeZone:"Asia/Kolkata",now:new Date("2026-12-20T04:30:00.000Z")}}).answer, /^Good morning!/);
 assert.match(answerDOIQuestion({question:"Hello",context:{timeZone:"America/New_York"}}).answer, /^Hello!/);
 
 assert.equal(classifyDOIIntent("I need order tracking"), "order_tracking");
