@@ -88,7 +88,7 @@ export function classifyDOIIntent(value) {
   if (has(/\b(career|job|vacancy|work with do|collaborate)\b/)) return "careers";
   if (has(/\b(unique do|one.of.one|unique collection)\b/)) return "unique_do";
   if (has(/\b(contact|support|help|complaint|issue)\b/, /संपर्क|मदद|शिकायत/)) return "support";
-  if (has(/rakesh( kumar)? sunda|rakesh sunda|owner.*(do|desi officials)|(do|desi officials).*owner|founder.*(do|desi officials)|(do|desi officials).*founder/i)) return "owner";
+  if (has(/rakesh( kumar)? sunda|rakesh sunda|owner.*(do|desi officials)|(do|desi officials).*owner|owns?.*(do|desi officials)|(do|desi officials).*owns?|ownership.*(do|desi officials)|founder.*(do|desi officials)|(do|desi officials).*founder/i)) return "owner";
   if (has(/\b(policy|policies|terms|conditions|privacy|rules)\b/, /नियम|शर्तें/)) return "policies";
   if (has(/\b(what is do|about do|desi officials|who are you|brand|company|platform|marketplace)\b/, /डीओ क्या है|डो क्या है/)) return "about";
   if (has(/\b(navigate|menu|where can i|where do i|how do i find|open page)\b/)) return "navigation";
