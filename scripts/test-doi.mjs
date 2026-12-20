@@ -1,13 +1,20 @@
 import assert from "node:assert/strict";
 import {
-  DOI_ENGINE_VERSION, normalizeDOIText, tokenizeDOI, classifyDOIIntent, resolveDOIQuestion,
+  DOI_ENGINE_VERSION, normalizeDOIText, tokenizeDOI, classifyDOIIntent, resolveDOIQuestion, getDOITimeGreeting,
   rankDOISources, answerDOIQuestion
 } from "../dai/engine.mjs";
 
-assert.equal(DOI_ENGINE_VERSION, "1.0.0");
+assert.equal(DOI_ENGINE_VERSION, "1.1.0");
 assert.equal(normalizeDOIText("  Hello   DO!  "), "hello do");
 assert.ok(tokenizeDOI("hoodies and membership").includes("hoodie"));
 assert.equal(classifyDOIIntent("Hi DOI"), "greeting");
+assert.equal(getDOITimeGreeting("Asia/Kolkata", new Date("2026-12-20T04:30:00.000Z")), "Good morning");
+assert.equal(getDOITimeGreeting("America/New_York", new Date("2026-12-20T04:30:00.000Z")), "Hello");
+assert.equal(getDOITimeGreeting("Asia/Tokyo", new Date("2026-12-20T04:30:00.000Z")), "Good afternoon");
+assert.equal(getDOITimeGreeting("invalid/timezone", new Date("2026-12-20T04:30:00.000Z")), "Good morning");
+assert.match(answerDOIQuestion({question:"Hi DOI",context:{timeZone:"Asia/Kolkata"}}).answer, /^Good morning!/);
+assert.match(answerDOIQuestion({question:"Hello",context:{timeZone:"America/New_York"}}).answer, /^Hello!/);
+
 assert.equal(classifyDOIIntent("I need order tracking"), "order_tracking");
 assert.equal(classifyDOIIntent("How do I become a seller?"), "seller");
 assert.equal(classifyDOIIntent("I paid by UPI"), "payment");
