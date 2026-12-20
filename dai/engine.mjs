@@ -6,7 +6,7 @@
  * It can only reason over public context explicitly supplied by the Worker.
  */
 
-export const DOI_ENGINE_VERSION = "1.1.0";
+export const DOI_ENGINE_VERSION = "1.2.0";
 
 const STOP_WORDS = new Set([
   "a","an","the","and","or","but","for","to","of","in","on","at","by","with",
@@ -65,6 +65,17 @@ export function getDOITimeGreeting(timeZone = "UTC", now = new Date()) {
   if (hour >= 12 && hour < 17) return "Good afternoon";
   if (hour >= 17 && hour < 21) return "Good evening";
   return "Hello";
+}
+
+export function isDOICustomerQuery(value) {
+  const q = normalizeDOIText(value);
+  if (!q) return false;
+  // DOI is a customer-facing guide, not a coding, site-admin or content-generation assistant.
+  const excluded = /\\b(source\\s*code|codebase|programming|developer|development|web\\s*development|html|css|javascript|typescript|python|sql|api endpoint|backend|frontend|github|repository|repo|git commit|worker\\.js|wrangler|database schema|write code|generate code|debug|debugging|fix code|deploy code|website code|page copy|copywriting|rewrite (?:the )?(?:page|website)|clone (?:the )?(?:site|website)|scrape (?:the )?(?:site|website)|admin panel code)\\b/i;
+  if (excluded.test(q)) return false;
+  const intent = classifyDOIIntent(q);
+  if (intent !== "unknown") return true;
+  return /\\b(product|shop|order|track|tracking|payment|upi|refund|cancel|return|exchange|delivery|shipping|seller|membership|account|login|profile|support|help|contact|career|job|theme|size|price|stock|availability|checkout|cart|purchase|buy|website|website page|menu|navigate|how to|where do i|stuck|not working|issue|problem|complaint)\\b|ऑर्डर|पेमेंट|मदद|सहायता|खरीद|कीमत|प्रोडक्ट|डिलीवरी|लॉगिन|सदस्यता/i.test(q);
 }
 
 export function classifyDOIIntent(value) {
@@ -172,6 +183,11 @@ function makeAnswer(intent, context, ranked) {
     type: item.type
   }));
 
+  if (intent === "out_of_scope") return {
+    answer: "I’m DOI, the DO customer assistant. I can help only with DO products, orders, payments, delivery, memberships, seller services, accounts, website navigation and support steps. I can’t provide source code, website development help or internal page content. Tell me what you’re trying to do on DO, and I’ll guide you step by step.",
+    sources: [{title:"DO Support",url:"https://desiofficials.com/support.html",type:"page"}],
+    confidence: 1, needsHuman: false
+  };
   if (intent === "greeting") {
     const timeGreeting = getDOITimeGreeting(context.timeZone || "UTC");
     const nightNote = timeGreeting === "Hello" ? " I hope you're having a peaceful night." : "";
