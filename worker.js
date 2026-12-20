@@ -1,4 +1,4 @@
-import { answerDOIQuestion, resolveDOIQuestion } from "./dai/engine.mjs";
+import { answerDOIQuestion, resolveDOIQuestion, isDOICustomerQuery } from "./dai/engine.mjs";
 
 function getRedirectUri(request) {
   return new URL("/auth/google/callback", request.url).toString();
