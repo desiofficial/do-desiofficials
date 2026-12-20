@@ -204,13 +204,13 @@ function makeAnswer(intent, context, ranked) {
     sources: [], confidence: 1, needsHuman: false
   };
   if (intent === "owner") return {
-    answer: "Rakesh Kumar Sunda is the owner of DO — DESI OFFICIALS. Read the [owner profile](https://desiofficials.com/founder.html).",
-    sources: [{title:"Rakesh Kumar Sunda — Owner of DESI OFFICIALS",url:"https://desiofficials.com/founder.html",type:"page"},{title:"DO — DESI OFFICIALS",url:"https://desiofficials.com/",type:"page"}],
+    answer: "Rakesh Kumar Sunda is the owner of DO — DESI OFFICIALS. Read the [owner profile](https://desiofficials.com/).",
+    sources: [{title:"Rakesh Kumar Sunda — Owner of DESI OFFICIALS",url:"https://desiofficials.com/",type:"page"},{title:"DO — DESI OFFICIALS",url:"https://desiofficials.com/",type:"page"}],
     confidence: 1, needsHuman: false
   };
   if (intent === "about") return {
     answer: "DO means DESI OFFICIALS — an independent fashion and lifestyle brand from Jaipur. Explore the [DO website](https://desiofficials.com/).",
-    sources: [{title:"DO — DESI OFFICIALS",url:"https://desiofficials.com/",type:"page"},{title:"Owner profile",url:"https://desiofficials.com/founder.html",type:"page"}],
+    sources: [{title:"DO — DESI OFFICIALS",url:"https://desiofficials.com/",type:"page"},{title:"Owner profile",url:"https://desiofficials.com/",type:"page"}],
     confidence: 0.98, needsHuman: false
   };
   if (intent === "membership") return {
