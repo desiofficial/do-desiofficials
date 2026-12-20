@@ -3945,6 +3945,7 @@ async function supportChat(request, env) {
   if (!cleanMessages.length || cleanMessages[cleanMessages.length - 1].role !== "user") return json({ error:"Send a message to start the conversation." },400);
   const latestQuestion = cleanMessages[cleanMessages.length - 1].content;
   const interpretedQuestion = resolveDOIQuestion(latestQuestion, cleanMessages);
+  if (!isDOICustomerQuery(interpretedQuestion)) return json({ success:true, ai_enabled:false, independent:true, engine:"doi-local-core", engine_version:"1.3.0", intent:"out_of_scope", needs_human:false, reply:"I can help with DO products, orders, payments, memberships and website support. What do you need help with?" });
   const productIntent = /\b(product|products|hoodies?|tees?|t.?shirts?|jackets?|shirts?|joggers?|trousers?|pants?|clothes|clothing|apparel|size|colour|color|stock|catalogue|catalog|price|प्रोडक्ट|कपड़े|कीमत|साइज़)\b/i.test(interpretedQuestion)
     || /(?:show|find|search|looking for|available|price|cost|how much|what do you sell|दिखाओ|खोजो|कीमत)/i.test(interpretedQuestion);
   if (productIntent) {
@@ -3961,11 +3962,11 @@ async function supportChat(request, env) {
           return "• " + String(product.name || "DO product").slice(0,100) + (price ? " — ₹" + price.toLocaleString("en-IN") : "") + sizes + seller + "\n" + link;
         });
         return json({ success:true, ai_enabled:false, independent:true, engine:"doi-local-core", knowledge_base:true, needs_human:false,
-          reply:"Here are matching live DO catalogue listings:\n" + lines.join("\n") + "\nOpen a listing to confirm its current details and availability." });
+          reply:"Here are matching DO products:\n" + lines.slice(0,3).join("\n") + "\n[Browse all products](https://desiofficials.com/#/shop)." });
       }
       const queryWords = interpretedQuestion.match(/[a-z0-9\u0900-\u097f]{3,}/gi) || [];
       if (queryWords.length > 2) return json({ success:true, ai_enabled:false, independent:true, engine:"doi-local-core", knowledge_base:true, needs_human:false,
-        reply:"I couldn’t find a live DO listing matching those details. Try another product name or browse the Shop catalogue. Listings can change." });
+        reply:"I couldn’t find that product. Try another name or [browse the shop](https://desiofficials.com/#/shop)." });
     } catch (error) { console.error("DOI product lookup failed:", String(error?.message || error)); }
   }
   // Answer common, well-defined questions immediately. Do not make greetings,
@@ -3995,7 +3996,7 @@ async function supportChat(request, env) {
   const knowledgeReply = doiKnowledgeReply(interpretedQuestion);
   if (knowledgeReply) return json({ success:true, ai_enabled:false, independent:true, engine:"doi-local-core", knowledge_base:true, needs_human:false, reply:knowledgeReply });
   return json({ success:true, ai_enabled:false, independent:true, engine:"doi-local-core", knowledge_base:true, needs_human:true,
-    reply:"I searched the public DO website information but couldn’t find a reliable answer. I don’t want to guess. Please create a support case at https://desiofficials.com/support.html so the DO team can review it." });
+    reply:"I’m not sure about that. Please [contact DO support](https://desiofficials.com/support.html) and the team can help." });
 }
 
 async function adminSupportCases(env, url) {
