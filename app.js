@@ -1091,6 +1091,20 @@
   }
 
   /* ---------- DAI floating DO help assistant ---------- */
+  function getLocalDOIGreeting() {
+    let hour = 0;
+    try {
+      const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+      const parts = new Intl.DateTimeFormat("en-US", {
+        timeZone, hour: "2-digit", hourCycle: "h23"
+      }).formatToParts(new Date());
+      hour = Number(parts.find(part => part.type === "hour")?.value) || 0;
+    } catch { hour = new Date().getUTCHours(); }
+    if (hour >= 5 && hour < 12) return "Good morning";
+    if (hour >= 12 && hour < 17) return "Good afternoon";
+    if (hour >= 17 && hour < 21) return "Good evening";
+    return "Hello";
+  }
   function initDaiWidget() {
     if ($("#dai-widget")) return;
     const host = document.createElement("div");
@@ -1106,7 +1120,7 @@
           <button class="dai-close" id="daiClose" type="button" aria-label="Close DOI">×</button>
         </header>
         <div class="dai-log" id="daiLog" role="log" aria-live="polite">
-          <div class="dai-message bot">Namaste! I’m DOI, your DO website guide. I can help you explore the store, products, seller shops, Unique DO, membership, orders and more. What are you looking for?</div>
+          <div class="dai-message bot">Welcome to DO — DESI OFFICIALS. I’m DOI, your website assistant. What can I help you explore?</div>
         </div>
         <div class="dai-quick" id="daiQuick">
           <button type="button" data-dai-prompt="How can I track my order?">Track order</button>
@@ -1124,7 +1138,15 @@
     const launch=$("#daiLaunch"), panel=$("#daiPanel"), log=$("#daiLog"), input=$("#daiInput"), form=$("#daiForm"), send=$("#daiSend");
     const history=[];
     let busy=false;
-    const open=()=>{panel.hidden=false;launch.setAttribute("aria-expanded","true");launch.classList.add("is-open");input.focus();};
+    const welcome=log.querySelector(".dai-message.bot");
+    const refreshWelcome=()=>{
+      if(!welcome||history.length)return;
+      const greeting=getLocalDOIGreeting();
+      const nightNote=greeting==="Hello"?" I hope you're having a peaceful night.":"";
+      welcome.textContent=greeting+"! Welcome to DO — DESI OFFICIALS. Hi, I’m DOI, your DO website assistant. I can help you explore products, understand the website, check membership and seller information, and find the right support."+nightNote+" What can I help you with today?";
+    };
+    refreshWelcome();
+    const open=()=>{refreshWelcome();panel.hidden=false;launch.setAttribute("aria-expanded","true");launch.classList.add("is-open");input.focus();};
     const close=()=>{panel.hidden=true;launch.setAttribute("aria-expanded","false");launch.classList.remove("is-open");};
     const addBubble=(message,role)=>{const node=document.createElement("div");node.className="dai-message "+(role==="user"?"user":"bot");node.textContent=message;log.appendChild(node);log.scrollTop=log.scrollHeight;return node;};
     async function ask(question) {
@@ -1132,7 +1154,7 @@
       history.push({role:"user",content:clean}); addBubble(clean,"user"); input.value=""; busy=true; send.disabled=true;
       const typing=addBubble("DOI is thinking…","assistant"); typing.classList.add("typing");
       try {
-        const response=await fetch("/api/support/chat",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({messages:history.slice(-10),page:location.pathname+(location.hash||"/")})});
+        const response=await fetch("/api/support/chat",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({messages:history.slice(-10),page:location.pathname+(location.hash||"/"),timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC"})});
         const data=await response.json();
         if(!response.ok) throw new Error(data.error||"DOI is temporarily unavailable.");
         const reply=String(data.reply||"I couldn’t prepare an answer. Please contact DO support.");
