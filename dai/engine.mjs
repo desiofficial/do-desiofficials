@@ -6,7 +6,7 @@
  * It can only reason over public context explicitly supplied by the Worker.
  */
 
-export const DOI_ENGINE_VERSION = "1.0.0";
+export const DOI_ENGINE_VERSION = "1.1.0";
 
 const STOP_WORDS = new Set([
   "a","an","the","and","or","but","for","to","of","in","on","at","by","with",
@@ -44,6 +44,27 @@ export function tokenizeDOI(value) {
   return words
     .filter(word => word.length > 1 && !STOP_WORDS.has(word))
     .map(word => SYNONYMS[word] || word);
+}
+
+
+export function getDOITimeGreeting(timeZone = "UTC", now = new Date()) {
+  let hour = 0;
+  const readHour = zone => {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: zone, hour: "2-digit", hourCycle: "h23"
+    }).formatToParts(now);
+    return Number(parts.find(part => part.type === "hour")?.value);
+  };
+  try {
+    hour = readHour(typeof timeZone === "string" ? timeZone.slice(0, 80) : "UTC");
+    if (!Number.isFinite(hour)) hour = 0;
+  } catch {
+    hour = readHour("UTC");
+  }
+  if (hour >= 5 && hour < 12) return "Good morning";
+  if (hour >= 12 && hour < 17) return "Good afternoon";
+  if (hour >= 17 && hour < 21) return "Good evening";
+  return "Hello";
 }
 
 export function classifyDOIIntent(value) {
@@ -151,10 +172,14 @@ function makeAnswer(intent, context, ranked) {
     type: item.type
   }));
 
-  if (intent === "greeting") return {
-    answer: "Namaste! Welcome to DO — DESI OFFICIALS. I’m DOI, your independent DO website guide. I can help you find products, understand the website, explore membership and seller information, and reach support. What would you like to explore?",
-    sources: [], confidence: 1, needsHuman: false
-  };
+  if (intent === "greeting") {
+    const timeGreeting = getDOITimeGreeting(context.timeZone || "UTC");
+    const nightNote = timeGreeting === "Hello" ? " I hope you're having a peaceful night." : "";
+    return {
+      answer: timeGreeting + "! Welcome to DO — DESI OFFICIALS. Hi, I’m DOI, your DO website assistant. I can help you explore products, understand the website, check membership and seller information, and find the right support." + nightNote + " What can I help you with today?",
+      sources: [], confidence: 1, needsHuman: false
+    };
+  }
   if (intent === "gratitude") return {
     answer: "You’re welcome! I’m here to help you navigate DO. Is there another website feature or product you’d like to find?",
     sources: [], confidence: 1, needsHuman: false
