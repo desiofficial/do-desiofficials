@@ -188,7 +188,7 @@ function makeAnswer(intent, context, ranked) {
     confidence: 1, needsHuman: false
   };
   if (intent === "greeting") {
-    const timeGreeting = getDOITimeGreeting(context.timeZone || "UTC");
+    const timeGreeting = getDOITimeGreeting(context.timeZone || "UTC", context.now instanceof Date ? context.now : new Date());
     const nightNote = timeGreeting === "Hello" ? " I hope you're having a peaceful night." : "";
     return {
       answer: timeGreeting + "! I’m DOI, your DO assistant. Need help with a product, order, payment or membership?",
