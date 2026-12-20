@@ -994,6 +994,84 @@
     if (keepScroll) { window.scrollTo(0, y); if (focused === "q") { const el = $("#q"); if (el) { el.focus(); try { el.setSelectionRange(caret, caret); } catch { } } } }
     else window.scrollTo(0, 0);
   }
+  function getLocalDOIGreeting() {
+    let hour = 0;
+    try {
+      const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+      const parts = new Intl.DateTimeFormat("en-US", {
+        timeZone, hour: "2-digit", hourCycle: "h23"
+      }).formatToParts(new Date());
+      hour = Number(parts.find(part => part.type === "hour")?.value) || 0;
+    } catch { hour = new Date().getUTCHours(); }
+    if (hour >= 5 && hour < 12) return "Good morning";
+    if (hour >= 12 && hour < 17) return "Good afternoon";
+    if (hour >= 17 && hour < 21) return "Good evening";
+    return "Hello";
+  }
+  function initDaiWidget() {
+    if ($("#dai-widget")) return;
+    const host = document.createElement("div");
+    host.id = "dai-widget";
+    host.innerHTML = `
+      <button class="dai-launch" id="daiLaunch" type="button" aria-label="Open DOI assistant" aria-expanded="false">
+        <span class="dai-launch-mark" aria-hidden="true">DO</span>
+      </button>
+      <section class="dai-panel" id="daiPanel" aria-label="DOI customer support" hidden>
+        <header class="dai-head">
+          <div class="dai-avatar">DO</div>
+          <div class="dai-head-copy"><b>DOI <span>· DO Assistant</span></b><small><i></i> Here to help</small></div>
+          <button class="dai-close" id="daiClose" type="button" aria-label="Close DOI">×</button>
+        </header>
+        <div class="dai-log" id="daiLog" role="log" aria-live="polite">
+          <div class="dai-message bot">Welcome to DO — DESI OFFICIALS. I’m DOI, your website assistant. What can I help you explore?</div>
+        </div>
+        <div class="dai-quick" id="daiQuick">
+          <button type="button" data-dai-prompt="How can I track my order?">Track order</button>
+          <button type="button" data-dai-prompt="How do UPI payments work?">UPI payment</button>
+          <button type="button" data-dai-prompt="How can I become a seller on DO?">Sell on DO</button>
+          <button type="button" data-dai-prompt="How do I find products and check sizes?">Find products</button><button type="button" data-dai-prompt="What is Unique DO?">Unique DO</button><button type="button" data-dai-prompt="How do I contact DO support?">Contact DO</button>
+        </div>
+        <form class="dai-compose" id="daiForm">
+          <input id="daiInput" type="text" maxlength="1200" autocomplete="off" placeholder="Type your question…" aria-label="Your message" required>
+          <button id="daiSend" type="submit" aria-label="Send message">➤</button>
+        </form>
+        <div class="dai-foot"><span>Never share OTP, password or UPI PIN.</span><a href="/support.html">Contact support</a></div>
+      </section>`;
+    document.body.appendChild(host);
+    const launch=$("#daiLaunch"), panel=$("#daiPanel"), log=$("#daiLog"), input=$("#daiInput"), form=$("#daiForm"), send=$("#daiSend");
+    const history=[];
+    let busy=false;
+    const welcome=log.querySelector(".dai-message.bot");
+    const refreshWelcome=()=>{
+      if(!welcome||history.length)return;
+      const greeting=getLocalDOIGreeting();
+      const nightNote=greeting==="Hello"?" I hope you're having a peaceful night.":"";
+      welcome.textContent=greeting+"! Welcome to DO — DESI OFFICIALS. Hi, I’m DOI, your DO website assistant. I can help you explore products, understand the website, check membership and seller information, and find the right support."+nightNote+" What can I help you with today?";
+    };
+    refreshWelcome();
+    const open=()=>{refreshWelcome();panel.hidden=false;launch.setAttribute("aria-expanded","true");launch.classList.add("is-open");input.focus();};
+    const close=()=>{panel.hidden=true;launch.setAttribute("aria-expanded","false");launch.classList.remove("is-open");};
+    const addBubble=(message,role)=>{const node=document.createElement("div");node.className="dai-message "+(role==="user"?"user":"bot");node.textContent=message;log.appendChild(node);log.scrollTop=log.scrollHeight;return node;};
+    async function ask(question) {
+      const clean=String(question||"").trim(); if(!clean||busy)return;
+      history.push({role:"user",content:clean}); addBubble(clean,"user"); input.value=""; busy=true; send.disabled=true;
+      const typing=addBubble("DOI is thinking…","assistant"); typing.classList.add("typing");
+      try {
+        const response=await fetch("/api/support/chat",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({messages:history.slice(-10),page:location.pathname+(location.hash||"/"),timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC"})});
+        const data=await response.json();
+        if(!response.ok) throw new Error(data.error||"DOI is temporarily unavailable.");
+        const reply=String(data.reply||"I couldn’t prepare an answer. Please contact DO support.");
+        history.push({role:"assistant",content:reply}); typing.remove(); addBubble(reply,"assistant");
+      } catch(error) {
+        typing.remove(); addBubble((error?.message||"Connection issue.")+" You can still contact the DO team using the support link below.","assistant");
+      } finally {busy=false;send.disabled=false;input.focus();}
+    }
+    launch.addEventListener("click",()=>panel.hidden?open():close());
+    $("#daiClose").addEventListener("click",close);
+    form.addEventListener("submit",e=>{e.preventDefault();ask(input.value);});
+    $("#daiQuick").addEventListener("click",e=>{const b=e.target.closest("[data-dai-prompt]");if(b)ask(b.dataset.daiPrompt);});
+    document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!panel.hidden)close();});
+  }
   window.addEventListener("hashchange", () => { closePanels(); closeModal(); render(false); });
   setInterval(() => $$("[data-countdown]").forEach(el => el.textContent = timeLeft(el.dataset.countdown)), 30000);
 
@@ -1017,6 +1095,7 @@
     }
     if (mode === "demo") { const b = $("#modeBanner"); b.hidden = false; b.innerHTML = "<b>Preview mode</b> · products, sign-in and orders are saved on this device. On the live Worker this store uses your real D1 catalogue and Google sign-in."; }
     renderAuthUI(); updateCount(); updateSaved(); render(false);
+    initDaiWidget();
     closeSplash(false);
   })();
 })();
