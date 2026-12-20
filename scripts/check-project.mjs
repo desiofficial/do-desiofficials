@@ -107,6 +107,7 @@ function scanJs(dir){let out=[];for(const entry of readdirSync(dir,{withFileType
 for(const path of ["classic/index.html","membership.js",...scanJs("assets/js")]){const source=readFileSync(path,"utf8");assert.ok(!/(?<!\$)\$\([^)]*\)\s*\.forEach\s*\(/.test(source),path+" has no direct $().forEach");const re=/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*\$\([^)]*\)[\s\S]{0,1200}?\b\1\s*\.forEach\s*\(/;assert.ok(!re.test(source),path+" has no assigned $().forEach")}
 const front=readFileSync("index.html","utf8"), frontApp=readFileSync("app.js","utf8"), storeSource=readFileSync("store.js","utf8");
 const styleCss=readFileSync("styles.css","utf8"), sharedStore=readFileSync("store.js","utf8");
+assert.ok(styleCss.includes(".wordmark small { font-size: 10px; letter-spacing: .28em; color: var(--accent);"), "Header Desi Officials wordmark must match the DO logo accent colour");
 
 /* DO ID activity counters: authenticated aggregate metrics only. */
 assert.ok(worker.includes("ensureCustomerMetricsSchema") && worker.includes('PRAGMA table_info(customers)'), "Customer activity counters must add their D1 columns safely");
@@ -134,10 +135,39 @@ assert.ok(frontApp.includes('img src="/assets/images/7.gif"')&&!frontApp.include
 assert.ok(styleCss.includes('filter:hue-rotate(var(--do-jacket-hue,0deg)) saturate(1.18)'),"Unique DO GIF must respond to the selected theme hue");
 
 assert.ok(front.includes('src="store.js"') && front.includes('src="app.js"') && front.includes('src="qr.js"'), "Homepage must be the new DO store front");
-assert.ok(!frontApp.includes('"/classic/", "Classic DO store"') && frontApp.includes('["#/account/membership", "Membership"]'), "Main menu must not list the classic store and must offer membership");
+assert.ok(!frontApp.includes('"/classic/", "Classic DO store"') && frontApp.includes('["#/account/membership", "Membership plans"'), "Main menu must not list the classic store and must offer membership plans");
 assert.ok(front.includes('class="logo-mark"') && front.includes('id="splash"') && readFileSync("styles.css","utf8").includes("img/do-logo-mask.png") && existsSync("img/do-logo-mask.png") && existsSync("img/do-mark-mask.png"), "Header, entry screen and footer must use the uploaded DO logo");
+assert.ok(frontApp.includes("Find your DO!") && frontApp.includes("sellerBrands") && frontApp.includes("sellerSections") && frontApp.includes('href="#/shop?source=sellers"') && frontApp.includes('href="/s/${encodeURIComponent(brand.slug)}"'), "Homepage must group every live seller product under its public brand storefront");
+const publicSellerShopSource = frontApp.slice(frontApp.indexOf("function sellerShop"), frontApp.indexOf("/* ---------- Router"));
+assert.ok(!frontApp.includes("Less noise.") && !frontApp.includes('"Latest drop"') && !publicSellerShopSource.includes("Rakesh Kumar"), "Homepage must stay uncluttered and public seller shops must not expose owner personal details");
+assert.ok(styleCss.includes("color-mix(in srgb,var(--accent) 42%,var(--line))") && styleCss.includes(".footer-tagline") && styleCss.includes(".card .sold-by a"), "Footer must use the header accent and seller brand links must remain accessible above product-card links");
 assert.ok(/infinite:\s*\{\s*label:\s*"Join The DO",\s*price:\s*49,\s*lifetime:\s*true/.test(worker) && worker.includes('existing?.membership_level === "infinite"'), "Join The DO must be a ₹49 lifetime plan that never expires");
 assert.ok(frontApp.includes('"/api/order/pay"')||readFileSync("store.js","utf8").includes('"/api/order/pay"'), "Store front must submit UTR to the order payment API");
+assert.ok(worker.includes('path === "/api/order/cancel"') && worker.includes("async function cancelStoreOrder"), "Worker must expose a customer order cancellation endpoint");
+assert.ok(worker.includes("substr(customer_phone, -4) = ?") && worker.includes("payment_reference IS NULL") && worker.includes("stock_released_at IS NULL"), "Cancellation must verify checkout phone digits and release unpaid stock only once");
+assert.ok(worker.includes("substr(customer_phone, -4) = ?") && worker.includes("payment_reference IS NULL") && worker.includes("stock_released_at IS NULL"), "Cancellation must verify phone digits and only release unpaid stock once");
+assert.ok(readFileSync("store.js","utf8").includes('"/api/order/cancel"'), "Store client must call the cancellation endpoint");
+assert.ok(frontApp.includes('id="cancelForm"') && frontApp.includes('id="cancelPhoneLast4"'), "Order tracking must offer an ownership-verified cancellation form");
+assert.ok(worker.includes('path === "/api/careers/apply"') && worker.includes("RESEND_API_KEY") && worker.includes("career-application"), "Careers applications must be server-validated, rate-limited and sent through a secret-backed email provider");
+assert.ok(frontApp.includes('["#/careers", "Careers"') && frontApp.includes('id="careerForm"') && frontApp.includes("age_confirmed"), "DO Careers must be linked and require an adult applicant confirmation");
+assert.ok(front.includes('mailto:desiofficials@gmail.com?subject=Contact%20Desi%20Officials') && front.includes('href="#/careers"'), "Footer must provide email contact and Careers");
+assert.ok(worker.includes("doiSiteKnowledge") && worker.includes("dynamicSitemap(env)") && worker.includes("sitemapUrls"), "DOI must build public knowledge from the live DO sitemap");
+assert.ok(worker.includes("DOI") && worker.includes("doiProductSearch"), "DOI must use the DOI identity and live product search");
+assert.ok(readFileSync("worker.js","utf8").includes('from "./dai/engine.mjs"') && worker.includes("answerDOIQuestion"), "DOI must route chat through its independent local reasoning engine");
+assert.ok(!worker.includes("api.openai.com") && !worker.includes("env.AI?.run") && !worker.includes("DOI_API_KEY"), "DOI public chat must not depend on an external AI API");
+assert.ok(frontApp.includes("page:location.pathname+(location.hash||\"/\")"), "DOI must send the current public site location as context");
+assert.ok(front.includes("Desi Officials") && front.includes("Owned by Rakesh Kumar Sunda"), "Public footer must retain the approved DO brand and owner credit");
+assert.ok(readFileSync("admin/index.html","utf8").includes('id="quickAddProduct"') && readFileSync("admin/index.html","utf8").includes('activateTab("products").then(resetProduct)'), "Authorised DO Control Room must provide a one-tap official product listing shortcut");
+assert.ok(readFileSync("admin/index.html","utf8").includes('name="back_image_url"') && readFileSync("admin/index.html","utf8").includes("f.elements.back_image_url.value"), "Admin product editor must save and reload optional back product images");
+assert.ok(readFileSync("admin/index.html","utf8").includes("Rakesh Sunda") && readFileSync("admin/index.html","utf8").includes("Founded &amp; owned by"), "DO Control Room footer must identify the founder and owner");
+const adminIndexSource=readFileSync("admin/index.html","utf8");
+assert.ok(adminIndexSource.includes('id="frontImageFile"') && adminIndexSource.includes('id="backImageFile"') && adminIndexSource.includes('"/api/admin/media"'), "Owner product editor must upload front and back photos directly");
+assert.ok(worker.includes('path === "/api/admin/media"') && worker.includes('requireAdmin(request, env)') && worker.includes('official-products/'), "Direct product photo uploads must be restricted to authenticated DO administrators and stored in the official product namespace");
+assert.ok(worker.includes("back_image_url,") && worker.includes("backImageUrl || null"), "Owner product create and update handlers must persist back image URLs");
+
+assert.ok(adminSource.includes('data-tab="customers"') && adminSource.includes('id="customerSearch"') && adminSource.includes("/api/admin/customers"), "Control Room must include a searchable private DO customer directory");
+assert.ok(readFileSync("admin/index.html","utf8").includes('name="back_image_url"') && readFileSync("admin/index.html","utf8").includes('f.elements.back_image_url.value'), "Official product editor must support front and back images");
+assert.ok(worker.includes("body.refund_confirmed !== true") && worker.includes("sendDOEmail(env") && worker.includes("DO order cancellation"), "Paid-order cancellation must require explicit refund handling and customer unpaid cancellations notify DO when email is configured");
 assert.ok(existsSync("store/index.html") && readFileSync("store/index.html","utf8").includes('location.replace("/"'), "Old /store/ links must redirect to the homepage");
 console.log("PASS store front: homepage, themed menu without classic store, DO logo, ₹49 Join The DO plan, UPI payment API, /store/ redirect");
 console.log("PASS selector regression across storefront, membership and asset scripts");
@@ -190,7 +220,7 @@ try {
       { id:"do-002", name:"Joggers", code:"DO-002", price:9999, status:"live", sizes:["S","M","L","XL","XXL"], images:["assets/images/4.png"] },
       { id:"do-003", name:"Signature Hoodie", code:"DO-003", price:11999, status:"live", sizes:["S","M","L","XL","XXL"], images:["assets/images/5.png"] }
     ]) });
-    if (url.pathname === "/api/membership/plans") return route.fulfill({ status:200, contentType:"application/json", body:JSON.stringify({ plans:{m1:{label:"Monthly",price:99},m6:{label:"Six months",price:499},m12:{label:"Annual",price:899}} }) });
+    if (url.pathname === "/api/membership/plans") return route.fulfill({ status:200, contentType:"application/json", body:JSON.stringify({ plans:{m1:{label:"Monthly",price:99},m6:{label:"Six months",price:499},m12:{label:"Annual",price:999}} }) });
     return route.fulfill({ status:200, contentType:"application/json", body:JSON.stringify({authenticated:false,user:null}) });
   });
   await page.goto("http://127.0.0.1:" + server.address().port + "/classic/", { waitUntil:"networkidle" });
@@ -374,6 +404,7 @@ try {
   await page.locator("#sizeFilter").selectOption("all");
   await page.waitForFunction(() => !new URLSearchParams(location.hash.split("?")[1] || "").has("size"));
 
+  console.log("STOREFRONT HTTP ERRORS:", JSON.stringify(httpErrors));
   assert.deepEqual(consoleErrors, [], "The storefront must not write browser console errors");
   console.log("PASS headless storefront: products, size selection, cart, header/dock controls, account and dialog close controls, Unique DO fallback and samples, no page or console errors");
 } finally {
@@ -401,7 +432,7 @@ assert.ok(paymentMigration.includes("stock_reservation_guard: Not enough stock")
 assert.ok(worker.includes("payment_reference IS NULL") && worker.includes("datetime(created_at, '+' || COALESCE(hold_minutes, 1440) || ' minutes') < datetime(?)"),"Expiry must target only stale orders without a submitted UTR using each order's stored hold");
 assert.ok(worker.includes("async scheduled(") && worker.includes("expireStaleStoreOrders"),"Worker scheduled handler must run order expiry");
 assert.ok(worker.includes("order_status === \"cancelled\"") && worker.includes("Only active orders with a submitted UTR can be verified"),"Cancelled orders must not be verified");
-assert.ok(worker.includes("paid order can only be cancelled with an explicit refund note"),"Paid-order cancellation must require a refund note");
+assert.ok(worker.includes("body.refund_confirmed !== true") && worker.includes("refundNote.length < 5"),"Paid-order cancellation must require explicit refund handling and a refund note");
 assert.ok(worker.includes("verified_by = ?") && worker.includes("decided_at = ?") && worker.includes("reject_reason"),"Admin decision audit fields must be written");
 assert.ok(worker.includes("normalizeUPIReference") && worker.includes("/^\\d{12}$/"),"Store and membership must share the 12-digit UTR validator");
 assert.ok(worker.includes("payment_references") && paymentMigration.includes("utr TEXT PRIMARY KEY"),"Store and membership UTRs must share a unique reference registry");
@@ -452,8 +483,7 @@ assert.equal(previewDb.database_id, migrationDb?.database_id, "Preview binding a
 assert.equal(previewDb.database_name, migrationDb?.database_name, "Preview binding and migration config database names must match");
 assert.equal(migrationDb?.migrations_dir, "migrations", "Preview migration directory must be explicit");
 const mediaBinding = config.r2_buckets?.find(bucket => bucket.binding === "DO_MEDIA");
-assert.equal(mediaBinding?.bucket_name, "do-product-media", "Production seller media must use the production R2 bucket");
-assert.equal(mediaBinding?.preview_bucket_name, "do-product-media-test", "Local Preview seller media must use the test bucket");
+assert.equal(mediaBinding, undefined, "Deployment must not require an unprovisioned optional R2 bucket");
 assert.ok(config.assets?.run_worker_first?.includes("/media/*"), "Seller media URLs must be served through the Worker");
 const previewWorkflow = readFileSync(".github/workflows/apply-preview-d1-migrations.yml", "utf8");
 assert.ok(previewWorkflow.includes("APPLY PREVIEW MIGRATIONS") && previewWorkflow.includes("do-improvements") && previewWorkflow.includes("wrangler.preview-migrations.jsonc") && previewWorkflow.includes("do-desiofficials-test"), "Manual migration workflow must be hard-gated to Preview D1");
@@ -505,6 +535,19 @@ assert.ok(["desert", "editorial", "arcade", "botanical"].every(id => readFileSyn
 assert.ok(!readFileSync("admin.html", "utf8").includes("commission_pct??10") && readFileSync("admin.html", "utf8").includes("Approve · 5%"), "Admin seller approval must use the fixed five percent commission");
 assert.ok(readFileSync("studio.js","utf8").includes('location.replace("/admin/?next=studio")'), "Studio must also check admin role in the browser");
 assert.ok(worker.includes('MEMBER_ID_PREFIX = "DO2026-"') && worker.includes("do_sequences") && worker.includes("member_id_history"), "DO IDs must be sequential DO2026-N with history kept");
+const publicShopStart = worker.indexOf("async function publicShop");
+const publicShopEnd = worker.indexOf("async function handleSellerRoute", publicShopStart);
+const publicShopBlock = worker.slice(publicShopStart, publicShopEnd);
+assert.ok(publicShopStart >= 0 && publicShopEnd > publicShopStart, "Public shop handler must remain independently auditable");
+assert.ok(publicShopBlock.includes("SELECT id, shop_name, shop_slug, city, category, about, decided_at, created_at FROM sellers"), "Public shop query must select only storefront-safe seller fields");
+for (const privateField of ["seller.phone", "seller.pincode", "seller.upi_id", "seller.gstin", "seller.admin_note", "seller.customer_id"]) {
+  assert.ok(!publicShopBlock.includes(privateField), "Public shop response must never expose private seller field " + privateField);
+}
+assert.ok(publicShopBlock.includes("status = 'approved'") && publicShopBlock.includes("plan.active"), "Public shops must require approval and an active seller plan");
+const sellerRouteStart = worker.indexOf("async function handleSellerRoute");
+const sellerRouteBlock = worker.slice(sellerRouteStart, worker.indexOf("async function", sellerRouteStart + 20));
+assert.ok(sellerRouteBlock.includes("requireCustomer(request, env)") && sellerRouteBlock.includes("auth.user.customerId"), "Seller profile and business details must remain behind authenticated customer ownership checks");
+
 for (const f of ["seller.html", "seller.js", "seller.css", "img/unique-do.webp", "img/unique-do-poster.webp", "migrations/0007_do_ids_and_sellers.sql", "migrations/0008_seller_plans_terms.sql", "migrations/0009_seller_commission_five_percent.sql", "migrations/0010_product_back_image.sql", "migrations/0011_razorpay_checkout.sql", "terms.html", "img/do-upi-qr.webp"]) assert.ok(existsSync(f), "Missing " + f);
 {
   const w = readFileSync("worker.js", "utf8");
@@ -515,7 +558,7 @@ for (const f of ["seller.html", "seller.js", "seller.css", "img/unique-do.webp",
   assert.ok(w.includes("UPDATE sellers SET commission_pct = 5"), "Existing seller commissions must be normalized to 5 percent");
   assert.ok(w.includes("api\\/shops") && w.includes("TERMS_REQUIRED_ERROR"), "Seller shops and terms enforcement must exist");
   for (const f of ["store.js", "membership.js", "seller.js"]) assert.ok(readFileSync(f, "utf8").includes("accept_terms"), f + " must send accept_terms");
-  assert.ok(readFileSync("terms.html", "utf8").includes("Rakesh Kumar"), "Terms must name the owner");
+  assert.ok(!worker.includes('owner: "Rakesh Kumar"'), "Terms API must not expose a personal owner name");
 }
 assert.ok(frontApp.includes('img src="/assets/images/7.gif"') && frontApp.includes("data-do-jacket") && readFileSync("store.js","utf8").includes('"/api/bids"'), "Unique DO stage must render the themed 7.gif directly");
 assert.ok(frontApp.includes('src="/assets/images/do-cover.png"') && !frontApp.includes("data-cover-slide") && !frontApp.includes("bindHomeCarousel"), "Homepage must use one static DO cover image without the old carousel");
@@ -523,6 +566,23 @@ assert.ok(existsSync("assets/images/do-cover.png"), "The single DO cover image m
 assert.ok(readFileSync("styles.css","utf8").includes(".do-cover .cover-art img") && readFileSync("styles.css","utf8").includes("aspect-ratio:16 / 9") && readFileSync("styles.css","utf8").includes("do-cover-drift"), "DO cover must be responsive with a subtle motion effect");
 assert.ok(worker.includes('"/api/admin/sellers"') && adminSource.includes("loadSellers") && readFileSync("admin/index.html","utf8").includes("loadSellers"), "Admin panels must review sellers and listings");
 assert.ok(readFileSync("seller.html","utf8").includes('src="/seller.js"') || readFileSync("seller.html","utf8").includes('src="seller.js"'), "Seller hub must load seller.js");
+
+/* Read-only DO business intelligence module. */
+assert.ok(worker.includes("async function adminIntelligence(env)") && worker.includes('path === "/api/admin/intelligence"'), "Admin intelligence API must exist behind the admin route guard");
+assert.ok(worker.includes("payment_status = 'paid'") && worker.includes("order_status <> 'cancelled'") && worker.includes("FROM product_inventory"), "Intelligence must count verified non-cancelled revenue and recorded stock only");
+assert.ok(readFileSync("admin/index.html", "utf8").includes('data-tab="intelligence"') && readFileSync("admin/index.html", "utf8").includes('id="intelligence"'), "Control Room must expose the Intelligence section");
+assert.ok(readFileSync("admin/index.html", "utf8").includes('/admin/intelligence.js'), "Control Room must load the intelligence interface");
+assert.ok(readFileSync("admin/intelligence.js", "utf8").includes("/api/admin/intelligence") && readFileSync("admin/intelligence.js", "utf8").includes('credentials: "same-origin"'), "Intelligence client must request the protected same-origin API");
+console.log("PASS DO Intelligence: verified revenue, 14-day sales trend, top products and inventory signals");
+
+/* Clean storefront URL and live SEO safeguards. */
+for (const route of ["/products/*", "/s/*", "/category/*", "/sitemap.xml"]) {
+  assert.ok(config.assets?.run_worker_first?.includes(route), "Clean SEO route must run through Worker: " + route);
+}
+assert.ok(worker.includes("async function dynamicSitemap") && worker.includes('path === "/sitemap.xml"') && worker.includes("listProducts(env)"), "Sitemap must be generated from the public live catalogue");
+assert.ok(worker.includes('new URL("/index.html", url)') && worker.includes("dynamicSitemap"), "Worker must serve the storefront shell on clean routes");
+assert.ok(frontApp.includes('const productPath = p => "/products/"') && frontApp.includes('route[0] === "products"') && frontApp.includes('route[0] === "s"') && frontApp.includes('route[0] === "category"'), "Storefront must resolve clean product, seller and category URLs");
+assert.ok(frontApp.includes('"@type": "Product"') && frontApp.includes("priceCurrency") && frontApp.includes("INR") && frontApp.includes('link[rel="canonical"]'), "Product pages must update canonical metadata and Product structured data");
 
 /* Search discovery and canonical SEO safeguards. */
 const homepageHtml = readFileSync("index.html", "utf8");
@@ -532,7 +592,7 @@ assert.ok(homepageHtml.includes('<link rel="canonical" href="https://desiofficia
 assert.ok(homepageHtml.includes('"@type": "Organization"') && homepageHtml.includes('"@type": "WebSite"') && homepageHtml.includes('"sameAs"'), "Homepage must describe the official brand and website with structured data");
 assert.ok(homepageHtml.includes("DESI OFFICIALS (DO)") && homepageHtml.includes('name="description"'), "Homepage must have a clear branded title and description");
 assert.ok(robotsTxt.includes("Sitemap: https://desiofficials.com/sitemap.xml") && robotsTxt.includes("Disallow: /api/"), "Robots policy must publish the sitemap and exclude private API routes");
-for (const url of ["https://desiofficials.com/", "https://desiofficials.com/seller.html", "https://desiofficials.com/terms.html", "https://desiofficials.com/classic/"]) assert.ok(sitemapXml.includes("<loc>" + url + "</loc>"), "XML sitemap must include " + url);
+for (const url of ["https://desiofficials.com/", "https://desiofficials.com/founder.html", "https://desiofficials.com/seller.html", "https://desiofficials.com/terms.html", "https://desiofficials.com/support.html"]) assert.ok(sitemapXml.includes("<loc>" + url + "</loc>"), "XML sitemap must include " + url);
 assert.ok(!sitemapXml.includes("sitemap.html"), "XML sitemap must not advertise the retired human-readable sitemap route");
 assert.ok(sellMetaCheck(), "Seller Hub must declare its canonical URL");
 

@@ -1,34 +1,65 @@
 import assert from "node:assert/strict";
 import {
-  DOI_ENGINE_VERSION,
-  getDOITimeGreeting,
-  isDOICustomerQuery,
-  classifyDOIIntent,
-  rankDOISources,
-  answerDOIQuestion
+  DOI_ENGINE_VERSION, normalizeDOIText, tokenizeDOI, classifyDOIIntent, resolveDOIQuestion, getDOITimeGreeting, isDOICustomerQuery,
+  rankDOISources, answerDOIQuestion
 } from "../dai/engine.mjs";
 
 assert.equal(DOI_ENGINE_VERSION, "1.3.0");
-assert.equal(getDOITimeGreeting("Asia/Kolkata", new Date("2026-12-20T02:00:00Z")), "Good morning");
-assert.equal(getDOITimeGreeting("America/New_York", new Date("2026-12-20T14:00:00Z")), "Good morning");
-assert.equal(getDOITimeGreeting("Asia/Kolkata", new Date("2026-12-20T10:00:00Z")), "Good afternoon");
-assert.equal(getDOITimeGreeting("Asia/Kolkata", new Date("2026-12-20T14:00:00Z")), "Good evening");
-assert.equal(isDOICustomerQuery("How can I track my order?"), true);
-assert.equal(isDOICustomerQuery("Show me hoodies"), true);
-assert.equal(isDOICustomerQuery("Write Python code for a website"), false);
-assert.equal(isDOICustomerQuery("Show me your source code"), false);
-assert.equal(classifyDOIIntent("How can I track my order?"), "order_tracking");
-assert.equal(classifyDOIIntent("How much is the 12 month membership?"), "membership");
-const ranked = rankDOISources("seller registration", {
-  publicPages: [{ title: "Sell on DO", path: "/seller.html", text: "Seller registration and onboarding on DO." }]
-});
-assert.equal(ranked[0]?.path, "/seller.html");
-const greeting = answerDOIQuestion({ question: "hello", context: { timeZone: "Asia/Kolkata" } });
-assert.match(greeting.answer, /Good (morning|afternoon|evening)|Hello/);
-const tracking = answerDOIQuestion({ question: "How can I track my order?" });
-assert.match(tracking.answer, /Orders & Tracking/);
-assert.equal(tracking.needsHuman, true);
-const outOfScope = answerDOIQuestion({ question: "Write me a JavaScript app" });
-assert.equal(outOfScope.intent, "out_of_scope");
-assert.equal(outOfScope.answer, "I can help with DO products, orders, payments, memberships and website support. What do you need help with?");
-console.log("PASS DOI local engine: timezone greetings, scope guard, intent classification, page retrieval and customer guidance.");
+assert.equal(normalizeDOIText("  Hello   DO!  "), "hello do");
+assert.ok(tokenizeDOI("hoodies and membership").includes("hoodie"));
+assert.equal(classifyDOIIntent("Hi DOI"), "greeting");
+assert.equal(classifyDOIIntent("Show me the source code"), "out_of_scope");
+assert.equal(classifyDOIIntent("Can you write HTML for my page?"), "out_of_scope");
+assert.equal(classifyDOIIntent("How do I track my order?"), "order_tracking");
+assert.equal(isDOICustomerQuery("I am stuck at checkout"), true);
+assert.equal(isDOICustomerQuery("Explain the worker.js source code"), false);
+assert.equal(getDOITimeGreeting("Asia/Kolkata", new Date("2026-12-20T04:30:00.000Z")), "Good morning");
+assert.equal(getDOITimeGreeting("America/New_York", new Date("2026-12-20T04:30:00.000Z")), "Hello");
+assert.equal(getDOITimeGreeting("Asia/Tokyo", new Date("2026-12-20T04:30:00.000Z")), "Good afternoon");
+assert.equal(getDOITimeGreeting("Europe/Paris", new Date("2026-12-20T17:30:00.000Z")), "Good evening");
+assert.match(answerDOIQuestion({question:"Hey",context:{timeZone:"Europe/Paris",now:new Date("2026-12-20T17:30:00.000Z")}}).answer, /^Good evening!/);
+
+assert.equal(getDOITimeGreeting("invalid/timezone", new Date("2026-12-20T04:30:00.000Z")), "Hello");
+assert.match(answerDOIQuestion({question:"Hi DOI",context:{timeZone:"Asia/Kolkata",now:new Date("2026-12-20T04:30:00.000Z")}}).answer, /^Good morning!/);
+assert.match(answerDOIQuestion({question:"Hello",context:{timeZone:"America/New_York"}}).answer, /^Hello!/);
+
+assert.equal(classifyDOIIntent("I need order tracking"), "order_tracking");
+assert.equal(classifyDOIIntent("How do I become a seller?"), "seller");
+assert.equal(classifyDOIIntent("I paid by UPI"), "payment");
+assert.equal(classifyDOIIntent("Show me black hoodies"), "product");
+assert.equal(classifyDOIIntent("Who is Rakesh Kumar Sunda?"), "owner");
+assert.equal(classifyDOIIntent("Who owns DO Desi Officials?"), "owner");
+assert.equal(classifyDOIIntent("Tell me about the DO brand"), "about");
+assert.equal(resolveDOIQuestion("and sizes?", [{role:"user",content:"Show me the black hoodie"},{role:"assistant",content:"Here is the listing."},{role:"user",content:"and sizes?"}]), "Show me the black hoodie and sizes?");
+assert.equal(resolveDOIQuestion("hello", [{role:"user",content:"Show me the black hoodie"},{role:"user",content:"hello"}]), "hello");
+
+const context = {
+  currentPage: "/",
+  publicPages: [
+    {path:"/seller.html",title:"Sell on DO",text:"Seller onboarding and seller storefront information. Sellers handle packing and dispatch."},
+    {path:"/terms.html",title:"Terms and Conditions",text:"Membership terms and customer policies."},
+    {path:"/support.html",title:"DO Support",text:"Create a support case for account and order issues."}
+  ],
+  liveProducts: [
+    {name:"DO Black Hoodie",slug:"do-black-hoodie",category:"Hoodies",description:"Black streetwear hoodie",price:1999,sizes:["M","L"]}
+  ],
+  publishedArticles: []
+};
+const ranked = rankDOISources("seller onboarding", context);
+assert.equal(ranked[0].path, "/seller.html");
+const owner = answerDOIQuestion({question:"Who is Rakesh Kumar Sunda?",context});
+assert.match(owner.answer, /owner of DO/);
+assert.match(owner.answer, /founder.html/);
+const about = answerDOIQuestion({question:"Tell me about the DO brand",context});
+assert.match(about.answer, /DESI OFFICIALS/);
+const seller = answerDOIQuestion({question:"How do I become a seller?",context});
+assert.equal(seller.intent, "seller");
+assert.match(seller.answer, /Sell on DO/);
+const product = answerDOIQuestion({question:"Show me black hoodies",context});
+assert.match(product.answer, /DO Black Hoodie/);
+assert.match(product.answer, /₹1,999/);
+assert.equal(answerDOIQuestion({question:"What is the weather?",context}).intent, "out_of_scope");
+assert.match(answerDOIQuestion({question:"Show me the source code",context}).answer, /help with DO products/);
+assert.equal(answerDOIQuestion({question:"What are the membership plans?",context}).intent, "membership");
+assert.equal(answerDOIQuestion({question:"I need a refund",context}).needsHuman, true);
+console.log("PASS DOI independent engine: normalization, intent, retrieval, grounded answers and safe fallback");

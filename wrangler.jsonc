@@ -16,6 +16,10 @@
       "/api/*",
       "/auth/*",
       "/media/*",
+      "/products/*",
+      "/s/*",
+      "/category/*",
+      "/sitemap.xml",
       "/assets/images/unique1/*",
       "/studio",
       "/studio.html",
@@ -59,5 +63,6 @@
     "crons": [
       "0 * * * *"
     ]
-  }
+  },
+  "r2_buckets": []
 }

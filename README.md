@@ -7,6 +7,8 @@ The DO storefront is a Cloudflare Worker with static assets, a D1 database, Goog
 - `index.html` — storefront and customer shopping experience
 - `admin.html` — administrator control room
 - `worker.js` — Worker API, authentication, product and order routes
+- `dai/engine.mjs` — independent, provider-free DOI language and public-knowledge engine
+- `dai/core.js` — permission policy foundation for future authenticated DOI tools
 - `assets/images/` — product and brand imagery
 - `assets/css/` and `assets/js/` — storefront experience layers
 - `migrations/` — ordered D1 schema and payment migrations (0001–0010)
@@ -68,8 +70,15 @@ Configure runtime values in Cloudflare, not in browser code:
 - Variables: `GOOGLE_CLIENT_ID`, `PAYEE_NAME`, `UPI_PAYEE_NAME`
 - Secrets: `GOOGLE_CLIENT_SECRET`, `SESSION_SECRET`, `UPI_ID`, `ADMIN_EMAILS` (comma-separated administrator emails)
 - Optional Turnstile: `TURNSTILE_SECRET` secret plus `TURNSTILE_SITE_KEY` variable.
+- Optional email delivery: `RESEND_API_KEY` secret and `RESEND_FROM_EMAIL` variable. The sender must be a domain/address verified in Resend.
 
-Preview variables and secrets are configured separately from Production. Keep OAuth credentials and session secrets out of Git.
+Preview variables and secrets are configured separately from Production. Keep OAuth credentials, session secrets and email API keys out of Git.
+
+### Careers and email notifications
+
+The DO Careers form accepts applications only from people aged 18 or older, validates the submitted fields on the Worker, limits repeated submissions and sends the application to `desiofficials@gmail.com`. It does not store uploaded documents or ask for identity/financial documents. The form will remain unavailable until the email provider is configured.
+
+The same optional email integration notifies the DO inbox when a customer cancels an unpaid order. The order cancellation itself still works if email delivery is not configured, but the email notification will not be sent. Set `RESEND_API_KEY` as a Cloudflare Worker **Secret** (never as a public variable), and set `RESEND_FROM_EMAIL` to a sender address/domain that Resend has verified. DNS records alone do not create an API key or prove that the sender is verified. Configure Preview and Production separately.
 
 ## Orders and payment methods
 

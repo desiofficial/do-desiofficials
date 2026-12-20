@@ -73,7 +73,7 @@ export function isDOICustomerQuery(value) {
   // DOI is a customer-facing guide, not a coding, site-admin or content-generation assistant.
   const excluded = /\b(source\s*code|codebase|programming|developer|development|web\s*development|html|css|javascript|typescript|python|sql|api endpoint|backend|frontend|github|repository|repo|git commit|worker\.js|wrangler|database schema|write code|generate code|debug|debugging|fix code|deploy code|website code|page copy|copywriting|rewrite (?:the )?(?:page|website)|clone (?:the )?(?:site|website)|scrape (?:the )?(?:site|website)|admin panel code)\b/i;
   if (excluded.test(q)) return false;
-  return /\b(hi|hello|hey|namaste|namaskar|thanks|thank you|bye|goodbye|rakesh|owner|founder|desi officials|what is do|about do|brand|company|platform|marketplace|where can i|how do i|product|hoodie|hoodies|tee|tees|t-shirt|shirt|jacket|jogger|trouser|clothing|apparel|shop|order|track|tracking|payment|upi|refund|cancel|return|exchange|delivery|shipping|seller|membership|account|login|profile|address|phone|email|support|help|contact|career|job|theme|size|price|stock|availability|checkout|cart|purchase|buy|website|menu|navigate|how to|where do i|stuck|not working|issue|problem|complaint|policy|terms|privacy|condition|wrong|failed|unable|cannot|cant|missing|late|received|placed|apply|register|join|change|update|forgot|reset|otp|password)\b|नमस्ते|नमस्कार|धन्यवाद|ऑर्डर|पेमेंट|मदद|सहायता|खरीद|कीमत|प्रोडक्ट|डिलीवरी|लॉगिन|सदस्यता/i.test(q);
+  return /\b(hi|hello|hey|namaste|namaskar|thanks|thank you|bye|goodbye|rakesh|owner|founder|desi officials|what is do|about do|brand|company|platform|marketplace|where can i|how do i|product|shop|hoodie|hoodies|tee|tees|t.?shirt|t.?shirts|jacket|jackets|shirt|shirts|jogger|joggers|trouser|trousers|pant|pants|catalog|catalogue|colour|color|product|order|track|tracking|payment|upi|refund|cancel|return|exchange|delivery|shipping|seller|membership|account|login|profile|address|phone|email|support|help|contact|career|job|theme|size|price|stock|availability|checkout|cart|purchase|buy|website|menu|navigate|how to|where do i|stuck|not working|issue|problem|complaint|policy|terms|privacy|condition|wrong|failed|unable|cannot|cant|missing|late|received|placed|apply|register|join|change|update|forgot|reset|otp|password)\b|नमस्ते|नमस्कार|धन्यवाद|ऑर्डर|पेमेंट|मदद|सहायता|खरीद|कीमत|प्रोडक्ट|डिलीवरी|लॉगिन|सदस्यता/i.test(q);
 }
 
 export function classifyDOIIntent(value) {
@@ -188,7 +188,7 @@ function makeAnswer(intent, context, ranked) {
     confidence: 1, needsHuman: false
   };
   if (intent === "greeting") {
-    const timeGreeting = getDOITimeGreeting(context.timeZone || "UTC");
+    const timeGreeting = getDOITimeGreeting(context.timeZone || "UTC", context.now instanceof Date ? context.now : new Date());
     const nightNote = timeGreeting === "Hello" ? " I hope you're having a peaceful night." : "";
     return {
       answer: timeGreeting + "! I’m DOI, your DO assistant. Need help with a product, order, payment or membership?",
@@ -204,13 +204,13 @@ function makeAnswer(intent, context, ranked) {
     sources: [], confidence: 1, needsHuman: false
   };
   if (intent === "owner") return {
-    answer: "Rakesh Kumar Sunda is the owner of DO — DESI OFFICIALS. Read the [owner profile](https://desiofficials.com/).",
-    sources: [{title:"Rakesh Kumar Sunda — Owner of DESI OFFICIALS",url:"https://desiofficials.com/",type:"page"},{title:"DO — DESI OFFICIALS",url:"https://desiofficials.com/",type:"page"}],
+    answer: "Rakesh Kumar Sunda is the owner of DO — DESI OFFICIALS. Read the [owner profile](https://desiofficials.com/founder.html).",
+    sources: [{title:"Rakesh Kumar Sunda — Owner of DESI OFFICIALS",url:"https://desiofficials.com/founder.html",type:"page"},{title:"DO — DESI OFFICIALS",url:"https://desiofficials.com/",type:"page"}],
     confidence: 1, needsHuman: false
   };
   if (intent === "about") return {
     answer: "DO means DESI OFFICIALS — an independent fashion and lifestyle brand from Jaipur. Explore the [DO website](https://desiofficials.com/).",
-    sources: [{title:"DO — DESI OFFICIALS",url:"https://desiofficials.com/",type:"page"},{title:"Owner profile",url:"https://desiofficials.com/",type:"page"}],
+    sources: [{title:"DO — DESI OFFICIALS",url:"https://desiofficials.com/",type:"page"},{title:"Owner profile",url:"https://desiofficials.com/founder.html",type:"page"}],
     confidence: 0.98, needsHuman: false
   };
   if (intent === "membership") return {

@@ -6,6 +6,13 @@
   "use strict";
 
   const SIZES = ["XS", "S", "M", "L", "XL", "XXL", "One Size"];
+
+  // Bound startup requests so a slow API cannot leave the storefront loading forever.
+  function fetchWithTimeout(url, options = {}, timeoutMs = 10000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    return fetch(url, { ...options, signal: controller.signal }).finally(() => clearTimeout(timer));
+  }
   const KEY = { catalog: "do-pb-catalog-v3", user: "do-pb-user", layout: "do-pb-layout", viewed: "do-pb-viewed", cart: "do-pb-cart-v1", theme: "do-pb-theme", address: "do-pb-address", orders: "do-pb-orders", saved: "do-pb-saved" };
   const FAR_FUTURE_YEARS = 10;
   const THEME_IDS = new Set(["frequency","studio","jaipur","chrome","diwali","monsoon","holi","concrete","nightmarket","rose","ocean","forest","lavender","ember","arctic","cobalt","cocoa","sand","cyber","ruby","jade"]);
@@ -75,7 +82,7 @@
   async function detect() {
     if (mode) return mode;
     try {
-      const r = await fetch("/api/products", { headers: { accept: "application/json" }, credentials: "same-origin" });
+      const r = await fetchWithTimeout("/api/products", { headers: { accept: "application/json" }, credentials: "same-origin" }, 10000);
       const ct = r.headers.get("content-type") || "";
       if (r.ok && ct.includes("json")) {
         const data = await r.json();
@@ -186,6 +193,21 @@
       try { const r = await fetch("/api/order/" + encodeURIComponent(id)); if (r.ok) { const d = await r.json(); const merged = { ...(o || {}), id, status: d.status, payment_status: d.payment_status, ts: d.ts || o?.ts, hold_minutes: d.hold_minutes, expires_at: d.expires_at }; if (o) this.putOrder(merged); return merged; } } catch { }
       return o;
     },
+    async cancelOrder(id, phoneLast4) {
+      await detect();
+      if (mode !== "live") throw new Error("Order cancellation is available for live orders only.");
+      const r = await fetch("/api/order/cancel", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id, phone_last4: phoneLast4 })
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || "Could not cancel this order.");
+      const o = this.localOrder(id);
+      if (o) this.putOrder({ ...o, status: "cancelled", payment_status: "pending" });
+      return d;
+    },
     /* Submit the 12-digit UPI reference (UTR) for verification by the DO team. */
     async submitPayment(id, data) {
       await detect();
@@ -244,7 +266,7 @@
     async me() {
       await detect();
       if (mode === "demo") return read(KEY.user, null);
-      try { const r = await fetch("/api/me", { credentials: "same-origin" }); if (!r.ok) return null; const d = await r.json(); return d.authenticated ? d.user : null; } catch { return null; }
+      try { const r = await fetchWithTimeout("/api/me", { credentials: "same-origin" }, 8000); if (!r.ok) return null; const d = await r.json(); return d.authenticated ? d.user : null; } catch { return null; }
     },
     /* Live: Google sign-in opens in a pop-up (the Worker returns it to /#account); we watch /api/me
        until the session cookie is set, then close the pop-up. Falls back to a full-page redirect. */
@@ -295,7 +317,7 @@
     async plans() {
       await detect();
       // Same plans and prices as MEMBERSHIP_PLANS in worker.js.
-      const fallback = { infinite: { label: "Join The DO", price: 49, lifetime: true }, m1: { label: "1 Month", price: 99, days: 30 }, m6: { label: "6 Months", price: 499, days: 183 }, m12: { label: "12 Months", price: 899, days: 365 } };
+      const fallback = { infinite: { label: "Join The DO", price: 49, lifetime: true }, m1: { label: "1 Month", price: 99, days: 30 }, m6: { label: "6 Months", price: 499, days: 183 }, m12: { label: "12 Months", price: 999, days: 365 } };
       if (mode === "demo") return fallback;
       try { const r = await fetch("/api/membership/plans"); const d = await r.json(); return d.plans || fallback; } catch { return fallback; }
     },
