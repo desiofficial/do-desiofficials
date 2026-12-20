@@ -11,6 +11,9 @@ assert.equal(classifyDOIIntent("Hi DOI"), "greeting");
 assert.equal(getDOITimeGreeting("Asia/Kolkata", new Date("2026-12-20T04:30:00.000Z")), "Good morning");
 assert.equal(getDOITimeGreeting("America/New_York", new Date("2026-12-20T04:30:00.000Z")), "Hello");
 assert.equal(getDOITimeGreeting("Asia/Tokyo", new Date("2026-12-20T04:30:00.000Z")), "Good afternoon");
+assert.equal(getDOITimeGreeting("Europe/Paris", new Date("2026-12-20T17:30:00.000Z")), "Good evening");
+assert.match(answerDOIQuestion({question:"Hey",context:{timeZone:"Europe/Paris"}}).answer, /^Good evening!/);
+
 assert.equal(getDOITimeGreeting("invalid/timezone", new Date("2026-12-20T04:30:00.000Z")), "Hello");
 assert.match(answerDOIQuestion({question:"Hi DOI",context:{timeZone:"Asia/Kolkata"}}).answer, /^Good morning!/);
 assert.match(answerDOIQuestion({question:"Hello",context:{timeZone:"America/New_York"}}).answer, /^Hello!/);
