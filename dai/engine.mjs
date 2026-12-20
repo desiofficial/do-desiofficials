@@ -1,0 +1,331 @@
+/**
+ * DOI — Independent website intelligence engine.
+ *
+ * Deterministic, provider-free language understanding and retrieval.
+ * This module has no network, database, secret, or business-action access.
+ * It can only reason over public context explicitly supplied by the Worker.
+ */
+
+export const DOI_ENGINE_VERSION = "1.3.0";
+
+const STOP_WORDS = new Set([
+  "a","an","the","and","or","but","for","to","of","in","on","at","by","with",
+  "is","are","was","were","be","been","being","do","does","did","i","me","my",
+  "we","our","you","your","it","this","that","these","those","what","which",
+  "who","where","when","why","how","can","could","would","should","please",
+  "tell","show","find","search","about","from","have","has","had","want","need",
+  "any","some","there","here","get","getting","know","much","many","the",
+  "में","का","की","के","है","हैं","क्या","कैसे","कहाँ","मुझे","आप","और","एक"
+]);
+
+const SYNONYMS = Object.freeze({
+  hoodies:"hoodie", tees:"tee", shirts:"shirt", jackets:"jacket",
+  joggers:"jogger", trousers:"trouser", pants:"pant", products:"product",
+  prices:"price", costs:"cost", sellers:"seller", vendors:"seller",
+  delivery:"shipping", courier:"shipping", dispatch:"shipping",
+  orders:"order", tracking:"track", payments:"payment", refunds:"refund",
+  memberships:"membership", plans:"membership", careers:"career",
+  jobs:"career", returns:"return", exchanges:"exchange", founders:"founder", owners:"owner", proprietor:"owner", creators:"founder"
+});
+
+function safeText(value, limit = 4000) {
+  return String(value ?? "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, limit);
+}
+
+export function normalizeDOIText(value) {
+  return safeText(value, 3000).toLowerCase().normalize("NFKC")
+    .replace(/[’']/g, "'")
+    .replace(/[^\p{L}\p{N}\s₹.-]/gu, " ")
+    .replace(/\s+/g, " ").trim();
+}
+
+export function tokenizeDOI(value) {
+  const words = normalizeDOIText(value).match(/[\p{L}\p{N}₹.-]+/gu) || [];
+  return words
+    .filter(word => word.length > 1 && !STOP_WORDS.has(word))
+    .map(word => SYNONYMS[word] || word);
+}
+
+
+export function getDOITimeGreeting(timeZone = "UTC", now = new Date()) {
+  let hour = 0;
+  const readHour = zone => {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: zone, hour: "2-digit", hourCycle: "h23"
+    }).formatToParts(now);
+    return Number(parts.find(part => part.type === "hour")?.value);
+  };
+  try {
+    hour = readHour(typeof timeZone === "string" ? timeZone.slice(0, 80) : "UTC");
+    if (!Number.isFinite(hour)) hour = 0;
+  } catch {
+    hour = readHour("UTC");
+  }
+  if (hour >= 5 && hour < 12) return "Good morning";
+  if (hour >= 12 && hour < 17) return "Good afternoon";
+  if (hour >= 17 && hour < 21) return "Good evening";
+  return "Hello";
+}
+
+export function isDOICustomerQuery(value) {
+  const q = normalizeDOIText(value);
+  if (!q) return false;
+  // DOI is a customer-facing guide, not a coding, site-admin or content-generation assistant.
+  const excluded = /\b(source\s*code|codebase|programming|developer|development|web\s*development|html|css|javascript|typescript|python|sql|api endpoint|backend|frontend|github|repository|repo|git commit|worker\.js|wrangler|database schema|write code|generate code|debug|debugging|fix code|deploy code|website code|page copy|copywriting|rewrite (?:the )?(?:page|website)|clone (?:the )?(?:site|website)|scrape (?:the )?(?:site|website)|admin panel code)\b/i;
+  if (excluded.test(q)) return false;
+  return /\b(hi|hello|hey|namaste|namaskar|thanks|thank you|bye|goodbye|rakesh|owner|founder|desi officials|what is do|about do|brand|company|platform|marketplace|where can i|how do i|product|shop|order|track|tracking|payment|upi|refund|cancel|return|exchange|delivery|shipping|seller|membership|account|login|profile|address|phone|email|support|help|contact|career|job|theme|size|price|stock|availability|checkout|cart|purchase|buy|website|menu|navigate|how to|where do i|stuck|not working|issue|problem|complaint|policy|terms|privacy|condition|wrong|failed|unable|cannot|cant|missing|late|received|placed|apply|register|join|change|update|forgot|reset|otp|password)\b|नमस्ते|नमस्कार|धन्यवाद|ऑर्डर|पेमेंट|मदद|सहायता|खरीद|कीमत|प्रोडक्ट|डिलीवरी|लॉगिन|सदस्यता/i.test(q);
+}
+
+export function classifyDOIIntent(value) {
+  const q = normalizeDOIText(value);
+  if (!isDOICustomerQuery(q)) return "out_of_scope";
+  const has = (...patterns) => patterns.some(pattern => pattern.test(q));
+  if (!q) return "empty";
+  if (/(^|\s)(hi|hello|hey|namaste|namaskar)(\s|$)/.test(q) || /नमस्ते|नमस्कार|राम राम/.test(q)) return "greeting";
+  if (has(/\b(thanks?|thank you|thx)\b/, /धन्यवाद|शुक्रिया/)) return "gratitude";
+  if (has(/\b(goodbye|bye|see you)\b/, /अलविदा/)) return "goodbye";
+  if (has(/\b(track|tracking|order status|my order|where is my order)\b/, /ऑर्डर.*(कहाँ|स्थिति|ट्रैक)/)) return "order_tracking";
+  if (has(/\b(cancel|cancellation)\b/, /रद्द|कैंसिल/)) return "cancellation";
+  if (has(/\b(refund|money back)\b/, /रिफंड|पैसे वापस/)) return "refund";
+  if (has(/\b(return|exchange|replace|damaged|wrong item)\b/, /वापसी|बदलना/)) return "returns";
+  if (has(/\b(upi|utr|payment|paid|pay|qr|transaction)\b/, /पेमेंट|भुगतान|यूपीआई/)) return "payment";
+  if (has(/\b(shipping|delivery|courier|dispatch|shipment)\b/, /शिपिंग|डिलीवरी|कूरियर/)) return "shipping";
+  if (has(/\b(membership|member plan|join the do|subscription)\b/, /सदस्यता|मेंबरशिप/)) return "membership";
+  if (has(/\b(seller|sell on do|become a seller|vendor|storefront)\b/, /सेलर|दुकान खोल|स्टोर खोल/)) return "seller";
+  if (has(/\b(product|products|hoodies?|tees?|t.?shirts?|jackets?|shirts?|joggers?|trousers?|pants?|catalog|catalogue|stock|prices?|sizes?|colours?|colors?)\b/, /प्रोडक्ट|कपड़े|कीमत|साइज़/)) return "product";
+  if (has(/\b(account|login|log in|sign in|sign up|profile|google sign)\b/, /लॉगिन|अकाउंट/)) return "account";
+  if (has(/\b(theme|layout|style|palette|colour theme|color theme)\b/)) return "themes";
+  if (has(/\b(career|job|vacancy|work with do|collaborate)\b/)) return "careers";
+  if (has(/\b(unique do|one.of.one|unique collection)\b/)) return "unique_do";
+  if (has(/\b(contact|support|help|complaint|issue)\b/, /संपर्क|मदद|शिकायत/)) return "support";
+  if (has(/rakesh( kumar)? sunda|rakesh sunda|owner.*(do|desi officials)|(do|desi officials).*owner|owns?.*(do|desi officials)|(do|desi officials).*owns?|ownership.*(do|desi officials)|founder.*(do|desi officials)|(do|desi officials).*founder/i)) return "owner";
+  if (has(/\b(policy|policies|terms|conditions|privacy|rules)\b/, /नियम|शर्तें/)) return "policies";
+  if (has(/\b(what is do|about do|desi officials|who are you|brand|company|platform|marketplace)\b/, /डीओ क्या है|डो क्या है/)) return "about";
+  if (has(/\b(navigate|menu|where can i|where do i|how do i find|open page)\b/)) return "navigation";
+  return "unknown";
+}
+
+function documentSet(context = {}) {
+  const docs = [];
+  for (const page of Array.isArray(context.publicPages) ? context.publicPages : []) {
+    docs.push({
+      type: "page",
+      title: safeText(page.title || page.path || "DO website page", 160),
+      path: safeText(page.path || "/", 240),
+      text: safeText(page.text, 5000)
+    });
+  }
+  for (const article of Array.isArray(context.publishedArticles) ? context.publishedArticles : []) {
+    docs.push({
+      type: "article",
+      title: safeText(article.title || "DO article", 160),
+      path: article.slug ? "/articles/" + encodeURIComponent(String(article.slug).slice(0,100)) : "/",
+      text: safeText(article.content, 3000)
+    });
+  }
+  for (const product of Array.isArray(context.liveProducts) ? context.liveProducts : []) {
+    const slug = String(product.slug || "").slice(0,100);
+    docs.push({
+      type: "product",
+      title: safeText(product.name || "DO product", 160),
+      path: slug ? "/products/" + encodeURIComponent(slug) : "/shop",
+      text: safeText([
+        product.name, product.category, product.description, product.seller,
+        Array.isArray(product.sizes) ? product.sizes.join(" ") : "", product.price
+      ].join(" "), 1200),
+      product
+    });
+  }
+  return docs;
+}
+
+export function rankDOISources(question, context = {}, limit = 5) {
+  const query = normalizeDOIText(question);
+  const terms = [...new Set(tokenizeDOI(query))];
+  if (!terms.length) return [];
+  const docs = documentSet(context);
+  const ranked = docs.map(doc => {
+    const title = normalizeDOIText(doc.title);
+    const path = normalizeDOIText(doc.path.replace(/[\/_-]+/g, " "));
+    const body = normalizeDOIText(doc.text);
+    let score = 0;
+    let matched = 0;
+    for (const term of terms) {
+      let weight = 0;
+      if (title.includes(term)) weight += 5;
+      if (path.includes(term)) weight += 4;
+      if (body.includes(term)) weight += 1;
+      if (weight) matched++;
+      score += weight;
+    }
+    if (query.length > 4 && (title + " " + body).includes(query)) score += 8;
+    const coverage = matched / terms.length;
+    score = score * (0.65 + coverage * 0.7);
+    return { ...doc, score: Number(score.toFixed(2)), coverage };
+  }).filter(doc => doc.score > 0)
+    .sort((a,b) => b.score - a.score || a.title.localeCompare(b.title));
+  return ranked.slice(0, Math.max(1, Math.min(10, Number(limit) || 5)));
+}
+
+function sourceLink(doc) {
+  if (doc.type === "product") return "https://desiofficials.com" + doc.path;
+  if (doc.type === "article") return "https://desiofficials.com" + doc.path;
+  return "https://desiofficials.com" + (doc.path.startsWith("/") ? doc.path : "/" + doc.path);
+}
+
+function makeAnswer(intent, context, ranked) {
+  const pages = ranked.filter(item => item.type === "page" || item.type === "article");
+  const products = ranked.filter(item => item.type === "product");
+  const sources = ranked.slice(0,4).map(item => ({
+    title: item.title,
+    url: sourceLink(item),
+    type: item.type
+  }));
+
+  if (intent === "out_of_scope") return {
+    answer: "I can help with DO products, orders, payments, memberships and website support. What do you need help with?",
+    sources: [{title:"DO Support",url:"https://desiofficials.com/support.html",type:"page"}],
+    confidence: 1, needsHuman: false
+  };
+  if (intent === "greeting") {
+    const timeGreeting = getDOITimeGreeting(context.timeZone || "UTC");
+    const nightNote = timeGreeting === "Hello" ? " I hope you're having a peaceful night." : "";
+    return {
+      answer: timeGreeting + "! I’m DOI, your DO assistant. Need help with a product, order, payment or membership?",
+      sources: [], confidence: 1, needsHuman: false
+    };
+  }
+  if (intent === "gratitude") return {
+    answer: "You’re welcome! Anything else I can help with?",
+    sources: [], confidence: 1, needsHuman: false
+  };
+  if (intent === "goodbye") return {
+    answer: "Thanks for visiting DO — DESI OFFICIALS. You can open DOI again whenever you need help with the website.",
+    sources: [], confidence: 1, needsHuman: false
+  };
+  if (intent === "owner") return {
+    answer: "Rakesh Kumar Sunda is the owner of DO — DESI OFFICIALS. Read the [owner profile](https://desiofficials.com/founder.html).",
+    sources: [{title:"Rakesh Kumar Sunda — Owner of DESI OFFICIALS",url:"https://desiofficials.com/founder.html",type:"page"},{title:"DO — DESI OFFICIALS",url:"https://desiofficials.com/",type:"page"}],
+    confidence: 1, needsHuman: false
+  };
+  if (intent === "about") return {
+    answer: "DO means DESI OFFICIALS — an independent fashion and lifestyle brand from Jaipur. Explore the [DO website](https://desiofficials.com/).",
+    sources: [{title:"DO — DESI OFFICIALS",url:"https://desiofficials.com/",type:"page"},{title:"Owner profile",url:"https://desiofficials.com/founder.html",type:"page"}],
+    confidence: 0.98, needsHuman: false
+  };
+  if (intent === "membership") return {
+    answer: "Membership: ₹99 (1 month), ₹499 (6 months), or ₹999 (12 months). Open **Membership Plans** on the website to join.",
+    sources: [{title:"Membership Plans",url:"https://desiofficials.com/#/account/membership",type:"navigation"}],
+    confidence: 0.94, needsHuman: false
+  };
+  if (intent === "seller") return {
+    answer: "Open **Sell on DO** from the menu and follow the registration steps. Sellers handle their own packing and dispatch.",
+    sources: [{title:"Sell on DO",url:"https://desiofficials.com/seller.html",type:"page"}],
+    confidence: 0.9, needsHuman: false
+  };
+  if (intent === "shipping") return {
+    answer: "Open **Profile → Orders & Tracking** for your latest status. Sellers handle dispatch. If tracking is missing, [contact DO support](https://desiofficials.com/support.html).",
+    sources: [{title:"DO Support",url:"https://desiofficials.com/support.html",type:"page"}],
+    confidence: 0.9, needsHuman: false
+  };
+  if (intent === "payment") return {
+    answer: "Pay using the UPI instructions at checkout. If money was debited but your order hasn’t updated, don’t pay again. [Contact support](https://desiofficials.com/support.html) with your UTR.",
+    sources: [{title:"DO Support",url:"https://desiofficials.com/support.html",type:"page"}],
+    confidence: 0.9, needsHuman: true
+  };
+  if (intent === "order_tracking" || intent === "cancellation" || intent === "refund" || intent === "returns") return {
+    answer: intent === "order_tracking"
+      ? "Sign in, then open **Profile → Orders & Tracking**. If your order is missing, [contact support](https://desiofficials.com/support.html)."
+      : intent === "cancellation"
+        ? "Open **Profile → Orders & Tracking** and select your order. If Cancel isn’t available, [contact support](https://desiofficials.com/support.html). It’s not cancelled until confirmed."
+        : intent === "refund"
+          ? "Refunds need DO team review. [Submit a support request](https://desiofficials.com/support.html) with your order reference."
+          : "Check your order’s return terms, then [contact support](https://desiofficials.com/support.html) with the order reference.",
+    sources: [{title:"DO Support",url:"https://desiofficials.com/support.html",type:"page"}],
+    confidence: 0.92, needsHuman: true
+  };
+  if (intent === "account") return {
+    answer: "Use the Profile option on the website to sign in or manage your DO ID. If sign-in is not working, try the same sign-in method you used to create your account. For an unresolved issue, contact support.",
+    sources: [{title:"DO Support",url:"https://desiofficials.com/support.html",type:"page"}],
+    confidence: 0.88, needsHuman: false
+  };
+  if (intent === "themes") return {
+    answer: "Use the palette icon in the top navigation to explore the available DO colour themes and storefront layouts. These settings change the website’s appearance, not product availability.",
+    sources: [], confidence: 0.9, needsHuman: false
+  };
+  if (intent === "careers") return {
+    answer: "Open Careers from the main website menu and complete the application form. The DO team can review the details you submit.",
+    sources: [], confidence: 0.88, needsHuman: false
+  };
+  if (intent === "unique_do") return {
+    answer: "Unique DO is the special one-of-one collection experience. Open Unique DO from the main menu and review each listing for its current details and availability.",
+    sources: [], confidence: 0.88, needsHuman: false
+  };
+  if (intent === "support") return {
+    answer: "You can contact the DO team through the support page. Choose the closest topic, describe the issue and include an order reference only when relevant. Never share passwords, OTPs or UPI PINs.",
+    sources: [{title:"DO Support",url:"https://desiofficials.com/support.html",type:"page"}],
+    confidence: 0.95, needsHuman: false
+  };
+  if (intent === "policies" && pages.length) {
+    const selected = pages.slice(0,2);
+    return {
+      answer: "Relevant DO information: " + selected.map(doc => safeText(doc.text, 240) + " [Open page](" + sourceLink(doc) + ")").join(""),
+      sources, confidence: Math.min(0.95, 0.55 + selected[0].coverage * 0.4), needsHuman: false
+    };
+  }
+  if (intent === "product" && products.length) {
+    return {
+      answer: "I found these matching live DO catalogue listings:\n" + products.slice(0,5).map(doc => {
+        const p = doc.product || {};
+        const price = Number(p.price || 0);
+        const sizes = Array.isArray(p.sizes) && p.sizes.length ? " · Sizes: " + p.sizes.join(", ") : "";
+        return "• " + doc.title + (price > 0 ? " — ₹" + price.toLocaleString("en-IN") : "") + sizes + "\n" + sourceLink(doc);
+      }).join("\n") + "\nOpen a listing to confirm its current details and availability.",
+      sources, confidence: Math.min(0.98, 0.6 + products[0].coverage * 0.38), needsHuman: false
+    };
+  }
+  if (pages.length) {
+    const selected = pages.slice(0,2);
+    const confidence = Math.min(0.9, 0.45 + selected[0].coverage * 0.4);
+    if (confidence >= 0.58) return {
+      answer: "On the DO website: " + selected.map(doc => safeText(doc.text, 260) + " [Open page](" + sourceLink(doc) + ")").join(""),
+      sources, confidence, needsHuman: false
+    };
+  }
+  return {
+    answer: null, sources: [], confidence: 0, needsHuman: true
+  };
+}
+
+export function resolveDOIQuestion(question, messages = []) {
+  const latest = safeText(question, 1200);
+  const words = tokenizeDOI(latest);
+  const intent = classifyDOIIntent(latest);
+  if (["greeting","gratitude","goodbye"].includes(intent)) return latest;
+  const isFollowUp = words.length <= 3 ||
+    /^(and|also|what about|how about|this|that|it|same|और|इसका|उसका)\b/i.test(normalizeDOIText(latest));
+  if (!isFollowUp || !Array.isArray(messages)) return latest;
+  const previous = [...messages].reverse().find(item =>
+    item && item.role === "user" && typeof item.content === "string" &&
+    safeText(item.content, 1200) !== latest
+  );
+  if (!previous) return latest;
+  return (safeText(previous.content, 700) + " " + latest).slice(0, 1400);
+}
+
+export function answerDOIQuestion({ question, context = {}, messages = [] } = {}) {
+  const cleanQuestion = resolveDOIQuestion(question, messages);
+  const intent = classifyDOIIntent(cleanQuestion);
+  const ranked = rankDOISources(cleanQuestion, context, 8);
+  const result = makeAnswer(intent, context, ranked);
+  return {
+    engine: DOI_ENGINE_VERSION,
+    intent,
+    answer: result.answer,
+    sources: result.sources,
+    confidence: result.confidence,
+    needsHuman: result.needsHuman,
+    currentPage: safeText(context.currentPage || "/", 240),
+    conversationMessagesUsed: Array.isArray(messages) ? Math.min(messages.length, 10) : 0
+  };
+}
