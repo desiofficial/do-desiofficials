@@ -1,4 +1,4 @@
-import { answerDOIQuestion, resolveDOIQuestion, isDOICustomerQuery } from "./dai/engine.mjs";
+import { answerDOIQuestion, resolveDOIQuestion, isDOICustomerQuery, classifyDOIIntent } from "./dai/engine.mjs";
 
 function getRedirectUri(request) {
   return new URL("/auth/google/callback", request.url).toString();
@@ -3530,7 +3530,7 @@ async function supportChat(request, env) {
       reply: "I can help with DO products, orders, payments, memberships and website support. What do you need help with?" });
   }
   const timeZone = String(body.timeZone || "UTC").slice(0, 80);
-  const productIntent = /\b(product|hoodie|tee|shirt|jacket|jogger|trouser|clothing|apparel|size|colour|color|stock|catalogue|catalog|price|cost|available|show|find|search)\b|प्रोडक्ट|कपड़े|कीमत|साइज़/i.test(question);
+  const productIntent = classifyDOIIntent(question) === "product";
   if (productIntent) {
     try {
       const response = await listProducts(env);
