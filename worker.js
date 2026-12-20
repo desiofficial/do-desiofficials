@@ -3494,7 +3494,12 @@ async function serveSellerMedia(request, env, path) {
   if (request.method !== "GET" || !env.DO_MEDIA) return new Response("Not found", { status: 404 });
   const key = path.slice("/media/".length);
   if (!/^seller\/[A-Za-z0-9_-]{8,80}\/[A-Za-z0-9_-]{12,40}\.(?:jpg|png|webp|avif)$/.test(key)) return new Response("Not found", { status: 404 });
-  const object = await env.DO_MEDIA.get(key);
+  let object;
+  try { object = await env.DO_MEDIA.get(key); }
+  catch (error) {
+    console.error("Seller media read failed:", String(error?.message || error));
+    return new Response("Not found", { status: 404 });
+  }
   if (!object) return new Response("Not found", { status: 404 });
   const headers = new Headers();
   object.writeHttpMetadata(headers);
@@ -3504,7 +3509,6 @@ async function serveSellerMedia(request, env, path) {
   if (object.httpEtag) headers.set("ETag", object.httpEtag);
   return new Response(object.body, { headers });
 }
-
 
 /* DOI — deterministic, provider-free customer assistant. */
 async function supportChat(request, env) {
