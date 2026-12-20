@@ -79,7 +79,7 @@ function checkInlineScripts(path) {
   console.log("PASS " + path + ": " + checked + " inline JavaScript block(s)");
 }
 
-const worker = readFileSync("worker.js", "utf8").replace(/\bexport\s+default\s+/, "const __worker = ");
+const worker = readFileSync("worker.js", "utf8").replace(/^import\s+.*?;\s*$/gm, "").replace(/\bexport\s+default\s+/, "const __worker = ");
 new Script(worker, { filename: "worker.js" });
 console.log("PASS worker.js: JavaScript syntax");
 assert.ok(worker.includes("product_inventory") && worker.includes("stock_by_size"), "Worker must expose per-size inventory");
