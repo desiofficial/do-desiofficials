@@ -78,6 +78,7 @@ export function isDOICustomerQuery(value) {
 
 export function classifyDOIIntent(value) {
   const q = normalizeDOIText(value);
+  if (!isDOICustomerQuery(q)) return "out_of_scope";
   const has = (...patterns) => patterns.some(pattern => pattern.test(q));
   if (!q) return "empty";
   if (/(^|\s)(hi|hello|hey|namaste|namaskar)(\s|$)/.test(q) || /नमस्ते|नमस्कार|राम राम/.test(q)) return "greeting";
