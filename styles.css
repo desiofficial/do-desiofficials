@@ -1330,3 +1330,44 @@ html[data-theme] .hero-media::after{background:linear-gradient(90deg,var(--bg) 0
 @media(prefers-reduced-motion:reduce) {
   .menu-feature-tile:after,.menu-category-image img,.menu-category-group summary i { transition:none; }
 }
+
+
+/* ---------- Floating DOI customer assistant ---------- */
+#dai-widget { position:fixed; right:max(14px,env(safe-area-inset-right)); bottom:22px; z-index:9998; font-family:var(--font-body,inherit); }
+.dai-launch { position:relative; display:grid; place-items:center; width:52px; height:52px; padding:0; border:2px solid var(--accent); border-radius:50%; color:var(--accent-ink); background:var(--accent); cursor:pointer; box-shadow:0 7px 24px color-mix(in srgb,var(--accent) 25%,transparent),0 3px 12px rgba(0,0,0,.3); transition:transform .2s ease,box-shadow .2s ease; }
+.dai-launch:hover { transform:translateY(-2px) scale(1.03); box-shadow:0 10px 28px color-mix(in srgb,var(--accent) 34%,transparent); }
+.dai-launch-mark,.dai-avatar { display:grid; place-items:center; flex:none; width:40px; height:40px; border-radius:50%; color:var(--accent-ink); background:var(--accent); font:900 15px/1 var(--font-display); letter-spacing:-.08em; }
+.dai-launch-mark { width:100%; height:100%; border:3px solid var(--bg); border-radius:50%; }
+.dai-launch.is-open { display:none; }
+.dai-panel { position:absolute; right:0; bottom:64px; display:flex; flex-direction:column; width:min(370px,calc(100vw - 28px)); height:min(590px, min(78dvh, 680px)); overflow:hidden; border:1px solid var(--line); border-radius:20px; color:var(--text); background:var(--bg); box-shadow:0 22px 70px rgba(0,0,0,.38),0 0 0 1px color-mix(in srgb,var(--accent) 18%,transparent); }
+.dai-panel[hidden] { display:none; }
+.dai-head { display:flex; align-items:center; gap:11px; padding:14px 15px; color:var(--accent-ink); background:var(--accent); border-bottom:1px solid color-mix(in srgb,var(--accent-ink) 18%,transparent); }
+.dai-head .dai-avatar { color:var(--accent); background:var(--accent-ink); border:2px solid color-mix(in srgb,var(--accent-ink) 30%,transparent); }
+.dai-head-copy { display:grid; gap:4px; min-width:0; }
+.dai-head-copy b { font-size:14px; letter-spacing:.04em; }
+.dai-head-copy b span { color:color-mix(in srgb,var(--accent-ink) 72%,transparent); font-weight:500; }
+.dai-head-copy small { color:color-mix(in srgb,var(--accent-ink) 78%,transparent); font-size:11px; }
+.dai-head-copy small i { display:inline-block; width:7px; height:7px; margin-right:5px; border-radius:50%; background:currentColor; }
+.dai-close { margin-left:auto; width:34px; height:34px; border:1px solid color-mix(in srgb,var(--accent-ink) 35%,transparent); border-radius:50%; color:var(--accent-ink); background:color-mix(in srgb,var(--accent-ink) 9%,transparent); font-size:23px; line-height:1; cursor:pointer; }
+.dai-log { display:flex; flex:1; flex-direction:column; gap:10px; overflow-y:auto; padding:15px 13px; overscroll-behavior:contain; background:var(--bg); }
+.dai-message { max-width:88%; padding:11px 13px; border-radius:15px; font-size:13px; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; }
+.dai-message.bot { align-self:flex-start; color:var(--text); background:var(--surface); border:1px solid var(--line); border-bottom-left-radius:5px; }
+.dai-message.user { align-self:flex-end; color:var(--accent-ink); background:var(--accent); border-bottom-right-radius:5px; }
+.dai-message.typing { color:var(--muted); font-style:italic; }
+.dai-quick { display:flex; flex-wrap:wrap; gap:6px; padding:0 12px 11px; background:var(--bg); }
+.dai-quick button { padding:7px 10px; border:1px solid color-mix(in srgb,var(--accent) 48%,var(--line)); border-radius:999px; color:var(--text); background:var(--surface); font-size:11px; cursor:pointer; }
+.dai-quick button:hover { color:var(--accent-ink); background:var(--accent); border-color:var(--accent); }
+.dai-compose { display:flex; gap:8px; padding:10px 12px; border-top:1px solid var(--line); background:var(--surface); }
+.dai-compose input { flex:1; min-width:0; height:42px; padding:0 12px; border:1px solid var(--line); border-radius:12px; outline:none; color:var(--text); background:var(--bg); font:inherit; font-size:13px; }
+.dai-compose input:focus { border-color:var(--accent); box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 18%,transparent); }
+.dai-compose button { width:43px; height:42px; border:0; border-radius:12px; color:var(--accent-ink); background:var(--accent); font-size:18px; cursor:pointer; }
+.dai-compose button:disabled { opacity:.5; cursor:wait; }
+.dai-foot { display:flex; justify-content:space-between; gap:8px; padding:0 13px 12px; color:var(--muted); font-size:10px; background:var(--surface); }
+.dai-foot a { color:var(--accent); font-weight:700; white-space:nowrap; }
+@media(max-width:860px) {
+  #dai-widget { right:12px; bottom:calc(76px + env(safe-area-inset-bottom)); }
+  .dai-panel { width:min(370px,calc(100vw - 24px)); height:min(570px, min(70dvh, 620px)); border-radius:18px; }
+  .dai-launch { width:48px; height:48px; }
+  .dai-launch-mark { font-size:13px; }
+}
+
