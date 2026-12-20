@@ -452,8 +452,7 @@ assert.equal(previewDb.database_id, migrationDb?.database_id, "Preview binding a
 assert.equal(previewDb.database_name, migrationDb?.database_name, "Preview binding and migration config database names must match");
 assert.equal(migrationDb?.migrations_dir, "migrations", "Preview migration directory must be explicit");
 const mediaBinding = config.r2_buckets?.find(bucket => bucket.binding === "DO_MEDIA");
-assert.equal(mediaBinding?.bucket_name, "do-product-media", "Production seller media must use the production R2 bucket");
-assert.equal(mediaBinding?.preview_bucket_name, "do-product-media-test", "Local Preview seller media must use the test bucket");
+assert.equal(mediaBinding, undefined, "Deployment must not require an unprovisioned optional R2 bucket");
 assert.ok(config.assets?.run_worker_first?.includes("/media/*"), "Seller media URLs must be served through the Worker");
 const previewWorkflow = readFileSync(".github/workflows/apply-preview-d1-migrations.yml", "utf8");
 assert.ok(previewWorkflow.includes("APPLY PREVIEW MIGRATIONS") && previewWorkflow.includes("do-improvements") && previewWorkflow.includes("wrangler.preview-migrations.jsonc") && previewWorkflow.includes("do-desiofficials-test"), "Manual migration workflow must be hard-gated to Preview D1");
@@ -500,7 +499,8 @@ assert.ok(frontApp.includes("data-product-side") && frontApp.includes("p.backIma
 assert.ok(frontApp.includes("availabilityFilter") && frontApp.includes("sourceFilter"), "Marketplace must filter by stock availability and seller source");
 assert.ok(frontApp.includes("Independent sellers") && frontApp.includes("DO originals"), "Marketplace filters must clearly distinguish DO originals and independent sellers");
 assert.ok(frontApp.includes("aSame - bSame") && frontApp.includes("S.priceInfo(a).amount"), "Related products must prioritize matching category and nearby price");
-assert.ok(worker.includes('path === "/api/seller/media"') && worker.includes("file.size > 8 * 1024 * 1024") && worker.includes("env.DO_MEDIA.put") && worker.includes("isJpeg") && worker.includes("isAvif"), "Seller media upload must enforce size/type/content checks and use R2");
+assert.ok(worker.includes('path === "/api/seller/media"') && worker.includes("file.size > 8 * 1024 * 1024") && worker.includes("env.DO_MEDIA.put") && worker.includes("isJpeg") && worker.includes("isAvif"), "Seller media upload must enforce size/type/content checks and use optional R2");
+assert.ok(worker.includes("Image storage is not connected yet") && worker.includes("Image storage is unavailable"), "Seller image uploads must fail gracefully when optional R2 is not provisioned");
 assert.ok(["desert", "editorial", "arcade", "botanical"].every(id => readFileSync("seller.js", "utf8").includes(id) && worker.includes(id) && frontApp.includes(id)), "Eight seller storefront templates must be supported across editor, API and public shop");
 assert.ok(!readFileSync("admin.html", "utf8").includes("commission_pct??10") && readFileSync("admin.html", "utf8").includes("Approve · 5%"), "Admin seller approval must use the fixed five percent commission");
 assert.ok(readFileSync("studio.js","utf8").includes('location.replace("/admin/?next=studio")'), "Studio must also check admin role in the browser");
