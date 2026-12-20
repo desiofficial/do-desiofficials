@@ -71,11 +71,9 @@ export function isDOICustomerQuery(value) {
   const q = normalizeDOIText(value);
   if (!q) return false;
   // DOI is a customer-facing guide, not a coding, site-admin or content-generation assistant.
-  const excluded = /\\b(source\\s*code|codebase|programming|developer|development|web\\s*development|html|css|javascript|typescript|python|sql|api endpoint|backend|frontend|github|repository|repo|git commit|worker\\.js|wrangler|database schema|write code|generate code|debug|debugging|fix code|deploy code|website code|page copy|copywriting|rewrite (?:the )?(?:page|website)|clone (?:the )?(?:site|website)|scrape (?:the )?(?:site|website)|admin panel code)\\b/i;
+  const excluded = /\b(source\s*code|codebase|programming|developer|development|web\s*development|html|css|javascript|typescript|python|sql|api endpoint|backend|frontend|github|repository|repo|git commit|worker\.js|wrangler|database schema|write code|generate code|debug|debugging|fix code|deploy code|website code|page copy|copywriting|rewrite (?:the )?(?:page|website)|clone (?:the )?(?:site|website)|scrape (?:the )?(?:site|website)|admin panel code)\b/i;
   if (excluded.test(q)) return false;
-  const intent = classifyDOIIntent(q);
-  if (intent !== "unknown") return true;
-  return /\\b(product|shop|order|track|tracking|payment|upi|refund|cancel|return|exchange|delivery|shipping|seller|membership|account|login|profile|support|help|contact|career|job|theme|size|price|stock|availability|checkout|cart|purchase|buy|website|website page|menu|navigate|how to|where do i|stuck|not working|issue|problem|complaint)\\b|ऑर्डर|पेमेंट|मदद|सहायता|खरीद|कीमत|प्रोडक्ट|डिलीवरी|लॉगिन|सदस्यता/i.test(q);
+  return /\b(hi|hello|hey|namaste|namaskar|thanks|thank you|bye|goodbye|rakesh|owner|founder|desi officials|what is do|about do|product|shop|order|track|tracking|payment|upi|refund|cancel|return|exchange|delivery|shipping|seller|membership|account|login|profile|support|help|contact|career|job|theme|size|price|stock|availability|checkout|cart|purchase|buy|website|menu|navigate|how to|where do i|stuck|not working|issue|problem|complaint|policy|terms|privacy|condition)\b|नमस्ते|नमस्कार|धन्यवाद|ऑर्डर|पेमेंट|मदद|सहायता|खरीद|कीमत|प्रोडक्ट|डिलीवरी|लॉगिन|सदस्यता/i.test(q);
 }
 
 export function classifyDOIIntent(value) {
