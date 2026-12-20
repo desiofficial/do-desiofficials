@@ -1,3 +1,5 @@
+import { answerDOIQuestion, resolveDOIQuestion, isDOICustomerQuery } from "./dai/engine.mjs";
+
 function getRedirectUri(request) {
   return new URL("/auth/google/callback", request.url).toString();
 }
@@ -3503,6 +3505,88 @@ async function serveSellerMedia(request, env, path) {
   return new Response(object.body, { headers });
 }
 
+
+/* DOI — deterministic, provider-free customer assistant. */
+async function supportChat(request, env) {
+  if (!checkOrigin(request)) return json({ error: "Invalid request origin." }, 403);
+  if (!await rateLimitRequest(request, env, "doi-support-chat", 20, 600)) {
+    return json({ error: "Please wait a moment before sending another message." }, 429);
+  }
+  let body;
+  try { body = await readJSON(request); }
+  catch (error) { return json({ error: errorMessage(error) }, 400); }
+  const messages = Array.isArray(body.messages) ? body.messages.slice(-10) : [];
+  const cleanMessages = messages
+    .filter(item => item && ["user", "assistant"].includes(item.role) && typeof item.content === "string")
+    .map(item => ({ role: item.role, content: item.content.trim().slice(0, 1200) }))
+    .filter(item => item.content);
+  if (!cleanMessages.length || cleanMessages[cleanMessages.length - 1].role !== "user") {
+    return json({ error: "Send a message to start the conversation." }, 400);
+  }
+  const latest = cleanMessages[cleanMessages.length - 1].content;
+  const question = resolveDOIQuestion(latest, cleanMessages);
+  if (!isDOICustomerQuery(question)) {
+    return json({ success: true, independent: true, engine: "doi-local-core", intent: "out_of_scope",
+      reply: "I can help with DO products, orders, payments, memberships and website support. What do you need help with?" });
+  }
+  const timeZone = String(body.timeZone || "UTC").slice(0, 80);
+  const productIntent = /\b(product|hoodie|tee|shirt|jacket|jogger|trouser|clothing|apparel|size|colour|color|stock|catalogue|catalog|price|cost|available|show|find|search)\b|प्रोडक्ट|कपड़े|कीमत|साइज़/i.test(question);
+  if (productIntent) {
+    try {
+      const response = await listProducts(env);
+      const catalogue = (await response.json()).products || [];
+      const terms = question.toLowerCase().match(/[a-z0-9]{3,}/g) || [];
+      const stop = new Set(["the","and","for","are","you","your","show","find","with","what","which","available","product","products","price","size","stock","please","how","much","want","need"]);
+      const words = terms.filter(word => !stop.has(word));
+      const matches = catalogue.filter(product => product.status === "live").map(product => {
+        const haystack = [product.name, product.category, product.description].join(" ").toLowerCase();
+        return { product, score: words.reduce((n, word) => n + (haystack.includes(word) ? 1 : 0), 0) };
+      }).filter(row => !words.length || row.score > 0).sort((a,b) => b.score-a.score).slice(0,3);
+      if (matches.length) {
+        const lines = matches.map(({product}) => {
+          const price = Number(product.price || 0);
+          const sizes = Array.isArray(product.sizes) && product.sizes.length ? " · Sizes: " + product.sizes.join(", ") : "";
+          const url = product.slug ? "https://desiofficials.com/products/" + encodeURIComponent(product.slug) : "https://desiofficials.com/#/shop";
+          return "• " + String(product.name || "DO product").slice(0,90) + (price > 0 ? " — ₹" + price.toLocaleString("en-IN") : "") + sizes + "\n" + url;
+        });
+        return json({ success:true, independent:true, engine:"doi-local-core", intent:"product",
+          reply:"Here are matching live products:\n" + lines.join("\n") + "\nBrowse all products: https://desiofficials.com/#/shop" });
+      }
+      if (words.length > 1) return json({ success:true, independent:true, engine:"doi-local-core", intent:"product",
+        reply:"I couldn’t find a matching live product. Try a different product name or browse https://desiofficials.com/#/shop." });
+    } catch (error) {
+      console.error("DOI catalogue lookup failed:", String(error?.message || error));
+    }
+  }
+  const currentPage = String(body.page || "/").slice(0, 240);
+  const publicPages = [];
+  const requestedPath = currentPage.startsWith("/") && !currentPage.startsWith("//") ? currentPage.split("#")[0].split("?")[0] : "/";
+  const pagePaths = [...new Set([requestedPath, "/seller.html", "/terms.html"])].filter(path => /^\/[a-z0-9/_-]*\.?[a-z0-9_-]*$/i.test(path)).slice(0,3);
+  for (const path of pagePaths) {
+    try {
+      const pageResponse = await env.ASSETS.fetch(new Request(new URL(path, request.url)));
+      if (!pageResponse.ok) continue;
+      const html = (await pageResponse.text()).slice(0, 50000);
+      const textContent = html.replace(/<script[\s\S]*?<\/script>/gi, " ")
+        .replace(/<style[\s\S]*?<\/style>/gi, " ")
+        .replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&")
+        .replace(/&quot;/gi, '"').replace(/&#39;/gi, "'").replace(/\s+/g, " ").trim().slice(0, 4500);
+      if (textContent) publicPages.push({ title: path === "/" ? "DO homepage" : path.slice(1), path, text: textContent });
+    } catch (error) { console.error("DOI page context unavailable:", path, String(error?.message || error)); }
+  }
+  const result = answerDOIQuestion({
+    question,
+    context: { currentPage, timeZone, publicPages },
+    messages: cleanMessages
+  });
+  return json({
+    success: true, independent: true, ai_enabled: false, engine: "doi-local-core",
+    intent: result.intent, confidence: result.confidence, sources: result.sources,
+    needs_human: result.needsHuman,
+    reply: result.answer || "I’m not certain about that DO question. Please contact the DO team at desiofficials@gmail.com."
+  });
+}
+
 async function handleRequest(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
@@ -3543,6 +3627,9 @@ async function handleRequest(request, env) {
       }
     });
   }
+
+  /* DOI customer support chat. */
+  if (path === "/api/support/chat" && method === "POST") return supportChat(request, env);
 
   /* HEALTH CHECK */
 
