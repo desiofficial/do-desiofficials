@@ -7,6 +7,7 @@
   const app = $("#app");
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const slug = s => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const productPath = p => "/products/" + encodeURIComponent(p.slug || slug(p.name) || p.id);
 
   /* ---------- Colour themes ---------- */
   const THEMES = [
@@ -78,58 +79,19 @@
   const firstName = () => (user?.name || "").split(" ")[0] || "member";
   const initials = n => String(n || "DO").split(/\s+/).map(x => x[0]).join("").slice(0, 2).toUpperCase();
 
-  /* Explore-first menu: category imagery is sourced from the live DO catalogue. */
+  /* Full menu (all screen sizes). 09 = the classic DO store. */
+  const MENU = [["#/", "Home", "Back to the DO homepage"], ["#/account", "My profile", "Your DO ID, details and settings"], ["#/shop?c=unique-do", "Unique DO", "One-of-one pieces, bid with your DO ID"], ["#/account/orders", "Orders & tracking", "Pay by UPI, track status"], ["#/account/saved", "Saved", "Pieces you hearted"], ["#/themes", "Style & themes", "Colour themes and layouts"], ["/seller.html", "Sell on DO", "Create your seller ID and storefront"], ["#/careers", "Careers", "Work and collaborate with DO"], ["#/account/membership", "Membership plans", "From ₹49 · lifetime or timed"]];
   function renderMenu() {
     const here = location.hash || "#/";
     const theme = THEMES.find(t => t.id === S.theme()) || THEMES[0];
-    const live = catalog.filter(p => p.status === "live" && !isAuction(p));
-    const categories = [...new Set(live.map(p => p.category).filter(Boolean))];
-    const groups = [
-      { title: "Topwear", test: /topwear|shirt|t-?shirt|tee|hoodie|sweat|polo|jacket|layer/i },
-      { title: "Bottomwear", test: /bottomwear|jean|jogger|cargo|pant|short|trouser/i },
-      { title: "Accessories & more", test: /access|bag|cap|sneaker|shoe|perfume|personal care|wallet/i }
-    ];
-    const assigned = new Set();
-    const categoryGroup = groups.map(group => {
-      const items = categories.filter(category => group.test.test(category));
-      items.forEach(category => assigned.add(category));
-      return { ...group, items };
-    }).filter(group => group.items.length);
-    const other = categories.filter(category => !assigned.has(category));
-    if (other.length) categoryGroup.push({ title: "More collections", items: other });
-    const tile = category => {
-      const product = live.find(p => p.category === category && p.image);
-      const count = live.filter(p => p.category === category).length;
-      return `<a class="menu-category-tile" href="#/shop?c=${encodeURIComponent(slug(category))}" data-close-panel>
-        <span class="menu-category-image">${product ? `<img src="${esc(product.image)}" alt="" loading="lazy">` : `<span aria-hidden="true">✳</span>`}</span>
-        <b>${esc(category)}</b><small>${count} ${count === 1 ? "piece" : "pieces"}</small>
-      </a>`;
-    };
-    const utility = [
-      ["#/", "Home"], ["#/account", "My profile"], ["#/account/orders", "Orders & tracking"],
-      ["#/account/saved", "Saved"], ["#/themes", "Style & themes"], ["/seller.html", "Sell on DO"],
-      ["#/account/membership", "Membership"]
-    ];
-    $("#menuBody").innerHTML = `
-      <div class="menu-welcome"><div><p class="eyebrow">DESI OFFICIALS · EXPLORE</p><h2>Find your <span>DO.</span></h2><p>Collections, independent creations and everything that makes the DO experience.</p></div><span class="m-theme"><i></i>${esc(theme.name)} theme</span></div>
-      <section class="menu-featured" aria-label="Featured destinations">
-        <a class="menu-feature-tile menu-feature-unique" href="#/shop?c=unique-do" data-close-panel><span>LIMITED EDITION</span><b>Unique DO</b><small>One-of-one designs and live bids</small><em>Explore ↗</em></a>
-        <a class="menu-feature-tile menu-feature-look" href="#/shop?s=new" data-close-panel><span>JUST RELEASED</span><b>New arrivals</b><small>See the latest pieces added to DO</small><em>Explore latest ↗</em></a>
-      </section>
-      <section class="menu-catalog" aria-label="Shop by category">
-        <div class="menu-section-heading"><div><p class="eyebrow">THE COLLECTIONS</p><h3>Shop by category</h3></div><span>${categories.length} categories</span></div>
-        ${categoryGroup.map((group, index) => `<details class="menu-category-group" ${index === 0 ? "open" : ""}><summary><b>${esc(group.title)}</b><span>${group.items.length} categories</span><i aria-hidden="true">⌄</i></summary><div class="menu-category-grid">${group.items.map(tile).join("")}</div></details>`).join("")}
-        ${!categoryGroup.length ? '<p class="menu-empty">New collections are being prepared. Check back soon.</p>' : ""}
-      </section>
-      <section class="menu-quick-links" aria-label="Your DO and more">
-        <div class="menu-section-heading"><div><p class="eyebrow">YOUR DO</p><h3>Account & community</h3></div></div>
-        <div class="menu-link-grid">${utility.map(([href, label]) => `<a href="${href}" ${href === here ? 'aria-current="page"' : ""} data-close-panel><span>${esc(label)}</span><em>↗</em></a>`).join("")}</div>
-      </section>`;
+    $("#menuBody").innerHTML = `<p class="m-theme"><i></i>${esc(theme.name)} theme</p><nav class="mlist" aria-label="Menu">${MENU.map(([h, t, d], i) => `<a href="${h}" ${h === here ? 'aria-current="page"' : ""} data-close-panel><em>${String(i + 1).padStart(2, "0")}</em><span><b>${esc(t)}</b><small>${esc(d)}</small></span></a>`).join("")}</nav>
+      <a class="m-join" href="#/account/membership" data-close-panel><span><small>Join The DO</small><b>₹49 once · lifetime DO ID</b></span><em>→</em></a>`;
     $("#menuFoot").innerHTML = user
-      ? `<div class="m-user">${avatar(user, 36)}<div><b>${esc(user.name)}</b><span>${esc(user.email || user.memberId || "")}</span></div></div><button class="btn block" type="button" data-signout>Sign out</button>`
+      ? `<div class="m-user">${avatar(user, 36)}<div><b>${esc(user.name)}</b><span>${esc(user.email || "")}</span></div></div><button class="btn block" type="button" data-signout>Sign out</button>`
       : `<button class="btn solid block" type="button" data-signin>Sign in / Create DO ID</button>`;
   }
   $("#menuBtn").addEventListener("click", () => { renderMenu(); openPanel("#menuDrawer"); $("#menuBtn").setAttribute("aria-expanded", "true"); });
+
 
   /* ---------- Panels (bag, style) ---------- */
   function openPanel(id) { closePanels(); $(id).classList.add("open"); $("#scrim").classList.add("open"); $(id).setAttribute("aria-hidden", "false"); }
@@ -151,7 +113,7 @@
     const ly = e.target.closest("[data-layout-set]");
     if (ly) { S.setLayout(ly.dataset.layoutSet); toast(LAYOUTS.find(l => l.id === ly.dataset.layoutSet).name + " layout on"); refreshStyleViews(); render(true); }
   });
-  function refreshStyleViews() { if ($("#styleDrawer").classList.contains("open")) renderStyle(); if (/^#\/(themes|account)/.test(location.hash)) render(true); }
+  function refreshStyleViews() { if ($("#styleDrawer").classList.contains("open")) renderStyle(); if ($("#menuDrawer").classList.contains("open")) renderMenu(); if (/^#\/(themes|account)/.test(location.hash)) render(true); }
 
   function swatchBtn(t, cur) {
     return `<button class="sw-btn" data-theme-set="${t.id}" aria-pressed="${t.id === cur}" aria-label="${t.name} theme">
@@ -291,9 +253,9 @@
     const hits = q ? live.filter(p => (p.name + " " + p.category + " " + p.description).toLowerCase().includes(q)) : S.viewed().map(byId).filter(Boolean).slice(0, 4);
     const cats = [...new Set(live.map(p => p.category))];
     $("#spBody").innerHTML = `${!q ? `<p class="eyebrow">${hits.length ? "Recently viewed" : "Popular"}</p>` : `<p class="eyebrow">${hits.length} result${hits.length === 1 ? "" : "s"}</p>`}
-      <div class="sp-list">${(hits.length || q ? hits : live.slice(0, 4)).map(p => `<a class="sp-row" href="#/p/${encodeURIComponent(p.id)}"><img src="${esc(p.image)}" alt=""><div><b>${esc(p.name)}</b><span>${esc(p.category)}</span></div><span class="price">${S.priceHTML(p)}</span></a>`).join("") || `<div class="empty" style="padding:28px">No match for “${esc(q)}”. Try “hoodie” or “unique”.</div>`}</div>
+      <div class="sp-list">${(hits.length || q ? hits : live.slice(0, 4)).map(p => `<a class="sp-row" href="${productPath(p)}"><img src="${esc(p.image)}" alt=""><div><b>${esc(p.name)}</b><span>${esc(p.category)}</span></div><span class="price">${S.priceHTML(p)}</span></a>`).join("") || `<div class="empty" style="padding:28px">No match for “${esc(q)}”. Try “hoodie” or “unique”.</div>`}</div>
       <p class="eyebrow" style="margin-top:18px">Jump to</p>
-      <div class="chips">${cats.map(c => `<a class="chip" href="#/shop?c=${slug(c)}">${esc(c)}</a>`).join("")}<a class="chip" href="#/account/saved">Saved</a><a class="chip" href="#/account/orders">My orders</a><button class="chip" data-surprise>Surprise me</button></div>`;
+      <div class="chips">${cats.map(c => `<a class="chip" href="/category/${encodeURIComponent(slug(c))}">${esc(c)}</a>`).join("")}<a class="chip" href="#/account/saved">Saved</a><a class="chip" href="#/account/orders">My orders</a><button class="chip" data-surprise>Surprise me</button></div>`;
   }
   $("#searchBtn").addEventListener("click", openSearch);
   $("#spInput").addEventListener("input", e => drawSearch(e.target.value));
@@ -340,9 +302,9 @@
       ? `<span class="note">${p.auctionEnd ? timeLeft(p.auctionEnd) : ""}</span>`
       : `<div class="quick-sizes" aria-label="Quick add a size">${sizes.map(s => `<button class="qs" data-add="${p.id}" data-size="${esc(s)}" ${sold || !(p.stock[s] > 0) ? "disabled" : ""} aria-label="Add size ${esc(s)}">${esc(s === "One Size" ? "OS" : s)}</button>`).join("")}</div>`;
     return `<article class="card reveal">
-      <a class="card-link" href="#/p/${encodeURIComponent(p.id)}" aria-label="${esc(p.name)}"></a>
+      <a class="card-link" href="${productPath(p)}" aria-label="${esc(p.name)}"></a>
       <div class="card-media">${badge}${heart(p)}<img src="${esc(p.image)}" alt="${esc(p.name)}" loading="lazy"></div>
-      <div class="card-body"><span class="eyebrow">${esc(p.category)}</span><h3 class="card-title">${esc(p.name)}</h3>${p.sellerName ? `<span class="sold-by">by ${esc(p.sellerName)}</span>` : ""}
+      <div class="card-body"><span class="eyebrow">${esc(p.category)}</span><h3 class="card-title">${esc(p.name)}</h3>${p.sellerName ? `<span class="sold-by">by ${p.sellerSlug ? `<a href="/s/${encodeURIComponent(p.sellerSlug)}" aria-label="Visit ${esc(p.sellerName)} store">${esc(p.sellerName)}</a>` : `<b>${esc(p.sellerName)}</b>`}</span>` : ""}
         <div class="card-row"><span class="price">${S.priceHTML(p)}</span></div>
         ${actions}
       </div></article>`;
@@ -409,7 +371,24 @@
   /* ---------- Pages ---------- */
   function home() {
     const live = catalog.filter(p => p.status === "live");
-    const featured = live.filter(p => !isAuction(p)).slice(0, 8);
+    const sellerBrands = new Map();
+    live.filter(p => p.sellerName && p.sellerSlug).forEach(product => {
+      const key = product.sellerSlug;
+      if (!sellerBrands.has(key)) sellerBrands.set(key, { name: product.sellerName, slug: key, products: [] });
+      sellerBrands.get(key).products.push(product);
+    });
+    const sellerSections = [...sellerBrands.values()]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map(brand => {
+        brand.products.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+        return `<article class="seller-brand-block">
+          <div class="seller-brand-head">
+            <div><p class="eyebrow">Independent DO seller</p><h3><a href="/s/${encodeURIComponent(brand.slug)}">${esc(brand.name)}</a></h3><span>${brand.products.length} ${brand.products.length === 1 ? "product" : "products"} available</span></div>
+            <a class="seller-brand-link" href="/s/${encodeURIComponent(brand.slug)}">Visit storefront <span aria-hidden="true">↗</span></a>
+          </div>
+          ${grid(brand.products)}
+        </article>`;
+      }).join("");
     const unique = live.find(isAuction);
     const cats = [...new Set(live.map(p => p.category).filter(Boolean))].filter(category => slug(category) !== "unique-do");
     const categoryTiles = cats.map((category, i) => {
@@ -423,14 +402,7 @@
     });
     const lay = S.layout();
     const nextDrop = unique?.auctionEnd || new Date(Date.now() + 3 * 864e5).toISOString();
-    const spotlight = featured[0] || null;
-    const shelf = (eyebrow, title, items, href = "#/shop", linkText = "View all") => items.length ? `
-      <section class="section do-shelf">
-        <div class="wrap">
-          <div class="section-head"><div><p class="eyebrow">${eyebrow}</p><h2 class="display">${title}</h2></div><a class="shelf-link" href="${href}">${linkText} <span aria-hidden="true">↗</span></a></div>
-          <div class="product-rail" aria-label="${title}">${items.map(card).join("")}</div>
-        </div>
-      </section>` : "";
+
     return `
     <section class="hero do-cover" aria-label="DO signature cover">
       <div class="cover-art" aria-hidden="true"><img src="/assets/images/do-cover.png" alt="" fetchpriority="high" decoding="async"></div>
@@ -454,16 +426,14 @@
       </div>
     </div></section>
 
-    ${spotlight ? `<section class="do-editorial" aria-label="The DO edit">
-      <div class="wrap do-editorial-grid">
-        <a class="do-editorial-image" href="#/p/${encodeURIComponent(spotlight.id)}" aria-label="View ${esc(spotlight.name)}"><img src="${esc(spotlight.image)}" alt="${esc(spotlight.name)}" loading="lazy"></a>
-        <div class="do-editorial-copy"><p class="eyebrow">The DO edit · In rotation now</p><h2 class="display">Less noise.<br><span>More identity.</span></h2><p class="do-editorial-note">A closer look at a piece from the current DO collection.</p><div class="do-editorial-product"><div><b>${esc(spotlight.name)}</b><small>${esc(spotlight.category)}</small></div><strong>${S.priceHTML(spotlight)}</strong></div><a class="btn" href="#/p/${encodeURIComponent(spotlight.id)}">View this piece ↗</a></div>
-      </div>
-    </section>` : ""}
-
     ${lay === "hype" ? `<div class="drop-timer"><div class="wrap"><span class="eyebrow">Unique DO auction closes in</span><b data-countdown="${nextDrop}">${timeLeft(nextDrop)}</b><a href="#/shop?c=unique-do" class="btn small solid">View</a></div></div>` : ""}
 
-    ${shelf("01 · The DO uniform", "Latest drop", featured.filter(p => p.id !== spotlight?.id), "#/shop", "Shop all pieces")}
+    <section class="section seller-directory" aria-label="Find your DO seller storefronts">
+      <div class="wrap">
+        <div class="section-head"><div><p class="eyebrow">Independent brands · organised on DO</p><h2 class="display">Find your DO!</h2></div><a class="shelf-link" href="#/shop?source=sellers">Shop all seller products <span aria-hidden="true">↗</span></a></div>
+        ${sellerSections || `<div class="empty"><b>New independent brands are on the way</b>Seller storefronts and their published products will appear here when they are live on DO.</div>`}
+      </div>
+    </section>
 
     <section class="do-value-strip" aria-label="The DO experience"><div class="wrap">
       <div><span>01</span><b>Curated drops</b><small>Focused collections, not endless clutter</small></div>
@@ -475,7 +445,7 @@
       ${uniqueStage(unique, "reveal")}
       <div class="reveal"><p class="eyebrow">02 · Limited edition · Member access</p><h2 class="display">Not everyone gets a <span class="accent">Unique DO.</span></h2>
         <p>${unique ? esc(unique.description) : "One-of-one pieces for DO ID holders. The next Unique DO drop is on the way."}</p>
-        ${unique ? `<div class="hero-meta" style="margin:0 0 28px"><div><b>${S.inr(S.priceInfo(unique).amount)}</b><span>${S.priceInfo(unique).label}</span></div><div><b>${unique.bidCount || 0}</b><span>Bids</span></div><div><b data-countdown="${esc(unique.auctionEnd || "")}">${unique.auctionEnd ? timeLeft(unique.auctionEnd) : "Open"}</b><span>Closes in</span></div></div><a class="btn solid" href="#/p/${encodeURIComponent(unique.id)}">Discover this piece →</a>` : `<a class="btn solid" href="#/account/membership">Get my DO ID →</a>`}
+        ${unique ? `<div class="hero-meta" style="margin:0 0 28px"><div><b>${S.inr(S.priceInfo(unique).amount)}</b><span>${S.priceInfo(unique).label}</span></div><div><b>${unique.bidCount || 0}</b><span>Bids</span></div><div><b data-countdown="${esc(unique.auctionEnd || "")}">${unique.auctionEnd ? timeLeft(unique.auctionEnd) : "Open"}</b><span>Closes in</span></div></div><a class="btn solid" href="/products/${encodeURIComponent(unique.slug || slug(unique.name) || unique.id)}">Discover this piece →</a>` : `<a class="btn solid" href="#/account/membership">Get my DO ID →</a>`}
       </div>
     </div></section>
 
@@ -583,14 +553,14 @@
         const aSame = a.category === p.category ? 0 : 1, bSame = b.category === p.category ? 0 : 1;
         return aSame - bSame || Math.abs(S.priceInfo(a).amount - S.priceInfo(p).amount) - Math.abs(S.priceInfo(b).amount - S.priceInfo(p).amount);
       }).slice(0, 3);
-    return `<div class="wrap"><p class="crumbs"><a href="#/shop">Shop</a> / <a href="#/shop?c=${slug(p.category)}">${esc(p.category)}</a> / ${esc(p.name)}</p>
+    return `<div class="wrap"><p class="crumbs"><a href="#/shop">Shop</a> / <a href="/category/${encodeURIComponent(slug(p.category))}">${esc(p.category)}</a> / ${esc(p.name)}</p>
     <div class="pdp">
       <div class="pdp-media">${auction ? uniqueStage(p, "", true) : `<div class="main product-turn" id="productTurn"><img data-turn-image src="${esc(p.image)}" alt="${esc(p.name)} front view">${p.backImage ? `<div class="product-turn-controls"><button type="button" data-product-side="front" aria-pressed="true">Front</button><button type="button" data-product-side="back" aria-pressed="false">Back</button><small>Drag the photo or tap to switch views</small></div>` : ""}</div>`}</div>
       <div class="pdp-info">
         <p class="eyebrow">${esc(p.category)}${auction ? " · One of one" : ""}</p>
         <h1 class="display">${esc(p.name)}</h1>
         <div class="pdp-price">${pi.label ? `<span class="note" style="display:block;font-size:12px;letter-spacing:.14em;text-transform:uppercase">${pi.label}</span>` : ""}${S.inr(pi.amount)}${auction && p.auctionEnd ? ` <span class="note">· ${timeLeft(p.auctionEnd)}</span>` : ""}</div>
-        ${p.sellerName ? `<p class="sold-by big">Sold by ${p.sellerSlug ? `<a href="#/shop/${encodeURIComponent(p.sellerSlug)}"><b>${esc(p.sellerName)}</b></a>` : `<b>${esc(p.sellerName)}</b>`} · shipped by the seller, paid safely through DO</p>` : ""}
+        ${p.sellerName ? `<p class="sold-by big">Sold by ${p.sellerSlug ? `<a href="/s/${encodeURIComponent(p.sellerSlug)}"><b>${esc(p.sellerName)}</b></a>` : `<b>${esc(p.sellerName)}</b>`} · shipped by the seller, paid safely through DO</p>` : ""}
         <p class="pdp-desc">${esc(p.description)}</p>
         <div class="pdp-social">${heart(p, true)}<button class="chip" data-share="${p.id}" data-via="wa"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16" aria-hidden="true"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3Zm0 1.6a7.4 7.4 0 1 1-3.8 13.8l-.3-.2-2.7.7.7-2.6-.2-.3A7.4 7.4 0 0 1 12 4.6Zm-3 3.6c-.2 0-.5 0-.7.3-.2.3-.9.9-.9 2.1s.9 2.4 1 2.6c.1.2 1.8 2.8 4.4 3.8 2.2.9 2.6.7 3.1.7.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.2-.2-.5-.3l-1.7-.8c-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6 6 0 0 1-3-2.6c-.2-.4.2-.3.6-1.1.1-.1 0-.3 0-.4l-.8-1.9c-.2-.5-.4-.4-.6-.4H9Z"/></svg>Share on WhatsApp</button><button class="chip" data-share="${p.id}">Copy link</button></div>
         ${auction ? bidPanel(p) : `
@@ -710,7 +680,7 @@
   const canAcceptLivePayment = ["desiofficials.com", "www.desiofficials.com"].includes(location.hostname);
   /* DO's own Google Pay QR (owner's UPI). Shown as a backup if the amount QR won't scan. */
   const staticQR = amount => `<details class="alt-qr"><summary>DO Razorpay payment QR</summary><img src="/img/do-upi-qr.webp" width="320" height="400" loading="lazy" alt="DESI OFFICIALS Razorpay payment QR"><p class="note center">Enter exactly ${S.inr(amount)} yourself, then submit the 12-digit UTR here.</p></details>`;
-  const termsCheck = (id, extra = "") => `<label class="terms-check" for="${id}"><input type="checkbox" id="${id}" required> <span>I accept the <a href="/terms.html" target="_blank" rel="noopener">DO Terms &amp; Conditions</a>${extra}: the DO name, logo, designs and site data belong to Desi Officials and its owner Rakesh Kumar, and misuse can lead to legal action.</span></label>`;
+  const termsCheck = (id, extra = "") => `<label class="terms-check" for="${id}"><input type="checkbox" id="${id}" required> <span>I accept the <a href="/terms.html" target="_blank" rel="noopener">DO Terms &amp; Conditions</a>${extra}: the DO name, logo, designs and site data belong to Desi Officials and its owner Desi Officials, and misuse can lead to legal action.</span></label>`;
   const isPhone = () => matchMedia("(pointer: coarse)").matches || /Android|iPhone|iPad/i.test(navigator.userAgent);
   function order(id) {
     return `<div class="wrap"><div class="pay" id="payView" data-id="${esc(id)}"><div class="skeleton" style="height:320px;border-radius:var(--radius)"></div></div></div>`;
@@ -733,10 +703,20 @@
         : "Here's the latest status of your order.";
       v.innerHTML = `${head}<div class="pay-done"><div class="tick"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="m5 12 5 5L20 7"/></svg></div><div>${pill(st)}<p>${msg}</p></div></div>${summary}
         <div class="hero-actions"><a class="btn solid" href="#/account/orders">${user ? "Track in my account" : "My orders"}</a><a class="btn ghost" href="#/shop">Keep shopping</a></div>`;
+      if (["payment_submitted", "paid", "processing", "shipped"].includes(st)) {
+        v.insertAdjacentHTML("beforeend", '<p class="note" style="margin-top:14px">Need to stop this order? <a href="mailto:desiofficials@gmail.com?subject=Order%20cancellation%20request">Contact DO support</a> as soon as possible. Cancellation after payment is reviewed by the DO team.</p>');
+      }
       return;
     }
     v.innerHTML = `${head}
       <p class="hold" id="holdLine" role="status"></p>
+      <form class="form" id="cancelForm" novalidate style="margin:18px 0;padding:16px;border:1px solid var(--line);border-radius:var(--radius)">
+        <p class="eyebrow">Change your mind?</p>
+        <p class="note">You can cancel before submitting payment. Enter the last 4 digits of the checkout phone number to confirm ownership.</p>
+        <div class="field"><label for="cancelPhoneLast4">Checkout phone · last 4 digits</label><input id="cancelPhoneLast4" name="phone_last4" inputmode="numeric" maxlength="4" autocomplete="off" required></div>
+        <button class="btn ghost block" type="submit" id="cancelOrderBtn">Cancel this order</button>
+        <p class="note" id="cancelOrderHint" role="status"></p>
+      </form>
       <div class="pay-grid">
         <div class="pay-qr-card">
           <p class="eyebrow">Razorpay · secure payment</p>
@@ -759,6 +739,30 @@
           </form>
         </div>
       </div>${summary}`;
+    const cancelForm = $("#cancelForm");
+    const cancelDigits = $("#cancelPhoneLast4");
+    const cancelButton = $("#cancelOrderBtn");
+    const cancelHint = $("#cancelOrderHint");
+    if (o.live && cancelForm) {
+      cancelDigits.addEventListener("input", () => { cancelDigits.value = cancelDigits.value.replace(/\D/g, "").slice(0, 4); });
+      cancelForm.addEventListener("submit", async e => {
+        e.preventDefault();
+        if (!/^\d{4}$/.test(cancelDigits.value)) { cancelHint.textContent = "Enter the last 4 digits of the checkout phone."; return; }
+        if (!window.confirm("Cancel this unpaid DO order? The reserved stock will be released.")) return;
+        cancelButton.disabled = true; cancelButton.textContent = "Cancelling…"; cancelHint.textContent = "";
+        try {
+          await S.cancelOrder(o.id, cancelDigits.value);
+          toast("Order cancelled");
+          clearInterval(holdTimer);
+          bindOrder(o.id);
+        } catch (err) {
+          cancelButton.disabled = false; cancelButton.textContent = "Cancel this order";
+          cancelHint.textContent = err.message || "Could not cancel this order.";
+        }
+      });
+    } else if (cancelForm) {
+      cancelForm.hidden = true;
+    }
     const holdLine = $("#holdLine");
     const tick = () => { if (!holdLine.isConnected) { clearInterval(holdTimer); return; } const ms = expires - Date.now(); if (ms <= 0) { holdLine.className = "hold bad"; holdLine.textContent = "The stock hold has ended. If you've already paid, still submit your UTR; otherwise place the order again."; return; } const p = n => String(n).padStart(2, "0"); holdLine.className = "hold"; holdLine.innerHTML = `Your pieces are reserved for <b>${p(Math.floor(ms / 3600000))}:${p(Math.floor(ms % 3600000 / 60000))}:${p(Math.floor(ms % 60000 / 1000))}</b>`; };
     clearInterval(holdTimer); tick(); holdTimer = setInterval(tick, 1000);
@@ -866,7 +870,7 @@
     }
     if (tab === "bids") {
       const bids = await S.myBids();
-      body.innerHTML = bids.length ? `<div class="olist">${bids.map(b => { const win = Number(b.amount) >= Number(b.highest_bid); return `<div class="orow"><div><b>${esc(b.product_name)}</b><span>${fmtDate(b.created_at)}${b.auction_end ? " · ends " + fmtDate(b.auction_end) : ""}</span></div><div class="orow-mid"><span class="pill ${win ? "ok" : "bad"}">${win ? "Highest bid" : "Outbid"}</span></div><b class="price">${S.inr(b.amount)}</b><a class="btn small ghost" href="#/p/${encodeURIComponent(b.product_id || b.product_slug || "")}">${win ? "View" : "Bid again"}</a></div>`; }).join("")}</div>`
+      body.innerHTML = bids.length ? `<div class="olist">${bids.map(b => { const win = Number(b.amount) >= Number(b.highest_bid); return `<div class="orow"><div><b>${esc(b.product_name)}</b><span>${fmtDate(b.created_at)}${b.auction_end ? " · ends " + fmtDate(b.auction_end) : ""}</span></div><div class="orow-mid"><span class="pill ${win ? "ok" : "bad"}">${win ? "Highest bid" : "Outbid"}</span></div><b class="price">${S.inr(b.amount)}</b><a class="btn small ghost" href="/products/${encodeURIComponent(b.product_slug || b.product_id || "")}">${win ? "View" : "Bid again"}</a></div>`; }).join("")}</div>`
         : `<div class="empty"><b>No bids yet</b>Unique DOs are one-of-one pieces auctioned to members.<br><a class="btn solid" href="#/shop?c=unique-do" style="margin-top:16px">See Unique DOs</a></div>`;
       return;
     }
@@ -926,6 +930,56 @@
     }
   }
 
+  function careers() {
+    return `<section class="section" style="padding-top:48px"><div class="wrap" style="max-width:820px">
+      <p class="eyebrow">Build what comes next</p><h1 class="display">Careers <span class="accent">at DO.</span></h1>
+      <p class="lede" style="max-width:650px">We welcome thoughtful people interested in creativity, fashion, technology, content and building useful digital experiences. Tell us what you can contribute.</p>
+      <div class="panel-box" style="margin-top:28px">
+        <form class="form" id="careerForm" novalidate>
+          <div class="two"><div class="field"><label for="careerName">Full name</label><input id="careerName" name="name" maxlength="100" autocomplete="name" required></div>
+          <div class="field"><label for="careerEmail">Email address</label><input id="careerEmail" name="email" type="email" maxlength="160" autocomplete="email" required></div></div>
+          <div class="field"><label for="careerInterest">Area of interest</label><select id="careerInterest" name="interest" required><option value="">Choose an area</option><option>Design & fashion</option><option>Technology & web</option><option>Content & social media</option><option>Operations & customer experience</option><option>Business collaboration</option><option>Other</option></select></div>
+          <div class="field"><label for="careerPortfolio">Portfolio or professional profile (optional)</label><input id="careerPortfolio" name="portfolio" type="url" maxlength="500" placeholder="https://"></div>
+          <div class="field"><label for="careerMessage">Tell us about your skills and interest</label><textarea id="careerMessage" name="message" rows="5" maxlength="2500" required placeholder="What would you like to contribute to DO?"></textarea></div>
+          <div class="field"><label style="display:flex;gap:10px;align-items:flex-start"><input id="careerAge" name="age_confirmed" type="checkbox" required style="width:auto;margin-top:4px"><span>I confirm that I am 18 years of age or older.</span></label></div>
+          <div aria-hidden="true" style="position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden"><label for="careerWebsite">Leave this field empty</label><input id="careerWebsite" name="website" tabindex="-1" autocomplete="off"></div>
+          <p class="note">Only submit information you are comfortable sharing. Do not include identity documents, financial details or sensitive personal information. Applications are emailed to the DO team.</p>
+          <p id="careerStatus" class="note" role="status" aria-live="polite"></p>
+          <button class="btn solid block" id="careerSubmit" type="submit">Send application</button>
+        </form>
+      </div>
+      <p class="note" style="margin-top:20px">Questions? <a class="accent" href="mailto:desiofficials@gmail.com?subject=DO%20Careers%20enquiry">Contact the DO team</a>.</p>
+    </div></section>`;
+  }
+
+  function bindCareers() {
+    const form = $("#careerForm");
+    if (!form) return;
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      const button = $("#careerSubmit"), status = $("#careerStatus");
+      const data = Object.fromEntries(new FormData(form));
+      data.age_confirmed = $("#careerAge").checked;
+      button.disabled = true;
+      status.textContent = "Sending your application…";
+      try {
+        const response = await fetch("/api/careers/apply", {
+          method: "POST", credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(data)
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || "Application could not be sent.");
+        form.reset();
+        status.textContent = result.message || "Application sent.";
+      } catch (error) {
+        status.textContent = error.message || "Please email desiofficials@gmail.com.";
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
+
   function themes() {
     const cur = S.theme(), lay = S.layout();
     return `<section class="section" style="padding-top:48px"><div class="wrap">
@@ -965,7 +1019,7 @@
         <h1 class="collab-h">${esc(c.headline || info.name)}</h1>
         ${c.tagline ? `<p class="collab-t">${esc(c.tagline)}</p>` : ""}
         <p class="collab-meta">${esc(info.city)}${info.category ? " · " + esc(info.category) : ""} · DO seller since ${fmtDate(info.since)}</p>
-        <small class="collab-legal">DO logo used under licence from Desi Officials. © Desi Officials, owner Rakesh Kumar.</small>
+        <small class="collab-legal">Independent brand · Shop on DO</small>
       </section>
       ${info.about ? `<p class="note" style="max-width:720px;margin:24px 0 0;font-size:16px">${esc(info.about)}</p>` : ""}
       <div class="sec-head" style="margin-top:28px"><h2 class="h2">${items.length} piece${items.length === 1 ? "" : "s"} from ${esc(info.name)}</h2></div>
@@ -976,7 +1030,20 @@
   /* ---------- Router ---------- */
   function setActiveNav(path) { $$("#nav a").forEach(a => { const on = a.getAttribute("href")?.split("?")[0] === "#" + path; on ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"); }); }
   function render(keepScroll) {
-    const h = location.hash.slice(1) || "/"; const [path, qs] = h.split("?"); const params = new URLSearchParams(qs || ""); const parts = path.split("/").filter(Boolean);
+    let h = location.hash.slice(1) || "/";
+    if (!location.hash) {
+      const route = location.pathname.split("/").filter(Boolean);
+      if (route[0] === "products" && route[1]) {
+        const key = decodeURIComponent(route[1]);
+        const product = catalog.find(p => p.id === key || p.slug === key || slug(p.name) === key);
+        h = "/p/" + encodeURIComponent(product?.id || key);
+      } else if (route[0] === "s" && route[1]) {
+        h = "/shop/" + encodeURIComponent(route[1]);
+      } else if (route[0] === "category" && route[1]) {
+        h = "/shop?c=" + encodeURIComponent(route[1]);
+      }
+    }
+    const [path, qs] = h.split("?"); const params = new URLSearchParams(qs || ""); const parts = path.split("/").filter(Boolean);
     let html, bind = () => { }, title = "DO — Desi Officials";
     if (!parts.length) { html = home(); }
     else if (parts[0] === "shop" && parts[1]) { const slug = decodeURIComponent(parts[1]); html = sellerShop(slug); bind = () => bindSellerShop(slug); title = "Shop on DO · DO"; }
@@ -985,15 +1052,45 @@
     else if (parts[0] === "checkout") { html = checkout(); bind = bindCheckout; title = "Checkout · DO"; }
     else if (parts[0] === "order") { const oid = decodeURIComponent(parts[1] || ""); html = order(oid); bind = () => bindOrder(oid); title = "Pay by UPI · DO"; }
     else if (parts[0] === "lookbook") { html = lookbook(); title = "Lookbook · DO"; }
+    else if (parts[0] === "careers") { html = careers(); bind = bindCareers; title = "Careers · DO"; }
     else if (parts[0] === "themes") { html = themes(); title = "Style & themes · DO"; }
     else if (parts[0] === "account") { const tab = parts[1] || ""; html = accountShell(tab); bind = () => { if (user) accountBody(tab); else pendingAfterSignIn = location.hash; }; title = "My account · DO"; }
     else html = `<div class="wrap"><div class="empty" style="margin:80px 0"><b>Page not found</b><a class="accent" href="#/">Go home</a></div></div>`;
     const focused = document.activeElement?.id; const caret = document.activeElement?.selectionStart;
     const y = scrollY;
-    app.innerHTML = html; document.title = title; setActiveNav(path); bind(); observeReveal();
+    app.innerHTML = html;
+    const seoProduct = parts[0] === "p" ? byId(decodeURIComponent(parts[1] || "")) : null;
+    const seoTitle = seoProduct ? seoProduct.name + " | DESI OFFICIALS" : title;
+    const seoDescription = seoProduct ? String(seoProduct.description || seoProduct.name).slice(0, 155) : "Discover independent Indian fashion, exclusive streetwear and creative collections from DESI OFFICIALS.";
+    let seoPath = "/";
+    if (seoProduct) seoPath = productPath(seoProduct);
+    else if (parts[0] === "shop" && parts[1]) seoPath = "/s/" + encodeURIComponent(parts[1]);
+    else if (parts[0] === "shop" && params.has("c")) seoPath = "/category/" + encodeURIComponent(params.get("c"));
+    const canonical = "https://desiofficials.com" + seoPath;
+    document.title = seoTitle;
+    const setMeta = (selector, attr, value) => { const el = $(selector); if (el) el.setAttribute(attr, value); };
+    setMeta('meta[name="description"]', "content", seoDescription);
+    setMeta('meta[property="og:title"]', "content", seoTitle);
+    setMeta('meta[property="og:description"]', "content", seoDescription);
+    setMeta('meta[property="og:url"]', "content", canonical);
+    setMeta('meta[property="og:type"]', "content", seoProduct ? "product" : "website");
+    setMeta('meta[name="twitter:title"]', "content", seoTitle);
+    setMeta('meta[name="twitter:description"]', "content", seoDescription);
+    if (seoProduct?.image) { const seoImage = new URL(seoProduct.image, location.origin).href; setMeta('meta[property="og:image"]', "content", seoImage); setMeta('meta[name="twitter:image"]', "content", seoImage); }
+    const canonicalTag = $('link[rel="canonical"]'); if (canonicalTag) canonicalTag.href = canonical;
+    if (seoProduct) {
+      let ld = $("#do-page-jsonld");
+      if (!ld) { ld = document.createElement("script"); ld.id = "do-page-jsonld"; ld.type = "application/ld+json"; document.head.appendChild(ld); }
+      const schema = { "@context": "https://schema.org", "@type": "Product", name: seoProduct.name, description: seoDescription, image: [new URL(seoProduct.image, location.origin).href], sku: seoProduct.id, category: seoProduct.category, brand: { "@type": "Brand", name: "DESI OFFICIALS" } };
+      if (!isAuction(seoProduct)) schema.offers = { "@type": "Offer", priceCurrency: "INR", price: String(S.priceInfo(seoProduct).amount), availability: S.totalStock(seoProduct) > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock", url: canonical };
+      ld.textContent = JSON.stringify(schema);
+    } else { $("#do-page-jsonld")?.remove(); }
+    setActiveNav(path); bind(); observeReveal();
     if (keepScroll) { window.scrollTo(0, y); if (focused === "q") { const el = $("#q"); if (el) { el.focus(); try { el.setSelectionRange(caret, caret); } catch { } } } }
     else window.scrollTo(0, 0);
   }
+
+  /* ---------- DAI floating DO help assistant ---------- */
   function getLocalDOIGreeting() {
     let hour = 0;
     try {
@@ -1072,6 +1169,7 @@
     $("#daiQuick").addEventListener("click",e=>{const b=e.target.closest("[data-dai-prompt]");if(b)ask(b.dataset.daiPrompt);});
     document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!panel.hidden)close();});
   }
+
   window.addEventListener("hashchange", () => { closePanels(); closeModal(); render(false); });
   setInterval(() => $$("[data-countdown]").forEach(el => el.textContent = timeLeft(el.dataset.countdown)), 30000);
 
@@ -1079,7 +1177,7 @@
   const splashStart = Date.now();
   function closeSplash(now) {
     const sp = $("#splash"); if (!sp || sp.hidden || sp.classList.contains("out")) return;
-    const wait = now ? 0 : Math.max(0, 1600 - (Date.now() - splashStart));
+    const wait = 0;
     setTimeout(() => { sp.classList.add("out"); try { sessionStorage.setItem("do-entered", "1"); } catch { } setTimeout(() => { sp.hidden = true; }, 600); }, wait);
   }
   $("#splashEnter")?.addEventListener("click", () => closeSplash(true));

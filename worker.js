@@ -1,4 +1,4 @@
-import { answerDOIQuestion, resolveDOIQuestion, isDOICustomerQuery, classifyDOIIntent } from "./dai/engine.mjs";
+import { answerDOIQuestion, resolveDOIQuestion, isDOICustomerQuery } from "./dai/engine.mjs";
 
 function getRedirectUri(request) {
   return new URL("/auth/google/callback", request.url).toString();
@@ -14,7 +14,7 @@ const MEMBERSHIP_PLANS = {
   infinite: { label: "Join The DO", price: 49, lifetime: true },
   m1:  { label: "1 Month",   price: 99,  days: 30 },
   m6:  { label: "6 Months",  price: 499, days: 183 },
-  m12: { label: "12 Months", price: 899, days: 365 }
+  m12: { label: "12 Months", price: 999, days: 365 }
 };
 const DAY_MS = 86400000;
 
@@ -1644,6 +1644,44 @@ async function lookupStoreOrder(request, env) {
   });
 }
 
+async function cancelStoreOrder(request, env) {
+  if (!await rateLimitRequest(request, env, "order-cancel", 5, 600)) {
+    return json({ error: "Too many cancellation attempts. Please wait a few minutes and try again." }, 429);
+  }
+  let body;
+  try { body = await readJSON(request); }
+  catch (error) { return json({ error: errorMessage(error) }, 400); }
+
+  const id = String(body.id || "").trim();
+  const phoneLast4 = String(body.phone_last4 || "").replace(/\D/g, "");
+  if (!/^[a-f0-9]{24}$/i.test(id) || !/^\d{4}$/.test(phoneLast4)) {
+    return json({ error: "Enter a valid order ID and the last 4 digits of the checkout phone." }, 400);
+  }
+
+  const orderNotice = await env.DB.prepare("SELECT customer_name, customer_phone, total_amount FROM store_orders WHERE id = ? AND substr(customer_phone, -4) = ? LIMIT 1").bind(id, phoneLast4).first();
+  const now = new Date().toISOString();
+  const marker = now + ":" + randomString(8);
+  try {
+    const result = await env.DB.batch([
+      env.DB.prepare("UPDATE store_orders SET order_status = 'cancelled', stock_released_at = ?, decided_at = ?, updated_at = ? WHERE id = ? AND substr(customer_phone, -4) = ? AND order_status IN ('awaiting_payment', 'pending') AND payment_status = 'pending' AND payment_reference IS NULL AND stock_released_at IS NULL").bind(marker, now, now, id, phoneLast4),
+      env.DB.prepare("UPDATE product_inventory SET stock = stock + (SELECT COALESCE(SUM(oi.quantity), 0) FROM store_order_items oi WHERE oi.order_id = ? AND oi.product_id = product_inventory.product_id AND oi.size = product_inventory.size), updated_at = ? WHERE EXISTS (SELECT 1 FROM store_orders so WHERE so.id = ? AND so.stock_released_at = ?) AND EXISTS (SELECT 1 FROM store_order_items oi WHERE oi.order_id = ? AND oi.product_id = product_inventory.product_id AND oi.size = product_inventory.size)").bind(id, now, id, marker, id)
+    ]);
+    if (!result?.[0]?.meta?.changes) {
+      return json({ error: "This order cannot be cancelled online. It may already be paid, under review, shipped, or the details do not match." }, 409);
+    }
+    if (orderNotice) {
+      await sendDOEmail(env, {
+        subject: "DO order cancellation · " + id,
+        text: "An unpaid DO order was cancelled by the customer.\nOrder: " + id + "\nCustomer: " + orderNotice.customer_name + "\nPhone: " + orderNotice.customer_phone + "\nAmount: INR " + orderNotice.total_amount,
+        html: "<h2>Customer order cancellation</h2><p>An unpaid order was cancelled from order tracking.</p><p><b>Order:</b> " + id + "</p><p><b>Customer:</b> " + escapeEmailHtml(orderNotice.customer_name) + "</p><p><b>Phone:</b> " + escapeEmailHtml(orderNotice.customer_phone) + "</p><p><b>Amount:</b> ₹" + Number(orderNotice.total_amount).toLocaleString("en-IN") + "</p>"
+      }).catch(error => console.error("DO cancellation email failed:", error));
+    }
+    return json({ success: true, id, status: "cancelled", message: "Your unpaid order has been cancelled and reserved stock released." });
+  } catch (error) {
+    return databaseError(error);
+  }
+}
+
 async function getStoreOrder(env, id) {
   if (!/^[a-f0-9]{24}$/i.test(id)) {
     return json({ error: "Invalid order ID." }, 400);
@@ -1803,6 +1841,7 @@ async function createProduct(request, env) {
   const description = String(body.description || "");
   const category = String(body.category || "").trim();
   const imageUrl = String(body.image_url || "").trim();
+  const backImageUrl = String(body.back_image_url || "").trim();
 
   const startingPrice = Number(body.starting_price);
   const price = Number(body.price ?? body.starting_price);
@@ -1836,12 +1875,15 @@ async function createProduct(request, env) {
     auctionEnd <= auctionStart ||
     description.length > 10000 ||
     category.length > 100 ||
-    imageUrl.length > 2000
+    imageUrl.length > 2000 ||
+    backImageUrl.length > 2000
   ) {
     return json({
       error: "Please provide valid product details."
     }, 400);
   }
+
+  if (backImageUrl && !backImageUrl.startsWith("/") && !/^https:\/\//i.test(backImageUrl)) return json({ error: "Back product image must use a site path or HTTPS URL." }, 400);
 
   if (
     imageUrl &&
@@ -1865,12 +1907,13 @@ async function createProduct(request, env) {
         description,
         category,
         image_url,
+        back_image_url,
         starting_price,
         auction_start,
         auction_end,
         status
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).bind(
       id,
       name,
@@ -1879,6 +1922,7 @@ async function createProduct(request, env) {
       description,
       category,
       imageUrl,
+      backImageUrl || null,
       startingPrice,
       auctionStart.toISOString(),
       auctionEnd.toISOString(),
@@ -1900,6 +1944,7 @@ async function createProduct(request, env) {
       description,
       category,
       image_url: imageUrl,
+      back_image_url: backImageUrl || null,
       starting_price: startingPrice,
       auction_start: auctionStart.toISOString(),
       auction_end: auctionEnd.toISOString(),
@@ -1946,6 +1991,8 @@ async function updateProduct(request, env, id) {
     body.image_url ?? existing.image_url
   ).trim();
 
+  const backImageUrl = String(body.back_image_url ?? existing.back_image_url ?? "").trim();
+
   const startingPrice = Number(
     body.starting_price ?? existing.starting_price
   );
@@ -1981,12 +2028,15 @@ async function updateProduct(request, env, id) {
     !["draft", "live", "closed"].includes(status) ||
     description.length > 10000 ||
     category.length > 100 ||
-    imageUrl.length > 2000
+    imageUrl.length > 2000 ||
+    backImageUrl.length > 2000
   ) {
     return json({
       error: "Please provide valid product details."
     }, 400);
   }
+
+  if (backImageUrl && !backImageUrl.startsWith("/") && !/^https:\/\//i.test(backImageUrl)) return json({ error: "Back product image must use a site path or HTTPS URL." }, 400);
 
   if (
     imageUrl &&
@@ -2008,6 +2058,7 @@ async function updateProduct(request, env, id) {
         description = ?,
         category = ?,
         image_url = ?,
+        back_image_url = ?,
         starting_price = ?,
         auction_start = ?,
         auction_end = ?,
@@ -2020,6 +2071,7 @@ async function updateProduct(request, env, id) {
       description,
       category,
       imageUrl,
+      backImageUrl || null,
       startingPrice,
       auctionStart.toISOString(),
       auctionEnd.toISOString(),
@@ -2478,6 +2530,55 @@ async function adminOverview(env) {
   });
 }
 
+async function adminIntelligence(env) {
+  const [orders, recentSales, topProducts, inventory, products] = await Promise.all([
+    env.DB.prepare(`
+      SELECT COUNT(*) AS total_orders,
+        COALESCE(SUM(CASE WHEN payment_status = 'paid' AND order_status <> 'cancelled' THEN 1 ELSE 0 END), 0) AS paid_orders,
+        COALESCE(SUM(CASE WHEN payment_status = 'paid' AND order_status <> 'cancelled' THEN total_amount ELSE 0 END), 0) AS verified_revenue,
+        COALESCE(SUM(CASE WHEN payment_status = 'submitted' AND order_status <> 'cancelled' THEN 1 ELSE 0 END), 0) AS payment_reviews,
+        COALESCE(SUM(CASE WHEN order_status = 'cancelled' THEN 1 ELSE 0 END), 0) AS cancelled_orders
+      FROM store_orders
+    `).first(),
+    env.DB.prepare(`
+      SELECT date(created_at) AS day, COUNT(*) AS paid_orders,
+        COALESCE(SUM(total_amount), 0) AS revenue
+      FROM store_orders
+      WHERE payment_status = 'paid' AND order_status <> 'cancelled'
+        AND created_at >= datetime('now', '-13 days')
+      GROUP BY date(created_at) ORDER BY day ASC
+    `).all(),
+    env.DB.prepare(`
+      SELECT i.product_code, i.product_name, SUM(i.quantity) AS units_sold,
+        SUM(i.line_total) AS revenue
+      FROM store_order_items i
+      INNER JOIN store_orders o ON o.id = i.order_id
+      WHERE o.payment_status = 'paid' AND o.order_status <> 'cancelled'
+      GROUP BY i.product_code, i.product_name
+      ORDER BY units_sold DESC, revenue DESC LIMIT 5
+    `).all(),
+    env.DB.prepare(`
+      SELECT
+        COALESCE(SUM(CASE WHEN stock = 0 THEN 1 ELSE 0 END), 0) AS out_of_stock_variants,
+        COALESCE(SUM(CASE WHEN stock BETWEEN 1 AND 2 THEN 1 ELSE 0 END), 0) AS low_stock_variants
+      FROM product_inventory
+    `).first(),
+    env.DB.prepare(`
+      SELECT COUNT(*) AS total_products,
+        COALESCE(SUM(CASE WHEN status = 'live' THEN 1 ELSE 0 END), 0) AS live_products
+      FROM products
+    `).first()
+  ]);
+  return json({
+    generated_at: new Date().toISOString(),
+    orders: orders || {},
+    recent_sales: recentSales.results || [],
+    top_products: topProducts.results || [],
+    inventory: inventory || {},
+    products: products || {}
+  });
+}
+
 async function adminCustomers(env) {
   const result = await env.DB.prepare(`
     SELECT
@@ -2682,8 +2783,9 @@ async function decideStoreOrder(request, env, id, adminEmail) {
       return json({ error: "A shipped or delivered order cannot be cancelled here." }, 409);
     }
     const refundNote = String(body.refund_note || "").trim().slice(0, 500);
-    if (["paid", "submitted"].includes(order.payment_status) && refundNote.length < 5) {
-      return json({ error: "A paid order can only be cancelled with an explicit refund note." }, 400);
+    if (["paid", "submitted"].includes(order.payment_status) &&
+        (body.refund_confirmed !== true || refundNote.length < 5)) {
+      return json({ error: "Confirm that the refund has been handled outside DO and enter its reference or handling note before cancelling this order." }, 400);
     }
     const legacyOrder = order.stock_released_at === "legacy-not-reserved";
     if (order.stock_released_at && !legacyOrder) return json({ error: "Stock for this order has already been released." }, 409);
@@ -2818,6 +2920,24 @@ const DO_SCHEMA_SQL = [
     accepted_at TEXT NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS idx_terms_customer ON terms_acceptances(customer_id, terms_version)`,
+  `CREATE TABLE IF NOT EXISTS support_cases (
+    id TEXT PRIMARY KEY,
+    customer_id TEXT,
+    customer_name TEXT NOT NULL,
+    customer_email TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT 'general',
+    subject TEXT NOT NULL,
+    message TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'in_progress', 'waiting_customer', 'resolved', 'closed')),
+    priority TEXT NOT NULL DEFAULT 'normal' CHECK (priority IN ('low', 'normal', 'high')),
+    source TEXT NOT NULL DEFAULT 'website',
+    admin_note TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_support_cases_customer ON support_cases(customer_id, created_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_support_cases_status ON support_cases(status, created_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_support_cases_email ON support_cases(customer_email, created_at DESC)`,
   `UPDATE sellers SET commission_pct = 5 WHERE commission_pct <> 5`,
   /* One-time backfill: give every existing customer DO2026-1, DO2026-2 ... in join order.
      The old ID is kept in member_id_history. Guarded so it only ever runs once. */
@@ -2914,6 +3034,83 @@ async function studioGate(request, env) {
 
 function cleanText(value, max) {
   return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+}
+
+function escapeEmailHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[char]));
+}
+
+async function sendDOEmail(env, message) {
+  if (!env.RESEND_API_KEY) return { sent: false, reason: "not_configured" };
+  try {
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        "Authorization": "Bearer " + env.RESEND_API_KEY,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        from: env.RESEND_FROM_EMAIL || "Desi Officials <careers@desiofficials.com>",
+        to: ["desiofficials@gmail.com"],
+        subject: String(message.subject || "DO notification").slice(0, 180),
+        text: String(message.text || "").slice(0, 12000),
+        html: String(message.html || "").slice(0, 20000)
+      })
+    });
+    if (!response.ok) {
+      console.error("DO email provider rejected a message:", response.status);
+      return { sent: false, reason: "provider_error" };
+    }
+    return { sent: true };
+  } catch (error) {
+    console.error("DO email provider request failed:", String(error?.message || error));
+    return { sent: false, reason: "network_error" };
+  }
+}
+
+async function submitCareerApplication(request, env) {
+  if (!checkOrigin(request)) return json({ error: "Invalid request origin." }, 403);
+  if (!await rateLimitRequest(request, env, "career-application", 3, 3600)) {
+    return json({ error: "Too many applications from this connection. Please try again later." }, 429);
+  }
+  let body;
+  try { body = await readJSON(request); }
+  catch (error) { return json({ error: errorMessage(error) }, 400); }
+
+  /* Honeypot: silently accept automated submissions without emailing them. */
+  if (cleanText(body.website, 120)) return json({ success: true, message: "Thank you. Your message has been received." });
+
+  const name = cleanText(body.name, 100);
+  const email = cleanText(body.email, 160).toLowerCase();
+  const interest = cleanText(body.interest, 100);
+  const portfolio = cleanText(body.portfolio, 500);
+  const message = String(body.message || "").trim().slice(0, 2500);
+  if (name.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+      interest.length < 2 || message.length < 20) {
+    return json({ error: "Please add your name, a valid email, your area of interest and a message of at least 20 characters." }, 400);
+  }
+  if (body.age_confirmed !== true) return json({ error: "This opportunity form is for applicants aged 18 or older." }, 400);
+  if (portfolio && !/^https:\/\//i.test(portfolio)) return json({ error: "Portfolio links must start with https://." }, 400);
+  if (!env.RESEND_API_KEY) {
+    return json({ error: "Online applications are not configured yet. Please email desiofficials@gmail.com directly." }, 503);
+  }
+
+  const safe = {
+    name: escapeEmailHtml(name),
+    email: escapeEmailHtml(email),
+    interest: escapeEmailHtml(interest),
+    portfolio: escapeEmailHtml(portfolio),
+    message: escapeEmailHtml(message).replace(/\n/g, "<br>")
+  };
+  const sent = await sendDOEmail(env, {
+    subject: "DO Careers application · " + interest,
+    text: "New DO Careers enquiry\nName: " + name + "\nEmail: " + email + "\nArea of interest: " + interest + "\nPortfolio: " + (portfolio || "Not provided") + "\n\nMessage:\n" + message,
+    html: "<h2>New DO Careers enquiry</h2><p><b>Name:</b> " + safe.name + "</p><p><b>Email:</b> " + safe.email + "</p><p><b>Area of interest:</b> " + safe.interest + "</p><p><b>Portfolio:</b> " + (safe.portfolio || "Not provided") + "</p><p><b>Message:</b><br>" + safe.message + "</p><hr><p>Applicant confirmed they are 18 or older.</p>"
+  });
+  if (!sent.sent) return json({ error: "We could not send your application right now. Please email desiofficials@gmail.com directly." }, 503);
+  return json({ success: true, message: "Your application has been sent to the DO team." });
 }
 
 function sellerPublic(seller) {
@@ -3144,7 +3341,7 @@ async function getCollab(env, sellerId) {
 /* Public shop page data: only approved shops with an active DO Seller plan. */
 async function publicShop(env, slug) {
   if (!/^[a-z0-9-]{3,80}$/.test(slug)) return json({ error: "Shop not found." }, 404);
-  const seller = await env.DB.prepare("SELECT * FROM sellers WHERE shop_slug = ? AND status = 'approved'").bind(slug).first();
+  const seller = await env.DB.prepare("SELECT id, shop_name, shop_slug, city, category, about, decided_at, created_at FROM sellers WHERE shop_slug = ? AND status = 'approved'").bind(slug).first();
   if (!seller) return json({ error: "Shop not found." }, 404);
   const plan = await getSellerPlan(env, seller.id);
   if (!plan.active) return json({ error: "This shop is not open right now." }, 404);
@@ -3251,7 +3448,7 @@ async function handleSellerRoute(request, env, path, method) {
 
     if (path === "/api/seller/media" && method === "POST") {
       if (!sellerPlan.active) return json(PLAN_REQUIRED, 402);
-      if (!env.DO_MEDIA) return json({ error: "Image storage is not connected yet. You can paste an HTTPS image link for now." }, 503);
+      if (!env.DO_MEDIA) return json({ error: "Image storage is not connected yet. Please use an HTTPS image link for now." }, 503);
       const requestBytes = Number(request.headers.get("Content-Length") || 0);
       if (requestBytes > 9 * 1024 * 1024) return json({ error: "Each photo must be 8 MB or smaller." }, 413);
       const form = await request.formData();
@@ -3275,7 +3472,7 @@ async function handleSellerRoute(request, env, path, method) {
         });
       } catch (error) {
         console.error("Seller media upload failed:", error);
-        return json({ error: "DO image storage is not ready. Check that the configured R2 bucket exists, then try again." }, 503);
+        return json({ error: "Image storage is unavailable. Please use an HTTPS image link for now." }, 503);
       }
       return json({ success: true, url: "/media/" + key, size: file.size, type: file.type }, 201);
     }
@@ -3494,7 +3691,12 @@ async function serveSellerMedia(request, env, path) {
   if (request.method !== "GET" || !env.DO_MEDIA) return new Response("Not found", { status: 404 });
   const key = path.slice("/media/".length);
   if (!/^seller\/[A-Za-z0-9_-]{8,80}\/[A-Za-z0-9_-]{12,40}\.(?:jpg|png|webp|avif)$/.test(key)) return new Response("Not found", { status: 404 });
-  const object = await env.DO_MEDIA.get(key);
+  let object;
+  try { object = await env.DO_MEDIA.get(key); }
+  catch (error) {
+    console.error("Seller media read failed:", String(error?.message || error));
+    return new Response("Not found", { status: 404 });
+  }
   if (!object) return new Response("Not found", { status: 404 });
   const headers = new Headers();
   object.writeHttpMetadata(headers);
@@ -3505,92 +3707,352 @@ async function serveSellerMedia(request, env, path) {
   return new Response(object.body, { headers });
 }
 
+async function dynamicSitemap(env) {
+  const response = await listProducts(env);
+  if (!response.ok) return new Response("Sitemap temporarily unavailable.", { status: 503 });
+  const data = await response.json();
+  const urls = new Set([
+    "https://desiofficials.com/",
+    "https://desiofficials.com/founder.html",
+    "https://desiofficials.com/seller.html",
+    "https://desiofficials.com/terms.html",
+    "https://desiofficials.com/support.html"
+  ]);
+  const categories = new Set();
+  for (const product of data.products || []) {
+    if (product.slug) urls.add("https://desiofficials.com/products/" + encodeURIComponent(product.slug));
+    if (product.category) categories.add(slugify(product.category));
+    if (product.seller_slug) urls.add("https://desiofficials.com/s/" + encodeURIComponent(product.seller_slug));
+  }
+  for (const category of categories) {
+    if (category) urls.add("https://desiofficials.com/category/" + encodeURIComponent(category));
+  }
+  const xml = value => String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+  const today = new Date().toISOString().slice(0, 10);
+  const body = '<?xml version="1.0" encoding="UTF-8"?>\n' +
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
+    [...urls].sort().map(url => "  <url><loc>" + xml(url) + "</loc><lastmod>" + today + "</lastmod></url>").join("\n") +
+    "\n</urlset>";
+  return new Response(body, {
+    headers: {
+      "Content-Type": "application/xml; charset=utf-8",
+      "Cache-Control": "public, max-age=900"
+    }
+  });
+}
 
-/* DOI — deterministic, provider-free customer assistant. */
-async function supportChat(request, env) {
+
+/* =========================================
+   DOI CUSTOMER SUPPORT
+========================================= */
+const SUPPORT_CATEGORIES = new Set(["orders","payments","membership","products","seller","returns_refunds","account","technical","general"]);
+
+async function createSupportCase(request, env) {
   if (!checkOrigin(request)) return json({ error: "Invalid request origin." }, 403);
-  if (!await rateLimitRequest(request, env, "doi-support-chat", 20, 600)) {
-    return json({ error: "Please wait a moment before sending another message." }, 429);
-  }
+  if (!await rateLimitRequest(request, env, "dai-support-case", 5, 3600)) return json({ error: "Too many support requests. Please try again later." }, 429);
   let body;
-  try { body = await readJSON(request); }
-  catch (error) { return json({ error: errorMessage(error) }, 400); }
-  const messages = Array.isArray(body.messages) ? body.messages.slice(-10) : [];
-  const cleanMessages = messages
-    .filter(item => item && ["user", "assistant"].includes(item.role) && typeof item.content === "string")
-    .map(item => ({ role: item.role, content: item.content.trim().slice(0, 1200) }))
-    .filter(item => item.content);
-  if (!cleanMessages.length || cleanMessages[cleanMessages.length - 1].role !== "user") {
-    return json({ error: "Send a message to start the conversation." }, 400);
-  }
-  const latest = cleanMessages[cleanMessages.length - 1].content;
-  const question = resolveDOIQuestion(latest, cleanMessages);
-  if (!isDOICustomerQuery(question)) {
-    return json({ success: true, independent: true, engine: "doi-local-core", intent: "out_of_scope",
-      reply: "I can help with DO products, orders, payments, memberships and website support. What do you need help with?" });
-  }
-  const timeZone = String(body.timeZone || "UTC").slice(0, 80);
-  const productIntent = classifyDOIIntent(question) === "product";
-  if (productIntent) {
-    try {
-      const response = await listProducts(env);
-      const catalogue = (await response.json()).products || [];
-      const terms = question.toLowerCase().match(/[a-z0-9]{3,}/g) || [];
-      const stop = new Set(["the","and","for","are","you","your","show","find","with","what","which","available","product","products","price","size","stock","please","how","much","want","need"]);
-      const words = terms.filter(word => !stop.has(word));
-      const matches = catalogue.filter(product => product.status === "live").map(product => {
-        const haystack = [product.name, product.category, product.description].join(" ").toLowerCase();
-        return { product, score: words.reduce((n, word) => n + (haystack.includes(word) ? 1 : 0), 0) };
-      }).filter(row => !words.length || row.score > 0).sort((a,b) => b.score-a.score).slice(0,3);
-      if (matches.length) {
-        const lines = matches.map(({product}) => {
-          const price = Number(product.price || 0);
-          const sizes = Array.isArray(product.sizes) && product.sizes.length ? " · Sizes: " + product.sizes.join(", ") : "";
-          const url = product.slug ? "https://desiofficials.com/products/" + encodeURIComponent(product.slug) : "https://desiofficials.com/#/shop";
-          return "• " + String(product.name || "DO product").slice(0,90) + (price > 0 ? " — ₹" + price.toLocaleString("en-IN") : "") + sizes + "\n" + url;
-        });
-        return json({ success:true, independent:true, engine:"doi-local-core", intent:"product",
-          reply:"Here are matching live products:\n" + lines.join("\n") + "\nBrowse all products: https://desiofficials.com/#/shop" });
-      }
-      if (words.length > 1) return json({ success:true, independent:true, engine:"doi-local-core", intent:"product",
-        reply:"I couldn’t find a matching live product. Try a different product name or browse https://desiofficials.com/#/shop." });
-    } catch (error) {
-      console.error("DOI catalogue lookup failed:", String(error?.message || error));
+  try { body = await readJSON(request); } catch (error) { return json({ error: errorMessage(error) }, 400); }
+
+  const session = await getCurrentUser(request, env).catch(() => null);
+  let customerId = null;
+  let name = cleanText(body.name, 100);
+  let email = cleanText(body.email, 160).toLowerCase();
+  if (session?.customerId) {
+    const customer = await env.DB.prepare("SELECT id, full_name, email FROM customers WHERE id = ? LIMIT 1").bind(session.customerId).first();
+    if (customer) {
+      customerId = customer.id;
+      name = customer.full_name || session.name || name;
+      email = customer.email || session.email || email;
     }
   }
-  const currentPage = String(body.page || "/").slice(0, 240);
-  const publicPages = [];
-  const requestedPath = currentPage.startsWith("/") && !currentPage.startsWith("//") ? currentPage.split("#")[0].split("?")[0] : "/";
-  const pagePaths = [...new Set([requestedPath, "/seller.html", "/terms.html"])].filter(path => /^\/[a-z0-9/_-]*\.?[a-z0-9_-]*$/i.test(path)).slice(0,3);
-  for (const path of pagePaths) {
-    try {
-      const pageResponse = await env.ASSETS.fetch(new Request(new URL(path, request.url)));
-      if (!pageResponse.ok) continue;
-      const html = (await pageResponse.text()).slice(0, 50000);
-      const textContent = html.replace(/<script[\s\S]*?<\/script>/gi, " ")
-        .replace(/<style[\s\S]*?<\/style>/gi, " ")
-        .replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&")
-        .replace(/&quot;/gi, '"').replace(/&#39;/gi, "'").replace(/\s+/g, " ").trim().slice(0, 4500);
-      if (textContent) publicPages.push({ title: path === "/" ? "DO homepage" : path.slice(1), path, text: textContent });
-    } catch (error) { console.error("DOI page context unavailable:", path, String(error?.message || error)); }
+
+  const category = SUPPORT_CATEGORIES.has(String(body.category || "")) ? String(body.category) : "general";
+  const subject = cleanText(body.subject, 120);
+  const message = String(body.message || "").trim().slice(0, 3000);
+  if (name.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || subject.length < 4 || message.length < 15) {
+    return json({ error: "Please provide your name, a valid email, a subject and a message of at least 15 characters." }, 400);
   }
-  const result = answerDOIQuestion({
-    question,
-    context: { currentPage, timeZone, publicPages },
+
+  const id = "DO-" + randomString(12).toUpperCase();
+  const now = new Date().toISOString();
+  try {
+    await env.DB.prepare(`
+      INSERT INTO support_cases (
+        id, customer_id, customer_name, customer_email, category,
+        subject, message, status, priority, source, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', 'normal', 'website', ?, ?)
+    `).bind(id, customerId, name, email, category, subject, message, now, now).run();
+  } catch (error) { return databaseError(error); }
+  return json({ success: true, case_id: id, status: "open", message: "Your support request has been received. Keep this case ID for reference." }, 201);
+}
+
+
+async function doiSiteKnowledge(env, requestUrl, question, currentPageHint = "/") {
+  const origin = "https://desiofficials.com";
+  let sitemapUrls = [];
+  try {
+    const sitemap = await dynamicSitemap(env);
+    if (sitemap.ok) {
+      const xml = await sitemap.text();
+      sitemapUrls = [...xml.matchAll(/<loc>(https:\/\/desiofficials\.com[^<]+)<\/loc>/gi)]
+        .map(match => match[1])
+        .filter(value => { try { return new URL(value).origin === origin; } catch { return false; } })
+        .slice(0, 160);
+    }
+  } catch (error) {
+    console.error("DOI sitemap context unavailable:", String(error?.message || error));
+  }
+  const currentPage = (() => {
+    const hint = String(currentPageHint || "/").slice(0, 240);
+    if (!hint.startsWith("/") || hint.startsWith("//") || /[\r\n]/.test(hint)) return "/";
+    try { const parsed = new URL(hint, origin); return parsed.origin === origin ? parsed.pathname + parsed.hash : "/"; }
+    catch { return "/"; }
+  })();
+  const currentPath = currentPage.split("#")[0].split("?")[0] || "/";
+  const corePaths = ["/", "/seller.html", "/terms.html", "/support.html", "/founder.html"];
+  const sitemapPaths = sitemapUrls.map(value => { try { return new URL(value).pathname; } catch { return null; } })
+    .filter(path => path && (path === "/" || /\.html?$/i.test(path)));
+  const candidates = [...new Set([currentPath, ...corePaths, ...sitemapPaths])]
+    .filter(path => path.startsWith("/") && !path.startsWith("//") && !path.includes(".."));
+  const queryTerms = (String(question || "").toLowerCase().match(/[a-z0-9\u0900-\u097f]+/g) || []).filter(term => term.length > 2);
+  const selectedPaths = candidates.map(path => ({
+    path,
+    score: queryTerms.reduce((score, term) => score + (path.toLowerCase().includes(term) ? 3 : 0), 0) +
+      (path === currentPath ? 5 : 0) + (corePaths.includes(path) ? 1 : 0)
+  })).sort((a,b) => b.score-a.score).slice(0, 12).map(item => item.path);
+  const pages = [];
+  if (env.ASSETS?.fetch) {
+    const fetchedPages = await Promise.all(selectedPaths.map(async path => {
+      try {
+        const response = await env.ASSETS.fetch(new Request(origin + path, { method: "GET", headers: { "Accept": "text/html" } }));
+        if (!response.ok || !/text\/html/i.test(response.headers.get("content-type") || "")) return null;
+        let html = await response.text();
+        const title = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || path;
+        const text = html.replace(/<(script|style|noscript|svg|nav|footer|header)[^>]*>[\s\S]*?<\/\1>/gi, " ")
+          .replace(/<\/(?:p|div|section|article|h[1-6]|li|br|tr)>/gi, "\n").replace(/<[^>]+>/g, " ")
+          .replace(/&nbsp;|&#160;/gi, " ").replace(/&amp;/gi, "&").replace(/&quot;/gi, '"')
+          .replace(/&#39;|&apos;/gi, "'").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">")
+          .replace(/\s+/g, " ").trim();
+        return text ? { path, title: title.replace(/<[^>]+>/g, "").slice(0,160), text: text.slice(0,2400) } : null;
+      } catch (error) {
+        console.error("DOI page context skipped:", path, String(error?.message || error));
+        return null;
+      }
+    }));
+    pages.push(...fetchedPages.filter(Boolean));
+  }
+  let products = [], articles = [];
+  try {
+    const [productResponse, articleResponse] = await Promise.all([
+      listProducts(env),
+      env.DB.prepare("SELECT title, slug, content FROM articles WHERE status = 'published' ORDER BY created_at DESC LIMIT 40").all()
+    ]);
+    const productData = await productResponse.json();
+    products = (productData.products || []).filter(p => p.status === "live").map(p => ({
+      name: String(p.name || "").slice(0,100), slug: String(p.slug || "").slice(0,100),
+      category: String(p.category || "").slice(0,60), price: Number(p.price || 0),
+      description: String(p.description || "").replace(/<[^>]*>/g," ").replace(/\s+/g," ").slice(0,320),
+      sizes: Array.isArray(p.sizes) ? p.sizes.slice(0,12) : [],
+      seller: String(p.seller_name || "").slice(0,80)
+    })).slice(0,100);
+    articles = (articleResponse.results || []).map(a => ({
+      title: String(a.title || "").slice(0,140), slug: String(a.slug || "").slice(0,100),
+      content: String(a.content || "").replace(/<[^>]*>/g," ").replace(/\s+/g," ").slice(0,500)
+    }));
+  } catch (error) {
+    console.error("DOI catalogue/article context unavailable:", String(error?.message || error));
+  }
+  return JSON.stringify({
+    currentPage, sitemapUrls: sitemapUrls.map(value => value.replace(origin,"")).slice(0,120),
+    publicPages: pages, liveProducts: products, publishedArticles: articles
+  }).slice(0,26000);
+}
+
+function doiProductSearch(catalogue, question) {
+  const query = String(question || "").toLowerCase().normalize("NFKC");
+  const stop = new Set(["the","and","for","are","you","your","show","find","with","this","that","what","which","available","product","products","price","size","stock","please","do","how","much","want","need","have","any","में","का","की","के","है","क्या","मुझे"]);
+  const words = (query.match(/[a-z0-9\u0900-\u097f]+/g) || []).filter(word => word.length > 2 && !stop.has(word)).map(word => ({hoodies:"hoodie",tees:"tee",jackets:"jacket",shirts:"shirt",joggers:"jogger",trousers:"trouser",pants:"pant"}[word] || word));
+  const rows = (catalogue || []).filter(product => product.status === "live").map(product => {
+    const name = String(product.name || "").toLowerCase();
+    const haystack = [product.name, product.category, product.description, product.seller_name].join(" ").toLowerCase();
+    const score = words.reduce((total, word) => total + (haystack.includes(word) ? (name.includes(word) ? 4 : 1) : 0), 0);
+    return { product, score };
+  }).filter(row => !words.length || row.score > 0).sort((a, b) => b.score - a.score);
+  return rows.slice(0, 5).map(row => row.product);
+}
+
+function doiKnowledgeReply(message) {
+  const q = String(message || "").toLowerCase().normalize("NFKC").replace(/[’']/g, "'").replace(/\s+/g, " ").trim();
+  const has = (...terms) => terms.some(term => q.includes(term));
+  if (!q) return null;
+  if (/(^|\s)(hi|hello|hey)(\s|$)/.test(q) || has("namaste", "namaskar", "नमस्ते", "हेलो", "हाय", "राम राम")) {
+    return "Namaste! Welcome to DO — DESI OFFICIALS. I’m DOI, your DO website guide. I can guide you with products, orders, UPI payments, membership, seller onboarding and account help. What would you like to know?";
+  }
+  if (has("thank", "thanks", "धन्यवाद", "शुक्रिया", "thx")) return "You’re welcome! Happy to help. Is there anything else about your DO experience I can guide you with?";
+  if (has("bye", "goodbye", "see you", "अलविदा", "फिर मिलेंगे")) return "Thanks for visiting DO. Have a great day — you can open DOI again whenever you need help!";
+  if (has("cod", "cash on delivery", "cash delivery")) return "DO checkout currently uses UPI-based payment; cash on delivery is not offered in this checkout flow. Follow the payment instructions displayed at checkout. For payment help, use the Payment / UTR topic on the Support page.";
+  if (has("password", "otp", "upi pin", "pin share", "पासवर्ड", "ओटीपी")) return "For your safety, never share your password, OTP or UPI PIN with anyone — including DOI or DO support. DO will never need those details in chat.";
+  if (has("track", "tracking", "where is my order", "order status", "मेरा ऑर्डर", "ऑर्डर कहाँ", "ऑर्डर ट्रैक")) return "To check an order, sign in with the account used at checkout and open Profile → Orders & Tracking. I can’t see private order records in this chat. If the order is missing or the status looks wrong, submit a support case at https://desiofficials.com/support.html.";
+  if (has("cancel", "cancellation", "cancel order", "रद्द", "कैंसिल")) return "For an order cancellation, open Profile → Orders & Tracking and check the options shown for that order. If no cancellation option is available, send a request through https://desiofficials.com/support.html with your order details. Cancellation is not confirmed until the DO team reviews it.";
+  if (has("refund", "money back", "पैसे वापस", "रिफंड")) return "Refund requests need review by the DO team. Please create a support case at https://desiofficials.com/support.html and include your order reference and a short explanation. DOI cannot approve or promise a refund.";
+  if (has("upi", "utr", "payment", "paid", "payment failed", "qr", "पेमेंट", "भुगतान", "यूपीआई")) return "DO checkout currently uses UPI-based payment. Follow the payment instructions shown for your order and enter the exact details requested. If money was debited but the order is not updated, do not pay repeatedly; submit a Payment / UTR support case at https://desiofficials.com/support.html. DOI cannot verify payments.";
+  if (has("membership", "member plan", "join the do", "₹99", "₹499", "₹999", "सदस्यता", "मेंबरशिप")) return "DO membership options currently include ₹99 for 1 month, ₹499 for 6 months and ₹999 for 12 months. Check the Membership Plans section on the website for the current benefits and checkout instructions. If a membership payment is not reflected, contact support with your payment reference.";
+  if (has("seller", "sell on do", "become a seller", "vendor", "स्टोर खोल", "सेलर")) return "Interested in selling on DO? Open the “Sell on DO” section and follow the seller onboarding steps. DO provides a platform for discovery and promotion; sellers are responsible for packing and shipping their own orders. For onboarding help, choose Seller Support at https://desiofficials.com/support.html.";
+  if (has("shipping", "delivery", "courier", "dispatch", "शिपिंग", "डिलीवरी", "कूरियर")) return "Delivery and dispatch are handled by the seller for marketplace orders. Check the order details and tracking information in your account. If tracking is unavailable or you need help with a delivery issue, submit a support case with the order reference.";
+  if (has("what products", "which products", "show products", "list products", "product catalogue", "available products", "products under", "price of", "how much is", "stock of", "is this product", "is it available")) return null;
+  if (has("product", "size", "colour", "color", "stock", "available", "price", "प्रोडक्ट", "साइज़", "कीमत")) return "Browse the Shop section and open a product page to check its current images, description, price, sizes and options. Availability can change, so the product page is the source of truth. If you tell me the product name, I can try to find its public listing.";
+  if (has("account", "login", "sign in", "signup", "sign up", "google", "लॉगिन", "अकाउंट")) return "Use the Profile / account option on the website to sign in or manage your account. If sign-in is not working, try again with the same method used when creating the account. For an unresolved issue, submit an Account / Login support case.";
+  if (has("contact", "email", "instagram", "support team", "कॉन्टैक्ट", "संपर्क")) return "You can reach the DO support desk through the form at https://desiofficials.com/support.html. Choose the closest topic and include a clear description. Please never include passwords, OTPs or UPI PINs.";
+  if (has("return", "exchange", "replace", "wrong item", "damaged", "size exchange", "वापसी", "बदलना")) return "Need a return or exchange? Eligibility depends on the order and the applicable listing terms, so I can’t confirm it in chat. Open your order details and contact the DO team through the Support page with the order reference and a brief description.";
+  if (has("card", "credit card", "debit card", "net banking")) return "The current DO checkout flow guides customers through UPI-based payment. Please use the payment method shown on the checkout screen and never send payment credentials in chat.";
+  if (has("theme", "colour theme", "color theme", "layout", "style")) return "You can personalise the storefront using the palette icon in the top navigation. Choose a colour theme or store layout; this changes the appearance, not product availability.";
+  if (has("unique do", "unique collection", "one of one", "one-of-one")) return "Unique DO is DO’s special one-of-one collection experience. Open Unique DO from the main menu to explore its featured pieces and read the details shown on each listing. The individual listing is the source of truth for its current availability and terms.";
+  if (has("career", "job", "work with do", "collaborate", "vacancy")) return "Want to work or collaborate with DO? Open Careers from the main menu and complete the application form. Share accurate details about your skills and interests for the DO team to review.";
+  if (has("shop", "seller store", "storefront", "find seller", "seller shops")) return "Explore the Shop section to browse products and categories. Open a seller name or shop link to view its public storefront where available. Marketplace sellers handle their own packing and dispatch.";
+  if (has("360", "360°", "product view", "product analysis")) return "Some product experiences may offer additional imagery or interactive views. Open the product page and use the viewing controls shown there; not every listing has a 360° view.";
+  if (has("what is do", "about do", "desi officials", "who are you", "आप कौन", "do kya hai")) return "DO stands for DESI OFFICIALS — an independent Indian fashion and marketplace platform based in Jaipur. It brings together DO’s fashion identity and discovery for independent sellers. DOI guides visitors with store navigation, products, membership, orders and support.";
+  return null;
+}
+
+let doiRateLimitSchemaReady = null;
+
+async function ensureDOIRateLimitSchema(env) {
+  if (!env.DB) throw new Error("DOI database binding is unavailable.");
+  if (!doiRateLimitSchemaReady) {
+    doiRateLimitSchemaReady = env.DB.prepare(`
+      CREATE TABLE IF NOT EXISTS rate_limit_events (
+        bucket_key TEXT PRIMARY KEY,
+        window_start INTEGER NOT NULL,
+        request_count INTEGER NOT NULL DEFAULT 0
+      )
+    `).run().catch(error => {
+      doiRateLimitSchemaReady = null;
+      throw error;
+    });
+  }
+  await doiRateLimitSchemaReady;
+}
+
+async function supportChat(request, env) {
+  if (!checkOrigin(request)) return json({ error: "Invalid request origin." }, 403);
+  try {
+    await ensureDOIRateLimitSchema(env);
+  } catch (error) {
+    console.error("DOI rate-limit storage unavailable:", String(error?.message || error));
+    return json({ error: "DOI is temporarily unavailable. Please try again shortly." }, 503);
+  }
+  if (!await rateLimitRequest(request, env, "doi-support-chat", 20, 600)) return json({ error: "Please wait a moment before sending another message." }, 429);
+  let body;
+  try { body = await readJSON(request); } catch (error) { return json({ error: errorMessage(error) }, 400); }
+  const messages = Array.isArray(body.messages) ? body.messages.slice(-10) : [];
+  const cleanMessages = messages.filter(item => item && ["user","assistant"].includes(item.role) && typeof item.content === "string")
+    .map(item => ({ role:item.role, content:item.content.trim().slice(0,1200) })).filter(item => item.content);
+  if (!cleanMessages.length || cleanMessages[cleanMessages.length - 1].role !== "user") return json({ error:"Send a message to start the conversation." },400);
+  const latestQuestion = cleanMessages[cleanMessages.length - 1].content;
+  const interpretedQuestion = resolveDOIQuestion(latestQuestion, cleanMessages);
+  if (!isDOICustomerQuery(interpretedQuestion)) return json({ success:true, ai_enabled:false, independent:true, engine:"doi-local-core", engine_version:"1.3.0", intent:"out_of_scope", needs_human:false, reply:"I can help with DO products, orders, payments, memberships and website support. What do you need help with?" });
+  const productIntent = /\b(product|products|hoodies?|tees?|t.?shirts?|jackets?|shirts?|joggers?|trousers?|pants?|clothes|clothing|apparel|size|colour|color|stock|catalogue|catalog|price|प्रोडक्ट|कपड़े|कीमत|साइज़)\b/i.test(interpretedQuestion)
+    || /(?:show|find|search|looking for|available|price|cost|how much|what do you sell|दिखाओ|खोजो|कीमत)/i.test(interpretedQuestion);
+  if (productIntent) {
+    try {
+      const catalogueResponse = await listProducts(env);
+      const catalogue = (await catalogueResponse.json()).products || [];
+      const matches = doiProductSearch(catalogue, interpretedQuestion);
+      if (matches.length) {
+        const lines = matches.map(product => {
+          const price = Number(product.price || 0);
+          const sizes = Array.isArray(product.sizes) && product.sizes.length ? " · Sizes: " + product.sizes.join(", ") : "";
+          const seller = product.seller_name ? " · By " + String(product.seller_name).slice(0,60) : "";
+          const link = product.slug ? "https://desiofficials.com/products/" + encodeURIComponent(product.slug) : "https://desiofficials.com/#/shop";
+          return "• " + String(product.name || "DO product").slice(0,100) + (price ? " — ₹" + price.toLocaleString("en-IN") : "") + sizes + seller + "\n" + link;
+        });
+        return json({ success:true, ai_enabled:false, independent:true, engine:"doi-local-core", knowledge_base:true, needs_human:false,
+          reply:"Here are matching DO products:\n" + lines.slice(0,3).join("\n") + "\n[Browse all products](https://desiofficials.com/#/shop)." });
+      }
+      const queryWords = interpretedQuestion.match(/[a-z0-9\u0900-\u097f]{3,}/gi) || [];
+      if (queryWords.length > 2) return json({ success:true, ai_enabled:false, independent:true, engine:"doi-local-core", knowledge_base:true, needs_human:false,
+        reply:"I couldn’t find that product. Try another name or [browse the shop](https://desiofficials.com/#/shop)." });
+    } catch (error) { console.error("DOI product lookup failed:", String(error?.message || error)); }
+  }
+  // Answer common, well-defined questions immediately. Do not make greetings,
+  // order guidance, payment guidance or membership help depend on page crawling.
+  const quickLocal = answerDOIQuestion({
+    question: interpretedQuestion,
+    context: { currentPage: String(body.page || "/").slice(0, 240), timeZone: String(body.timeZone || "UTC").slice(0, 80) },
     messages: cleanMessages
   });
-  return json({
-    success: true, independent: true, ai_enabled: false, engine: "doi-local-core",
-    intent: result.intent, confidence: result.confidence, sources: result.sources,
-    needs_human: result.needsHuman,
-    reply: result.answer || "I’m not certain about that DO question. Please contact the DO team at desiofficials@gmail.com."
+  if (quickLocal.answer) return json({
+    success:true, ai_enabled:false, independent:true, engine:"doi-local-core", engine_version:quickLocal.engine,
+    intent:quickLocal.intent, confidence:quickLocal.confidence, sources:quickLocal.sources, knowledge_base:true,
+    needs_human:quickLocal.needsHuman, reply:quickLocal.answer
   });
+
+  let publicKnowledge = "{}";
+  try { publicKnowledge = await doiSiteKnowledge(env, request.url, interpretedQuestion, body.page || "/"); }
+  catch (error) { console.error("DOI public site knowledge lookup failed:", String(error?.message || error)); }
+  let context = {};
+  try { context = JSON.parse(publicKnowledge); } catch { context = {}; }
+  const local = answerDOIQuestion({ question:interpretedQuestion, context, messages:cleanMessages });
+  if (local.answer) return json({
+    success:true, ai_enabled:false, independent:true, engine:"doi-local-core", engine_version:local.engine,
+    intent:local.intent, confidence:local.confidence, sources:local.sources, knowledge_base:true,
+    needs_human:local.needsHuman, reply:local.answer
+  });
+  const knowledgeReply = doiKnowledgeReply(interpretedQuestion);
+  if (knowledgeReply) return json({ success:true, ai_enabled:false, independent:true, engine:"doi-local-core", knowledge_base:true, needs_human:false, reply:knowledgeReply });
+  return json({ success:true, ai_enabled:false, independent:true, engine:"doi-local-core", knowledge_base:true, needs_human:true,
+    reply:"I’m not sure about that. Please [contact DO support](https://desiofficials.com/support.html) and the team can help." });
+}
+
+async function adminSupportCases(env, url) {
+  const status = url.searchParams.get("status");
+  const allowed = new Set(["open","in_progress","waiting_customer","resolved","closed"]);
+  if (status && !allowed.has(status)) return json({ error: "Invalid support status filter." }, 400);
+  const query = status
+    ? env.DB.prepare("SELECT id, customer_id, customer_name, customer_email, category, subject, message, status, priority, source, admin_note, created_at, updated_at FROM support_cases WHERE status = ? ORDER BY created_at DESC LIMIT 200").bind(status)
+    : env.DB.prepare("SELECT id, customer_id, customer_name, customer_email, category, subject, message, status, priority, source, admin_note, created_at, updated_at FROM support_cases ORDER BY created_at DESC LIMIT 200");
+  const result = await query.all();
+  return json({ cases: result.results || [] });
+}
+
+async function updateSupportCase(request, env, id) {
+  if (!/^[A-Za-z0-9_-]{8,60}$/.test(id)) return json({ error: "Invalid support case ID." }, 400);
+  let body;
+  try { body = await readJSON(request); } catch (error) { return json({ error: errorMessage(error) }, 400); }
+  const status = String(body.status || "");
+  const priority = String(body.priority || "");
+  const note = body.admin_note === undefined ? undefined : String(body.admin_note).trim().slice(0, 1000);
+  const validStatuses = new Set(["open","in_progress","waiting_customer","resolved","closed"]);
+  const validPriorities = new Set(["low","normal","high"]);
+  if (!validStatuses.has(status) && !validPriorities.has(priority) && note === undefined) return json({ error: "No valid support-case update was supplied." }, 400);
+  const existing = await env.DB.prepare("SELECT id FROM support_cases WHERE id = ? LIMIT 1").bind(id).first();
+  if (!existing) return json({ error: "Support case not found." }, 404);
+  await env.DB.prepare(`
+    UPDATE support_cases SET
+      status = COALESCE(?, status),
+      priority = COALESCE(?, priority),
+      admin_note = CASE WHEN ? = 1 THEN ? ELSE admin_note END,
+      updated_at = ?
+    WHERE id = ?
+  `).bind(validStatuses.has(status) ? status : null, validPriorities.has(priority) ? priority : null,
+    note === undefined ? 0 : 1, note === undefined ? null : note, new Date().toISOString(), id).run();
+  return json({ success: true, case_id: id });
 }
 
 async function handleRequest(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
   const method = request.method.toUpperCase();
+
+  if (path === "/sitemap.xml" && method === "GET") { await ensureDOSchema(env); return dynamicSitemap(env); }
+
+  if (["GET", "HEAD"].includes(method) &&
+      (/^\/products\/[a-z0-9-]+$/i.test(path) ||
+       /^\/s\/[a-z0-9-]+$/i.test(path) ||
+       /^\/category\/[a-z0-9-]+$/i.test(path))) {
+    const indexUrl = new URL("/index.html", url);
+    return env.ASSETS.fetch(new Request(indexUrl.toString(), request));
+  }
 
   if (path.startsWith("/media/seller/")) return serveSellerMedia(request, env, path);
 
@@ -3609,7 +4071,7 @@ async function handleRequest(request, env) {
   }
 
   if (path === "/api/terms" && method === "GET") {
-    return json({ version: TERMS_VERSION, url: "/terms.html", owner: "Rakesh Kumar", business: "Desi Officials (DO)" });
+    return json({ version: TERMS_VERSION, url: "/terms.html", business: "Desi Officials" });
   }
 
   if (path.startsWith("/api/seller/") || path === "/api/seller") {
@@ -3628,13 +4090,14 @@ async function handleRequest(request, env) {
     });
   }
 
-  /* DOI customer support chat. */
-  if (path === "/api/support/chat" && method === "POST") return supportChat(request, env);
-
   /* HEALTH CHECK */
 
   if (path === "/api/status" && method === "GET") {
     return json({ status: "ok" });
+  }
+
+  if (path === "/api/careers/apply" && method === "POST") {
+    return submitCareerApplication(request, env);
   }
 
   /* GOOGLE AUTHENTICATION */
@@ -3790,6 +4253,11 @@ async function handleRequest(request, env) {
     return submitStoreOrderPayment(request, env);
   }
 
+  if (path === "/api/order/cancel" && method === "POST") {
+    if (!checkOrigin(request)) return json({ error: "Invalid request origin." }, 403);
+    return cancelStoreOrder(request, env);
+  }
+
   const storeOrderMatch = path.match(/^\/api\/order\/([^/]+)$/);
   if (storeOrderMatch && method === "GET") {
     let orderId;
@@ -3799,6 +4267,16 @@ async function handleRequest(request, env) {
       return json({ error: "Invalid order ID." }, 400);
     }
     return getStoreOrder(env, orderId);
+  }
+
+  /* DOI customer support — public chat, case creation and private case history. */
+  if (path === "/api/support/chat" && method === "POST") return supportChat(request, env);
+  if (path === "/api/support/cases" && method === "POST") return createSupportCase(request, env);
+  if (path === "/api/support/cases" && method === "GET") {
+    const auth = await requireCustomer(request, env);
+    if (auth.error) return auth.error;
+    const result = await env.DB.prepare("SELECT id, category, subject, status, priority, created_at, updated_at FROM support_cases WHERE customer_id = ? ORDER BY created_at DESC LIMIT 50").bind(auth.user.customerId).all();
+    return json({ cases: result.results || [] });
   }
 
   /* PUBLIC PRODUCTS */
@@ -3896,11 +4374,54 @@ async function handleRequest(request, env) {
       }, 403);
     }
 
+    if (path === "/api/admin/media" && method === "POST") {
+      if (!env.DO_MEDIA) return json({ error: "DO image storage is not connected. Add the DO_MEDIA R2 binding, then retry." }, 503);
+      const requestBytes = Number(request.headers.get("Content-Length") || 0);
+      if (requestBytes > 9 * 1024 * 1024) return json({ error: "Each product photo must be 8 MB or smaller." }, 413);
+      const form = await request.formData();
+      const file = form.get("image");
+      if (!(file instanceof File) || !file.size) return json({ error: "Choose a product image to upload." }, 400);
+      if (file.size > 8 * 1024 * 1024) return json({ error: "Each product photo must be 8 MB or smaller." }, 413);
+      const extensions = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif" };
+      const ext = extensions[file.type];
+      if (!ext) return json({ error: "Use a JPG, PNG, WebP or AVIF image." }, 415);
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const isJpeg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+      const isPng = bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+      const isWebp = String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" && String.fromCharCode(...bytes.slice(8, 12)) === "WEBP";
+      const isAvif = String.fromCharCode(...bytes.slice(4, 12)).includes("ftypavif") || String.fromCharCode(...bytes.slice(4, 12)).includes("ftypavis");
+      if (!(file.type === "image/jpeg" && isJpeg || file.type === "image/png" && isPng || file.type === "image/webp" && isWebp || file.type === "image/avif" && isAvif)) return json({ error: "The selected file does not match its image type." }, 415);
+      const key = "official-products/" + randomString(20) + "." + ext;
+      try {
+        await env.DO_MEDIA.put(key, bytes, {
+          httpMetadata: { contentType: file.type, cacheControl: "public, max-age=31536000, immutable" },
+          customMetadata: { purpose: "official-product-image" }
+        });
+      } catch (error) {
+        console.error("Official product image upload failed:", error);
+        return json({ error: "Product image storage failed. Check the DO_MEDIA R2 binding and try again." }, 503);
+      }
+      return json({ success: true, url: "/media/" + key, size: file.size, type: file.type }, 201);
+    }
+
     if (
       path === "/api/admin/overview" &&
       method === "GET"
     ) {
       return adminOverview(env);
+    }
+
+    if (path === "/api/admin/support/cases" && method === "GET") return adminSupportCases(env, url);
+    const supportCaseMatch = path.match(/^\/api\/admin\/support\/cases\/([^/]+)$/);
+    if (supportCaseMatch && method === "PATCH") {
+      let supportId;
+      try { supportId = decodeURIComponent(supportCaseMatch[1]); }
+      catch { return json({ error: "Invalid support case ID." }, 400); }
+      return updateSupportCase(request, env, supportId);
+    }
+
+    if (path === "/api/admin/intelligence" && method === "GET") {
+      return adminIntelligence(env);
     }
 
     if (

@@ -27,7 +27,7 @@
   const planActive = () => !!state.plan?.active;
   const TEMPLATES = { frequency: ["Frequency", "#07090a", "#f2f6ea", "Neon on black, DO signature"], studio: ["Studio White", "#f4f2ee", "#111111", "Gallery white, quiet luxury"], heritage: ["Desi Heritage", "#2a0f12", "#fbecd6", "Maroon and gold, Rajasthani pattern"], chrome: ["Midnight Chrome", "#0d1020", "#e8ecff", "Deep navy with a metallic sheen"], desert: ["Desert Modern", "#261b13", "#fff0d8", "Warm sand, terracotta and craft"], editorial: ["Editorial", "#f7f4ed", "#24201d", "Magazine-inspired minimal layout"], arcade: ["Arcade Neon", "#160d25", "#f6edff", "Electric purple and digital accents"], botanical: ["Botanical", "#10251c", "#e6f4e8", "Forest green and natural tones"] };
   const SWATCHES = ["#c6ff1a", "#ff3d7f", "#ffb020", "#3dd6ff", "#9b7bff", "#ff5a36", "#e9d8a6", "#ffffff"];
-  const termsBox = (name, extra) => `<label class="check full terms"><input type="checkbox" name="${name}" required> <span>I have read and accept the <a class="sh-link" href="/terms.html" target="_blank" rel="noopener">DO Terms &amp; Conditions</a>${extra || ""}. All rights in the DO name, logo, designs, collab templates and site data belong to Desi Officials and its owner <b>Rakesh Kumar</b>; misuse can lead to legal action.</span></label>`;
+  const termsBox = (name, extra) => `<label class="check full terms"><input type="checkbox" name="${name}" required> <span>I have read and accept the <a class="sh-link" href="/terms.html" target="_blank" rel="noopener">DO Terms &amp; Conditions</a>${extra || ""}. All rights in the DO name, logo, designs, collab templates and site data belong to Desi Officials; misuse can lead to legal action.</span></label>`;
 
   function toast(msg, bad) { const t = $("#toast"); t.textContent = msg; t.className = "sh-toast show" + (bad ? " bad" : ""); clearTimeout(toast.t); toast.t = setTimeout(() => t.className = "sh-toast", 3200); }
   async function api(path, opts = {}) {
@@ -509,7 +509,7 @@
     return `<div class="collab collab-${esc(c.template)}" id="collabPv" style="--c-bg:${t[1]};--c-ink:${t[2]};--c-acc:${esc(c.accent)}">
       <div class="collab-lock"><span class="collab-do" aria-hidden="true"></span><span class="collab-x">×</span><b>${esc(s.shop_name)}</b></div>
       <h2 class="collab-h">${esc(c.headline || s.shop_name)}</h2>${c.tagline ? `<p class="collab-t">${esc(c.tagline)}</p>` : ""}
-      <p class="collab-meta">${esc(s.city || "")} · DO seller</p><small class="collab-legal">DO logo used under licence from Desi Officials. © Desi Officials, owner Rakesh Kumar.</small></div>`;
+      <p class="collab-meta">${esc(s.city || "")} · DO seller</p><small class="collab-legal">DO logo used under licence from Desi Officials. © Desi Officials.</small></div>`;
   }
   function collabPage() {
     const s = state.seller;
@@ -524,7 +524,7 @@
           <fieldset class="fld"><legend>Accent colour</legend><div class="swatches">${SWATCHES.map(h => `<label class="sw" style="--sw:${h}"><input type="radio" name="accent" value="${h}" ${h === c.accent ? "checked" : ""} aria-label="${h}"><i></i></label>`).join("")}<label class="sw custom" title="Pick any colour"><input type="color" name="accent_custom" value="${esc(c.accent)}" aria-label="Custom accent colour"></label></div></fieldset>
           ${field("headline", "Headline", c.headline || "", 'maxlength="60" placeholder="' + esc(s.shop_name) + ' drop 01"', "Big title on your shop page.")}
           ${field("tagline", "Tagline", c.tagline || "", 'maxlength="140" placeholder="Hand-printed in Jaipur. Worn everywhere."')}
-          <p class="muted sm">The DO logo, "DO ×" lockup and templates belong to Desi Officials (owner Rakesh Kumar). You may show them only on your DO shop page while your plan is active. <a class="sh-link" href="/terms.html#collab" target="_blank" rel="noopener">Collab terms</a></p>
+          <p class="muted sm">The DO logo, "DO ×" lockup and templates belong to Desi Officials. You may show them only on your DO shop page while your plan is active. <a class="sh-link" href="/terms.html#collab" target="_blank" rel="noopener">Collab terms</a></p>
           <div class="row"><button class="sh-btn" type="submit">Save collab theme</button></div>
         </form>
         <aside class="collab-side"><p class="eyebrow">Live preview</p><div id="collabBox">${collabPreview(c)}</div></aside>

@@ -6,12 +6,13 @@
     "node": ">=20"
   },
   "scripts": {
-    "check": "node --check dai/engine.mjs && node scripts/test-doi.mjs && node scripts/check-project.mjs && node --check assets/js/do-experiences.js && node scripts/do-identity-controller.mjs",
+    "check": "node --check dai/engine.mjs && node scripts/test-doi.mjs && node scripts/check-project.mjs && node --check assets/js/do-experiences.js && node --check admin/intelligence.js && node scripts/do-identity-controller.mjs && python3 scripts/test-migrations.py",
     "build": "npm run check",
     "preview": "wrangler preview",
     "migrate:preview": "wrangler d1 migrations apply PREVIEW_DB --remote --config wrangler.preview-migrations.jsonc",
     "test:migrations": "python3 scripts/test-migrations.py",
-    "seed:preview": "node scripts/seed-preview.mjs"
+    "seed:preview": "node scripts/seed-preview.mjs",
+    "test:doi": "node scripts/test-doi.mjs"
   },
   "devDependencies": {
     "wrangler": "4.135.0",
