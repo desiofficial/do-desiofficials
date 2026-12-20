@@ -404,6 +404,7 @@ try {
   await page.locator("#sizeFilter").selectOption("all");
   await page.waitForFunction(() => !new URLSearchParams(location.hash.split("?")[1] || "").has("size"));
 
+  console.log("STOREFRONT HTTP ERRORS:", JSON.stringify(httpErrors));
   assert.deepEqual(consoleErrors, [], "The storefront must not write browser console errors");
   console.log("PASS headless storefront: products, size selection, cart, header/dock controls, account and dialog close controls, Unique DO fallback and samples, no page or console errors");
 } finally {
