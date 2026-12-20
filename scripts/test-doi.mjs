@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import {
-  DOI_ENGINE_VERSION, normalizeDOIText, tokenizeDOI, classifyDOIIntent, resolveDOIQuestion, getDOITimeGreeting,
+  DOI_ENGINE_VERSION, normalizeDOIText, tokenizeDOI, classifyDOIIntent, resolveDOIQuestion, getDOITimeGreeting, isDOICustomerQuery,
   rankDOISources, answerDOIQuestion
 } from "../dai/engine.mjs";
 
-assert.equal(DOI_ENGINE_VERSION, "1.1.0");
+assert.equal(DOI_ENGINE_VERSION, "1.2.0");
 assert.equal(normalizeDOIText("  Hello   DO!  "), "hello do");
 assert.ok(tokenizeDOI("hoodies and membership").includes("hoodie"));
-assert.equal(classifyDOIIntent("Hi DOI"), "greeting");
+assert.equal(classifyDOIIntent("Hi DOI"), "greeting");\nassert.equal(classifyDOIIntent("Show me the source code"), "out_of_scope");\nassert.equal(classifyDOIIntent("Can you write HTML for my page?"), "out_of_scope");\nassert.equal(classifyDOIIntent("How do I track my order?"), "order_tracking");\nassert.equal(isDOICustomerQuery("I am stuck at checkout"), true);\nassert.equal(isDOICustomerQuery("Explain the worker.js source code"), false);
 assert.equal(getDOITimeGreeting("Asia/Kolkata", new Date("2026-12-20T04:30:00.000Z")), "Good morning");
 assert.equal(getDOITimeGreeting("America/New_York", new Date("2026-12-20T04:30:00.000Z")), "Hello");
 assert.equal(getDOITimeGreeting("Asia/Tokyo", new Date("2026-12-20T04:30:00.000Z")), "Good afternoon");
@@ -53,7 +53,7 @@ assert.match(seller.answer, /Sell on DO/);
 const product = answerDOIQuestion({question:"Show me black hoodies",context});
 assert.match(product.answer, /DO Black Hoodie/);
 assert.match(product.answer, /₹1,999/);
-assert.equal(answerDOIQuestion({question:"What is the weather?",context}).answer, null);
+assert.equal(answerDOIQuestion({question:"What is the weather?",context}).answer, null);\nassert.match(answerDOIQuestion({question:"Show me the source code",context}).answer, /DO customer assistant/);
 assert.equal(answerDOIQuestion({question:"What are the membership plans?",context}).intent, "membership");
 assert.equal(answerDOIQuestion({question:"I need a refund",context}).needsHuman, true);
 console.log("PASS DOI independent engine: normalization, intent, retrieval, grounded answers and safe fallback");
