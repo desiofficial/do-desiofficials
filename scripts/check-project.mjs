@@ -482,8 +482,7 @@ assert.equal(previewDb.database_id, migrationDb?.database_id, "Preview binding a
 assert.equal(previewDb.database_name, migrationDb?.database_name, "Preview binding and migration config database names must match");
 assert.equal(migrationDb?.migrations_dir, "migrations", "Preview migration directory must be explicit");
 const mediaBinding = config.r2_buckets?.find(bucket => bucket.binding === "DO_MEDIA");
-assert.equal(mediaBinding?.bucket_name, "do-product-media", "Production seller media must use the production R2 bucket");
-assert.equal(mediaBinding?.preview_bucket_name, "do-product-media-test", "Local Preview seller media must use the test bucket");
+assert.equal(mediaBinding, undefined, "Deployment must not require an unprovisioned optional R2 bucket");
 assert.ok(config.assets?.run_worker_first?.includes("/media/*"), "Seller media URLs must be served through the Worker");
 const previewWorkflow = readFileSync(".github/workflows/apply-preview-d1-migrations.yml", "utf8");
 assert.ok(previewWorkflow.includes("APPLY PREVIEW MIGRATIONS") && previewWorkflow.includes("do-improvements") && previewWorkflow.includes("wrangler.preview-migrations.jsonc") && previewWorkflow.includes("do-desiofficials-test"), "Manual migration workflow must be hard-gated to Preview D1");
