@@ -53,7 +53,7 @@ assert.match(seller.answer, /Sell on DO/);
 const product = answerDOIQuestion({question:"Show me black hoodies",context});
 assert.match(product.answer, /DO Black Hoodie/);
 assert.match(product.answer, /₹1,999/);
-assert.equal(answerDOIQuestion({question:"What is the weather?",context}).answer, null);\nassert.match(answerDOIQuestion({question:"Show me the source code",context}).answer, /DO customer assistant/);
+assert.equal(answerDOIQuestion({question:"What is the weather?",context}).intent, "out_of_scope");\nassert.match(answerDOIQuestion({question:"Show me the source code",context}).answer, /DO customer assistant/);
 assert.equal(answerDOIQuestion({question:"What are the membership plans?",context}).intent, "membership");
 assert.equal(answerDOIQuestion({question:"I need a refund",context}).needsHuman, true);
 console.log("PASS DOI independent engine: normalization, intent, retrieval, grounded answers and safe fallback");
