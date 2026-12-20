@@ -3251,7 +3251,7 @@ async function handleSellerRoute(request, env, path, method) {
 
     if (path === "/api/seller/media" && method === "POST") {
       if (!sellerPlan.active) return json(PLAN_REQUIRED, 402);
-      if (!env.DO_MEDIA) return json({ error: "Image storage is not connected yet. You can paste an HTTPS image link for now." }, 503);
+      if (!env.DO_MEDIA) return json({ error: "Image storage is not connected yet. Please use an HTTPS image link for now." }, 503);
       const requestBytes = Number(request.headers.get("Content-Length") || 0);
       if (requestBytes > 9 * 1024 * 1024) return json({ error: "Each photo must be 8 MB or smaller." }, 413);
       const form = await request.formData();
@@ -3275,7 +3275,7 @@ async function handleSellerRoute(request, env, path, method) {
         });
       } catch (error) {
         console.error("Seller media upload failed:", error);
-        return json({ error: "DO image storage is not ready. Check that the configured R2 bucket exists, then try again." }, 503);
+        return json({ error: "Image storage is unavailable. Please use an HTTPS image link for now." }, 503);
       }
       return json({ success: true, url: "/media/" + key, size: file.size, type: file.type }, 201);
     }
