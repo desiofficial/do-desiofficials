@@ -6,7 +6,7 @@
  * It can only reason over public context explicitly supplied by the Worker.
  */
 
-export const DOI_ENGINE_VERSION = "1.2.0";
+export const DOI_ENGINE_VERSION = "1.3.0";
 
 const STOP_WORDS = new Set([
   "a","an","the","and","or","but","for","to","of","in","on","at","by","with",
@@ -73,7 +73,7 @@ export function isDOICustomerQuery(value) {
   // DOI is a customer-facing guide, not a coding, site-admin or content-generation assistant.
   const excluded = /\b(source\s*code|codebase|programming|developer|development|web\s*development|html|css|javascript|typescript|python|sql|api endpoint|backend|frontend|github|repository|repo|git commit|worker\.js|wrangler|database schema|write code|generate code|debug|debugging|fix code|deploy code|website code|page copy|copywriting|rewrite (?:the )?(?:page|website)|clone (?:the )?(?:site|website)|scrape (?:the )?(?:site|website)|admin panel code)\b/i;
   if (excluded.test(q)) return false;
-  return /\b(hi|hello|hey|namaste|namaskar|thanks|thank you|bye|goodbye|rakesh|owner|founder|desi officials|what is do|about do|brand|company|platform|marketplace|where can i|how do i|product|shop|order|track|tracking|payment|upi|refund|cancel|return|exchange|delivery|shipping|seller|membership|account|login|profile|support|help|contact|career|job|theme|size|price|stock|availability|checkout|cart|purchase|buy|website|menu|navigate|how to|where do i|stuck|not working|issue|problem|complaint|policy|terms|privacy|condition)\b|नमस्ते|नमस्कार|धन्यवाद|ऑर्डर|पेमेंट|मदद|सहायता|खरीद|कीमत|प्रोडक्ट|डिलीवरी|लॉगिन|सदस्यता/i.test(q);
+  return /\b(hi|hello|hey|namaste|namaskar|thanks|thank you|bye|goodbye|rakesh|owner|founder|desi officials|what is do|about do|brand|company|platform|marketplace|where can i|how do i|product|shop|order|track|tracking|payment|upi|refund|cancel|return|exchange|delivery|shipping|seller|membership|account|login|profile|address|phone|email|support|help|contact|career|job|theme|size|price|stock|availability|checkout|cart|purchase|buy|website|menu|navigate|how to|where do i|stuck|not working|issue|problem|complaint|policy|terms|privacy|condition|wrong|failed|unable|cannot|cant|missing|late|received|placed|apply|register|join|change|update|forgot|reset|otp|password)\b|नमस्ते|नमस्कार|धन्यवाद|ऑर्डर|पेमेंट|मदद|सहायता|खरीद|कीमत|प्रोडक्ट|डिलीवरी|लॉगिन|सदस्यता/i.test(q);
 }
 
 export function classifyDOIIntent(value) {
@@ -183,7 +183,7 @@ function makeAnswer(intent, context, ranked) {
   }));
 
   if (intent === "out_of_scope") return {
-    answer: "I’m DOI, the DO customer assistant. I can help only with DO products, orders, payments, delivery, memberships, seller services, accounts, website navigation and support steps. I can’t provide source code, website development help or internal page content. Tell me what you’re trying to do on DO, and I’ll guide you step by step.",
+    answer: "I can help with DO products, orders, payments, memberships and website support. What do you need help with?",
     sources: [{title:"DO Support",url:"https://desiofficials.com/support.html",type:"page"}],
     confidence: 1, needsHuman: false
   };
@@ -191,12 +191,12 @@ function makeAnswer(intent, context, ranked) {
     const timeGreeting = getDOITimeGreeting(context.timeZone || "UTC");
     const nightNote = timeGreeting === "Hello" ? " I hope you're having a peaceful night." : "";
     return {
-      answer: timeGreeting + "! Welcome to DO — DESI OFFICIALS. Hi, I’m DOI, your DO website assistant. I can help you explore products, understand the website, check membership and seller information, and find the right support." + nightNote + " What can I help you with today?",
+      answer: timeGreeting + "! I’m DOI, your DO assistant. Need help with a product, order, payment or membership?",
       sources: [], confidence: 1, needsHuman: false
     };
   }
   if (intent === "gratitude") return {
-    answer: "You’re welcome! I’m here to help you navigate DO. Is there another website feature or product you’d like to find?",
+    answer: "You’re welcome! Anything else I can help with?",
     sources: [], confidence: 1, needsHuman: false
   };
   if (intent === "goodbye") return {
@@ -204,43 +204,43 @@ function makeAnswer(intent, context, ranked) {
     sources: [], confidence: 1, needsHuman: false
   };
   if (intent === "owner") return {
-    answer: "Rakesh Kumar Sunda, also known as Rakesh Sunda, is the owner of DO — DESI OFFICIALS. DO is an independent Indian fashion and lifestyle brand based in Jaipur, Rajasthan. You can read the official ownership profile at https://desiofficials.com/founder.html and explore the brand at https://desiofficials.com/.",
+    answer: "Rakesh Kumar Sunda is the owner of DO — DESI OFFICIALS. Read the [owner profile](https://desiofficials.com/founder.html).",
     sources: [{title:"Rakesh Kumar Sunda — Owner of DESI OFFICIALS",url:"https://desiofficials.com/founder.html",type:"page"},{title:"DO — DESI OFFICIALS",url:"https://desiofficials.com/",type:"page"}],
     confidence: 1, needsHuman: false
   };
   if (intent === "about") return {
-    answer: "DO stands for DESI OFFICIALS, an independent Indian fashion and lifestyle brand based in Jaipur, Rajasthan. The brand brings together streetwear, creativity, design and opportunities through its website and marketplace. Rakesh Kumar Sunda is the owner of DO. Explore https://desiofficials.com/ or read the ownership profile at https://desiofficials.com/founder.html.",
+    answer: "DO means DESI OFFICIALS — an independent fashion and lifestyle brand from Jaipur. Explore the [DO website](https://desiofficials.com/).",
     sources: [{title:"DO — DESI OFFICIALS",url:"https://desiofficials.com/",type:"page"},{title:"Owner profile",url:"https://desiofficials.com/founder.html",type:"page"}],
     confidence: 0.98, needsHuman: false
   };
   if (intent === "membership") return {
-    answer: "DO’s listed membership plans are ₹99 for 1 month, ₹499 for 6 months and ₹999 for 12 months. Please open Membership Plans on the website to review the benefits and current checkout instructions.",
+    answer: "Membership: ₹99 (1 month), ₹499 (6 months), or ₹999 (12 months). Open **Membership Plans** on the website to join.",
     sources: [{title:"Membership Plans",url:"https://desiofficials.com/#/account/membership",type:"navigation"}],
     confidence: 0.94, needsHuman: false
   };
   if (intent === "seller") return {
-    answer: "To explore selling on DO, open the Sell on DO section from the website menu and follow the seller onboarding information. Marketplace sellers manage their own packing and dispatch; DO provides the discovery and selling platform.",
+    answer: "Open **Sell on DO** from the menu and follow the registration steps. Sellers handle their own packing and dispatch.",
     sources: [{title:"Sell on DO",url:"https://desiofficials.com/seller.html",type:"page"}],
     confidence: 0.9, needsHuman: false
   };
   if (intent === "shipping") return {
-    answer: "For marketplace orders, sellers are responsible for packing and dispatch. Check your order details for the latest tracking information. If tracking is missing or there is a delivery issue, submit a support case with your order reference.",
+    answer: "Open **Profile → Orders & Tracking** for your latest status. Sellers handle dispatch. If tracking is missing, [contact DO support](https://desiofficials.com/support.html).",
     sources: [{title:"DO Support",url:"https://desiofficials.com/support.html",type:"page"}],
     confidence: 0.9, needsHuman: false
   };
   if (intent === "payment") return {
-    answer: "DO checkout currently guides customers through UPI-based payment. Follow the instructions displayed for your order. If money was debited but the order has not updated, avoid paying repeatedly and submit a Payment / UTR support case. DOI cannot verify a payment from chat.",
+    answer: "Pay using the UPI instructions at checkout. If money was debited but your order hasn’t updated, don’t pay again. [Contact support](https://desiofficials.com/support.html) with your UTR.",
     sources: [{title:"DO Support",url:"https://desiofficials.com/support.html",type:"page"}],
     confidence: 0.9, needsHuman: true
   };
   if (intent === "order_tracking" || intent === "cancellation" || intent === "refund" || intent === "returns") return {
     answer: intent === "order_tracking"
-      ? "Sign in with the account used at checkout and open Profile → Orders & Tracking. DOI cannot access private order records in this public chat. If the order is missing or its status looks wrong, contact support."
+      ? "Sign in, then open **Profile → Orders & Tracking**. If your order is missing, [contact support](https://desiofficials.com/support.html)."
       : intent === "cancellation"
-        ? "Open Profile → Orders & Tracking and check the options shown for your order. If cancellation is unavailable, submit a support request with the order reference. A cancellation is not confirmed until the DO team reviews it."
+        ? "Open **Profile → Orders & Tracking** and select your order. If Cancel isn’t available, [contact support](https://desiofficials.com/support.html). It’s not cancelled until confirmed."
         : intent === "refund"
-          ? "Refund requests require review by the DO team. Submit a support case with your order reference and a short explanation. DOI cannot approve or promise a refund."
-          : "Return or exchange eligibility depends on the order and applicable listing terms. Open your order details and contact support with the order reference for a review.",
+          ? "Refunds need DO team review. [Submit a support request](https://desiofficials.com/support.html) with your order reference."
+          : "Check your order’s return terms, then [contact support](https://desiofficials.com/support.html) with the order reference.",
     sources: [{title:"DO Support",url:"https://desiofficials.com/support.html",type:"page"}],
     confidence: 0.92, needsHuman: true
   };
@@ -269,7 +269,7 @@ function makeAnswer(intent, context, ranked) {
   if (intent === "policies" && pages.length) {
     const selected = pages.slice(0,2);
     return {
-      answer: "I found these relevant DO website information pages:\n" + selected.map(doc => "• " + doc.title + ": " + safeText(doc.text, 420) + "\n" + sourceLink(doc)).join("\n"),
+      answer: "Relevant DO information: " + selected.map(doc => safeText(doc.text, 240) + " [Open page](" + sourceLink(doc) + ")").join(""),
       sources, confidence: Math.min(0.95, 0.55 + selected[0].coverage * 0.4), needsHuman: false
     };
   }
@@ -288,7 +288,7 @@ function makeAnswer(intent, context, ranked) {
     const selected = pages.slice(0,2);
     const confidence = Math.min(0.9, 0.45 + selected[0].coverage * 0.4);
     if (confidence >= 0.58) return {
-      answer: "I searched the public DO website information and found:\n" + selected.map(doc => "• " + doc.title + ": " + safeText(doc.text, 520) + "\n" + sourceLink(doc)).join("\n"),
+      answer: "On the DO website: " + selected.map(doc => safeText(doc.text, 260) + " [Open page](" + sourceLink(doc) + ")").join(""),
       sources, confidence, needsHuman: false
     };
   }
