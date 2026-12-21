@@ -910,7 +910,7 @@
         const memberId = m?.customer?.member_id || user.memberId || "DO";
         const link = co.payment_link;
         box.innerHTML = `<div class="m-pay">
-          <div class="pay-qr-card">${isPhone() ? `<a class="btn solid block" href="${esc(link)}">Open Razorpay · pay ${S.inr(plan.price)} ↗</a>` : `<p class="note center">Scan to pay ${S.inr(plan.price)} for ${esc(plan.label)}</p>`}<div class="qr">${window.DOQR ? window.DOQR.svg(link, 200) : ""}</div><p class="note center">Pay exactly ${S.inr(plan.price)} and add your DO member ID / plan name in the payment note where possible.</p>${co.demo ? `<p class="note center">Preview: test UPI ID. Don't pay it.</p>` : staticQR(plan.price)}</div>
+          <div class="pay-qr-card">${isPhone() ? `<a class="btn solid block" href="${esc(link)}">Open Razorpay · pay ${S.inr(plan.price)} ↗</a>` : `<p class="note center">Scan to pay ${S.inr(plan.price)} for ${esc(plan.label)}</p>`}<div class="qr">${window.DOQR ? window.DOQR.svg(link, 200) : ""}</div><p class="note center">Pay exactly ${S.inr(plan.price)} and add your DO member ID / plan name in the payment note where possible.</p>${co.demo ? `<p class="note center">Preview: test UPI ID. Don't pay it.</p>` : ""}</div>
           <form class="form" id="mPayForm" novalidate><p class="note">After paying, enter the 12-digit UTR / UPI reference from your payment app. The DO team approves it and your membership turns on.</p>
             <div class="field"><label for="mUtr">12-digit UTR</label><input id="mUtr" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="e.g. 412345678901"><span class="err hint" id="mHint">Shown in your UPI transaction details.</span></div>
             ${termsCheck("mTerms", " for my DO membership")}
