@@ -173,7 +173,13 @@ function sourceLink(doc) {
   return "https://desiofficials.com" + (doc.path.startsWith("/") ? doc.path : "/" + doc.path);
 }
 
-function makeAnswer(intent, context, ranked, question = "") {\n  const q = normalizeDOIText(question);\n  const asksHow = /\\b(how|kaise|kaisa|steps|process)\\b/.test(q);\n  const asksPrice = /\\b(price|cost|fee|charge|kitna|kitne|₹|rs)\\b/.test(q);\n  const paymentFailed = /\\b(failed|pending|not updated|not showing|nahi hua|nahi dikha|deducted|deduct|kat gaya)\\b/.test(q);\n  const paymentHow = /\\b(how|kaise|pay|payment method|upi|qr)\\b/.test(q) && !paymentFailed;\n  const asksStatus = /\\b(status|where|location|kaha|kahaan|pahucha|pahuncha|track)\\b/.test(q);
+function makeAnswer(intent, context, ranked, question = "") {
+  const q = normalizeDOIText(question);
+  const asksHow = /\b(how|kaise|kaisa|steps|process|join|apply)\b/.test(q);
+  const asksPrice = /\b(price|cost|fee|charge|kitna|kitne|₹|rs|commission)\b/.test(q);
+  const paymentFailed = /\b(failed|pending|not updated|not showing|nahi hua|nahi dikha|deducted|deduct|kat gaya)\b/.test(q);
+  const paymentHow = /\b(how|kaise|pay|payment method|upi|qr)\b/.test(q) && !paymentFailed;
+  const asksStatus = /\b(status|where|location|kaha|kahaan|pahucha|pahuncha|track)\b/.test(q);
   const pages = ranked.filter(item => item.type === "page" || item.type === "article");
   const products = ranked.filter(item => item.type === "product");
   const sources = ranked.slice(0,4).map(item => ({
@@ -214,38 +220,50 @@ function makeAnswer(intent, context, ranked, question = "") {\n  const q = norma
     confidence: 0.98, needsHuman: false
   };
   if (intent === "membership") return {
-    answer: "Membership: ₹99 (1 month), ₹499 (6 months), or ₹999 (12 months). Open **Membership Plans** on the website to join.",
+    answer: asksHow
+      ? "Open **Membership Plans**, choose 1, 6 or 12 months, then complete the UPI payment steps shown. Your membership activates after confirmation."
+      : "Membership costs ₹99 for 1 month, ₹499 for 6 months, or ₹999 for 12 months. Open **Membership Plans** to compare and join.",
     sources: [{title:"Membership Plans",url:"https://desiofficials.com/#/account/membership",type:"navigation"}],
     confidence: 0.94, needsHuman: false
   };
   if (intent === "seller") return {
-    answer: "Open **Sell on DO** from the menu and follow the registration steps. Sellers handle their own packing and dispatch.",
+    answer: asksPrice
+      ? "Seller charges and commission follow the current seller terms shown during onboarding. Open **Sell on DO** to review the applicable terms."
+      : "Open **Sell on DO**, complete the seller registration and submit the requested brand details. Sellers manage their own packing and dispatch.",
     sources: [{title:"Sell on DO",url:"https://desiofficials.com/seller.html",type:"page"}],
     confidence: 0.9, needsHuman: false
   };
   if (intent === "shipping") return {
-    answer: "Open **Profile → Orders & Tracking** for your latest status. Sellers handle dispatch. If tracking is missing, [contact DO support](https://desiofficials.com/support.html).",
+    answer: asksStatus
+      ? "Open **Profile → Orders & Tracking** and select the order to view its latest tracking update. If no tracking appears, contact DO support with the order reference."
+      : "The seller handles packing and dispatch. After dispatch, check **Profile → Orders & Tracking** for tracking details.",
     sources: [{title:"DO Support",url:"https://desiofficials.com/support.html",type:"page"}],
     confidence: 0.9, needsHuman: false
   };
   if (intent === "payment") return {
-    answer: "Pay using the UPI instructions at checkout. If money was debited but your order hasn’t updated, don’t pay again. [Contact support](https://desiofficials.com/support.html) with your UTR.",
+    answer: paymentFailed
+      ? "If money was debited but the order has not updated, do not pay again. Keep your UTR/transaction reference and contact DO support for verification."
+      : paymentHow
+        ? "At checkout, choose UPI and follow the QR/UPI instructions displayed. Submit the requested payment reference only after completing payment."
+        : "Check the payment status on your order. If it remains unclear, contact DO support with the order reference. Never share your UPI PIN or OTP.",
     sources: [{title:"DO Support",url:"https://desiofficials.com/support.html",type:"page"}],
-    confidence: 0.9, needsHuman: true
+    confidence: 0.9, needsHuman: paymentFailed
   };
   if (intent === "order_tracking" || intent === "cancellation" || intent === "refund" || intent === "returns") return {
     answer: intent === "order_tracking"
-      ? "Sign in, then open **Profile → Orders & Tracking**. If your order is missing, [contact support](https://desiofficials.com/support.html)."
+      ? "I can’t see your private order record in this chat. Sign in and open **Profile → Orders & Tracking** to view its status. If it is missing, contact DO support."
       : intent === "cancellation"
-        ? "Open **Profile → Orders & Tracking**, select the relevant order and check whether **Cancel** is available. If it is not, submit a support request with the order reference. The order is not cancelled until DO confirms it."
+        ? "Open **Profile → Orders & Tracking**, select the order and check whether **Cancel** is available. If not, send a support request with the order reference. It is not cancelled until DO confirms it."
         : intent === "refund"
-          ? "Refund status depends on the order and payment review. Open **Profile → Orders & Tracking** first; if no refund update is shown, submit a support request with your order reference. The DO team must confirm the outcome."
-          : "Check your order’s return terms, then [contact support](https://desiofficials.com/support.html) with the order reference.",
+          ? "Refund timing depends on payment verification and order review. Check **Profile → Orders & Tracking**; if no update appears, contact support with the order reference."
+          : "Check the return terms on the product/order page, then contact DO support with the order reference.",
     sources: [{title:"DO Support",url:"https://desiofficials.com/support.html",type:"page"}],
     confidence: 0.92, needsHuman: true
   };
   if (intent === "account") return {
-    answer: "Use the Profile option on the website to sign in or manage your DO ID. If sign-in is not working, try the same sign-in method you used to create your account. For an unresolved issue, contact support.",
+    answer: /\b(login|log in|sign in|otp|password|nahi|not working|problem|issue)\b/.test(q)
+      ? "Try the same sign-in method you used when creating your DO account. Check the details and never share your password or OTP. If it still fails, contact DO support."
+      : "Open **Profile** to view and manage your DO ID and account details.",
     sources: [{title:"DO Support",url:"https://desiofficials.com/support.html",type:"page"}],
     confidence: 0.88, needsHuman: false
   };
