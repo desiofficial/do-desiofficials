@@ -221,7 +221,7 @@ function makeAnswer(intent, context, ranked, question = "") {
   };
   if (intent === "membership") return {
     answer: asksHow
-      ? "Open **Membership Plans**, choose 1, 6 or 12 months, then complete the UPI payment steps shown. Your membership activates after confirmation."
+      ? "Open **Membership Plans**, choose a duration (1, 6 or 12 months), then complete the UPI payment steps shown. Your membership activates after confirmation."
       : "Membership costs ₹99 for 1 month, ₹499 for 6 months, or ₹999 for 12 months. Open **Membership Plans** to compare and join.",
     sources: [{title:"Membership Plans",url:"https://desiofficials.com/#/account/membership",type:"navigation"}],
     confidence: 0.94, needsHuman: false
@@ -244,7 +244,7 @@ function makeAnswer(intent, context, ranked, question = "") {
     answer: paymentFailed
       ? "If money was debited but the order has not updated, do not pay again. Keep your UTR/transaction reference and contact DO support for verification."
       : paymentHow
-        ? "At checkout, choose UPI and follow the QR/UPI instructions displayed. Submit the requested payment reference only after completing payment."
+        ? "At checkout, choose UPI and scan the payment QR or follow the UPI instructions displayed. Submit the requested payment reference only after completing payment."
         : "Check the payment status on your order. If it remains unclear, contact DO support with the order reference. Never share your UPI PIN or OTP.",
     sources: [{title:"DO Support",url:"https://desiofficials.com/support.html",type:"page"}],
     confidence: 0.9, needsHuman: paymentFailed
