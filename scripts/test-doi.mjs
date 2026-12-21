@@ -21,7 +21,7 @@ assert.match(answerDOIQuestion({question:"Hey",context:{timeZone:"Europe/Paris",
 
 assert.equal(getDOITimeGreeting("invalid/timezone", new Date("2026-12-20T04:30:00.000Z")), "Hello");
 assert.match(answerDOIQuestion({question:"Hi DOI",context:{timeZone:"Asia/Kolkata",now:new Date("2026-12-20T04:30:00.000Z")}}).answer, /^Good morning!/);
-assert.match(answerDOIQuestion({question:"Hello",context:{timeZone:"America/New_York"}}).answer, /^Hello!/);
+assert.match(answerDOIQuestion({question:"Hello",context:{timeZone:"America/New_York",now:new Date("2026-12-20T04:30:00.000Z")}}).answer, /^Hello!/);
 
 assert.equal(classifyDOIIntent("I need order tracking"), "order_tracking");
 assert.equal(classifyDOIIntent("How do I become a seller?"), "seller");
