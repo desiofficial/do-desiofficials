@@ -4,7 +4,7 @@ import {
   rankDOISources, answerDOIQuestion
 } from "../dai/engine.mjs";
 
-assert.equal(DOI_ENGINE_VERSION, "1.4.0");
+assert.equal(DOI_ENGINE_VERSION, "1.5.0");
 assert.equal(normalizeDOIText("  Hello   DO!  "), "hello do");
 assert.ok(tokenizeDOI("hoodies and membership").includes("hoodie"));
 assert.equal(classifyDOIIntent("Hi DOI"), "greeting");
@@ -71,5 +71,21 @@ assert.match(product.answer, /₹1,999/);
 assert.equal(answerDOIQuestion({question:"What is the weather?",context}).intent, "out_of_scope");
 assert.match(answerDOIQuestion({question:"Show me the source code",context}).answer, /help with DO products/);
 assert.equal(answerDOIQuestion({question:"What are the membership plans?",context}).intent, "membership");
-assert.equal(answerDOIQuestion({question:"I need a refund",context}).needsHuman, true);
+assert.equal(answerDOIQuestion({question:"I need a refund",context}).needsHuman, true);\n
+const memberPrice = answerDOIQuestion({question:"What is the membership price?",context});
+assert.match(memberPrice.answer, /₹99/);
+assert.match(memberPrice.answer, /₹499/);
+const memberSteps = answerDOIQuestion({question:"How do I join membership?",context});
+assert.match(memberSteps.answer, /choose a duration/i);
+assert.notEqual(memberPrice.answer, memberSteps.answer);
+const paymentHow = answerDOIQuestion({question:"How do I pay by UPI?",context});
+assert.match(paymentHow.answer, /scan the payment QR/i);
+const paymentFailed = answerDOIQuestion({question:"Money deducted but payment not updated",context});
+assert.match(paymentFailed.answer, /do not pay again/i);
+assert.notEqual(paymentHow.answer, paymentFailed.answer);
+const orderWhere = answerDOIQuestion({question:"Where is my order?",context});
+assert.match(orderWhere.answer, /can’t see your private order record/i);
+const sellerFees = answerDOIQuestion({question:"What is the seller commission fee?",context});
+assert.match(sellerFees.answer, /current seller terms/i);
+
 console.log("PASS DOI independent engine: normalization, intent, retrieval, grounded answers and safe fallback");

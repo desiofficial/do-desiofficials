@@ -6,7 +6,7 @@
  * It can only reason over public context explicitly supplied by the Worker.
  */
 
-export const DOI_ENGINE_VERSION = "1.4.0";
+export const DOI_ENGINE_VERSION = "1.5.0";
 
 const STOP_WORDS = new Set([
   "a","an","the","and","or","but","for","to","of","in","on","at","by","with",
@@ -173,7 +173,7 @@ function sourceLink(doc) {
   return "https://desiofficials.com" + (doc.path.startsWith("/") ? doc.path : "/" + doc.path);
 }
 
-function makeAnswer(intent, context, ranked) {
+function makeAnswer(intent, context, ranked, question = "") {\n  const q = normalizeDOIText(question);\n  const asksHow = /\\b(how|kaise|kaisa|steps|process)\\b/.test(q);\n  const asksPrice = /\\b(price|cost|fee|charge|kitna|kitne|₹|rs)\\b/.test(q);\n  const paymentFailed = /\\b(failed|pending|not updated|not showing|nahi hua|nahi dikha|deducted|deduct|kat gaya)\\b/.test(q);\n  const paymentHow = /\\b(how|kaise|pay|payment method|upi|qr)\\b/.test(q) && !paymentFailed;\n  const asksStatus = /\\b(status|where|location|kaha|kahaan|pahucha|pahuncha|track)\\b/.test(q);
   const pages = ranked.filter(item => item.type === "page" || item.type === "article");
   const products = ranked.filter(item => item.type === "product");
   const sources = ranked.slice(0,4).map(item => ({
@@ -237,9 +237,9 @@ function makeAnswer(intent, context, ranked) {
     answer: intent === "order_tracking"
       ? "Sign in, then open **Profile → Orders & Tracking**. If your order is missing, [contact support](https://desiofficials.com/support.html)."
       : intent === "cancellation"
-        ? "Open **Profile → Orders & Tracking** and select your order. If Cancel isn’t available, [contact support](https://desiofficials.com/support.html). It’s not cancelled until confirmed."
+        ? "Open **Profile → Orders & Tracking**, select the relevant order and check whether **Cancel** is available. If it is not, submit a support request with the order reference. The order is not cancelled until DO confirms it."
         : intent === "refund"
-          ? "Refunds need DO team review. [Submit a support request](https://desiofficials.com/support.html) with your order reference."
+          ? "Refund status depends on the order and payment review. Open **Profile → Orders & Tracking** first; if no refund update is shown, submit a support request with your order reference. The DO team must confirm the outcome."
           : "Check your order’s return terms, then [contact support](https://desiofficials.com/support.html) with the order reference.",
     sources: [{title:"DO Support",url:"https://desiofficials.com/support.html",type:"page"}],
     confidence: 0.92, needsHuman: true
@@ -317,7 +317,7 @@ export function answerDOIQuestion({ question, context = {}, messages = [] } = {}
   const cleanQuestion = resolveDOIQuestion(question, messages);
   const intent = classifyDOIIntent(cleanQuestion);
   const ranked = rankDOISources(cleanQuestion, context, 8);
-  const result = makeAnswer(intent, context, ranked);
+  const result = makeAnswer(intent, context, ranked, cleanQuestion);
   return {
     engine: DOI_ENGINE_VERSION,
     intent,
