@@ -982,7 +982,18 @@ function paymentReferenceInsertStatement(env, utr, source, recordId, submittedAt
 
 function getMembershipPlans(env) {
   const payment = getManualUPIPaymentDetails(env);
-  return json({ plans: MEMBERSHIP_PLANS, seller_plans: SELLER_PLANS, upi_id: payment.id, payee: payment.name, payment_method: payment.method, terms_version: TERMS_VERSION });
+  const checkout = getCheckoutConfig(env);
+  return json({
+    plans: MEMBERSHIP_PLANS,
+    seller_plans: SELLER_PLANS,
+    upi_id: payment.id,
+    payee: payment.name,
+    payment_method: payment.method,
+    payment_link: "https://razorpay.me/@dodesiofficials",
+    payment_qr: "/img/do-upi-qr.webp",
+    order_hold_minutes: getOrderHoldMinutes(env),
+    terms_version: TERMS_VERSION
+  });
 }
 
 async function submitMembershipPayment(request, env) {
