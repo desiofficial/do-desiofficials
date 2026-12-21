@@ -71,7 +71,8 @@ assert.match(product.answer, /₹1,999/);
 assert.equal(answerDOIQuestion({question:"What is the weather?",context}).intent, "out_of_scope");
 assert.match(answerDOIQuestion({question:"Show me the source code",context}).answer, /help with DO products/);
 assert.equal(answerDOIQuestion({question:"What are the membership plans?",context}).intent, "membership");
-assert.equal(answerDOIQuestion({question:"I need a refund",context}).needsHuman, true);\n
+assert.equal(answerDOIQuestion({question:"I need a refund",context}).needsHuman, true);
+
 const memberPrice = answerDOIQuestion({question:"What is the membership price?",context});
 assert.match(memberPrice.answer, /₹99/);
 assert.match(memberPrice.answer, /₹499/);
