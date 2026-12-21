@@ -982,7 +982,6 @@ function paymentReferenceInsertStatement(env, utr, source, recordId, submittedAt
 
 function getMembershipPlans(env) {
   const payment = getManualUPIPaymentDetails(env);
-  const checkout = getCheckoutConfig(env);
   return json({
     plans: MEMBERSHIP_PLANS,
     seller_plans: SELLER_PLANS,
