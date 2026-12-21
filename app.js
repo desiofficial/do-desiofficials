@@ -682,6 +682,21 @@
   const staticQR = amount => `<details class="alt-qr"><summary>DO Razorpay payment QR</summary><img src="/img/do-upi-qr.webp" width="320" height="400" loading="lazy" alt="DESI OFFICIALS Razorpay payment QR"><p class="note center">Enter exactly ${S.inr(amount)} yourself, then submit the 12-digit UTR here.</p></details>`;
   const termsCheck = (id, extra = "") => `<label class="terms-check" for="${id}"><input type="checkbox" id="${id}" required> <span>I accept the <a href="/terms.html" target="_blank" rel="noopener">DO Terms &amp; Conditions</a>${extra}: the DO name, logo, designs and site data belong to Desi Officials and its owner Desi Officials, and misuse can lead to legal action.</span></label>`;
   const isPhone = () => matchMedia("(pointer: coarse)").matches || /Android|iPhone|iPad/i.test(navigator.userAgent);
+  /* Build a native UPI intent from the server-supplied Razorpay merchant VPA. */
+  function buildOrderUPIIntent(o) {
+    const payment = o?.upi || {};
+    const id = String(payment.id || "").trim();
+    const amount = Number(payment.amount ?? o?.total ?? 0);
+    if (!/^[A-Za-z0-9._-]{2,256}@[A-Za-z]{2,64}$/.test(id) || !Number.isFinite(amount) || amount <= 0) return "";
+    const params = new URLSearchParams({
+      pa: id,
+      pn: String(payment.name || "DESI OFFICIALS"),
+      am: amount.toFixed(2),
+      cu: "INR",
+      tn: String(payment.note || ("DO ORDER " + (o?.id || "")))
+    });
+    return "upi://pay?" + params.toString();
+  }
   function order(id) {
     return `<div class="wrap"><div class="pay" id="payView" data-id="${esc(id)}"><div class="skeleton" style="height:320px;border-radius:var(--radius)"></div></div></div>`;
   }
@@ -708,6 +723,7 @@
       }
       return;
     }
+    const orderUPIIntent = canAcceptLivePayment ? buildOrderUPIIntent(o) : "";
     v.innerHTML = `${head}
       <p class="hold" id="holdLine" role="status"></p>
       <form class="form" id="cancelForm" novalidate style="margin:18px 0;padding:16px;border:1px solid var(--line);border-radius:var(--radius)">
@@ -719,11 +735,13 @@
       </form>
       <div class="pay-grid">
         <div class="pay-qr-card">
-          <p class="eyebrow">Razorpay · secure payment</p>
-          <a class="btn solid block" href="${canAcceptLivePayment ? "https://razorpay.me/@dodesiofficials" : "#"}" ${canAcceptLivePayment ? 'target="_blank" rel="noopener noreferrer"' : 'aria-disabled="true"'}>${canAcceptLivePayment ? "Open Razorpay payment page ↗" : "Preview only · live payment disabled"}</a>
-          <p class="note center">Pay the exact amount shown above using a UPI app supported by Razorpay. The QR below is a static payment QR; enter the exact amount.</p>
-          ${canAcceptLivePayment ? '<img src="/img/do-upi-qr.webp" width="260" height="320" loading="lazy" alt="DESI OFFICIALS Razorpay payment QR">' : '<p class="note center">Live payment QR is hidden on preview deployments.</p>'}
-          <p class="note center">Add this DO order ID in the payment note where possible: <b>${esc(o.id)}</b></p>
+          <p class="eyebrow">Razorpay · secure UPI payment</p>
+          ${orderUPIIntent ? `<a class="btn solid block" href="${esc(orderUPIIntent)}">Pay with UPI app · ${S.inr(o.total)} ↗</a>` : ""}
+          ${orderUPIIntent && !isPhone() && window.DOQR ? `<div class="qr">${window.DOQR.svg(orderUPIIntent, 220)}</div><p class="note center">Scan this order-specific QR with any UPI app.</p>` : ""}
+          <a class="btn ghost block" href="${canAcceptLivePayment ? "https://razorpay.me/@dodesiofficials" : "#"}" ${canAcceptLivePayment ? 'target="_blank" rel="noopener noreferrer"' : 'aria-disabled="true"'}>${canAcceptLivePayment ? "Use Razorpay hosted payment page ↗" : "Preview only · live payment disabled"}</a>
+          <p class="note center">Pay exactly ${S.inr(o.total)}. The UPI app link and QR include the amount and DO order reference.</p>
+          ${canAcceptLivePayment ? '<details class="alt-qr"><summary>Use the uploaded Razorpay QR instead</summary><img src="/img/do-upi-qr.webp" width="260" height="320" loading="lazy" alt="DESI OFFICIALS Razorpay payment QR"><p class="note center">Enter the exact amount shown above.</p></details>' : '<p class="note center">Live payment QR is hidden on preview deployments.</p>'}
+          <p class="note center">DO order ID: <b>${esc(o.id)}</b></p>
         </div>
         <div>
           <ol class="pay-steps">
