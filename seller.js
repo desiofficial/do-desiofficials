@@ -468,6 +468,10 @@
     const p = state.plan || {}, member = state.customer?.member_id || "DO";
     const link = ["desiofficials.com", "www.desiofficials.com"].includes(location.hostname) ? "https://razorpay.me/@dodesiofficials" : "";
     const phone = matchMedia("(pointer: coarse)").matches;
+    const upiId = String(o.upi_id || "").trim();
+    const upiIntent = /^[A-Za-z0-9._-]{2,256}@[A-Za-z]{2,64}$/.test(upiId)
+      ? "upi://pay?" + new URLSearchParams({ pa: upiId, pn: String(o.payee || "DESI OFFICIALS"), am: Number(plan.price).toFixed(2), cu: "INR", tn: "DO Seller " + member + " " + plan.label }).toString()
+      : "";
     const status = p.active ? `<span class="pill ok">Active until ${fmtDate(p.expires_at)}</span>` : p.pending_payments ? `<span class="pill wait">Payment in review</span>` : p.expires_at ? `<span class="pill bad">Ended ${fmtDate(p.expires_at)}</span>` : `<span class="pill">Not active</span>`;
     return `<div class="sh-head"><div><p class="eyebrow">DO Seller plan</p><h1 class="h1">${inr(plan.price)} <span class="muted" style="font-size:.5em">/ ${plan.days} days</span></h1></div>${status}</div>
       <div class="cols">
@@ -480,7 +484,7 @@
         </ul><p class="muted sm">${Number(state.seller?.commission_pct ?? 5)}% DO commission per paid order. Renewing adds 30 days to your current end date. If the plan ends, your listings are hidden until you renew.</p></section>
         <section class="sh-card"><h2>${p.active ? "Renew for 30 more days" : "Pay by UPI"}</h2>
           ${p.pending_payments ? `<div class="note">You have a payment waiting for DO review. You can still renew again after it's approved.</div>` : ""}
-          ${link ? `<div class="payqr">${phone ? `<a class="sh-btn" href="${esc(link)}">Open Razorpay · pay ${inr(plan.price)} ↗</a>` : `<p class="muted sm center">Scan the Razorpay QR to pay ${inr(plan.price)}</p>`}<div class="qrbox">${window.DOQR ? window.DOQR.svg(link, 196) : ""}</div><p class="upi"><span>UPI ID</span><code>${esc(o.upi_id)}</code></p>
+          ${link ? `<div class="payqr">${phone ? `<a class="sh-btn" href="${esc(upiIntent || link)}">${upiIntent ? "Pay with UPI app" : "Open Razorpay"} · ${inr(plan.price)} ↗</a>` : `<p class="muted sm center">Scan to pay ${inr(plan.price)} with any UPI app</p>`}<div class="qrbox">${window.DOQR ? window.DOQR.svg(upiIntent || link, 196) : ""}</div><p class="upi"><span>UPI ID</span><code>${esc(upiId || "Not configured")}</code></p>
             <details class="altqr"><summary>QR not scanning? Use DO Razorpay payment QR</summary><img src="/img/do-upi-qr.webp" alt="DESI OFFICIALS Razorpay payment QR" width="320" height="400" loading="lazy"><small>Enter exactly ${inr(plan.price)} yourself.</small></details></div>
           <form id="planForm" class="planform" novalidate>
             <label class="fld"><span>12-digit UTR / UPI reference</span><input name="utr" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="e.g. 412345678901"><small class="hint">Find it in the transaction details of your UPI app.</small><small class="err" data-err="utr"></small></label>
