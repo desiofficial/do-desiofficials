@@ -70,3 +70,11 @@
 - **Safety:** Existing seller authentication, plan checks, server validation and DO review remain in force. No direct publication or payment changes.
 - **Validation:** GitHub Actions result for this commit is not yet available; do not treat this change as release-ready until CI and mobile seller-flow checks pass.
 - **Rollback:** Revert the seller.js and changelog commits.
+
+## 2026-12-29 — Improve DO product discovery
+- **What:** Added offline, deterministic search normalization and typo tolerance, searching across product names, categories, independent seller names and descriptions. Exact product-name matches receive stronger relevance, and the shop ranks relevant results before its existing newest-first fallback.
+- **Why:** Help shoppers find products even when they misspell a longer word or remember the seller/category rather than the exact title.
+- **Files:** `assets/js/product-search.js`, `app.js`, `index.html`, `scripts/test-product-search.mjs`, `package.json`.
+- **Safety:** Runs locally in the browser; no paid AI/API, external search service, customer data collection, payment, order, account, database or production changes.
+- **Validation:** Added unit tests to `npm run check`. GitHub Actions validation is running; mobile/browser checks remain required before release.
+- **Rollback:** Revert the product-search helper, app integration, script include, test and package script change together.
