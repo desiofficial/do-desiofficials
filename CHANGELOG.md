@@ -1,3 +1,11 @@
+## 2026-12-28 — Add read-only DO site link audit
+- **What:** Add a bounded, same-origin crawler that starts from sitemap.xml, follows local HTML references, checks referenced local files, and reports missing files. It skips protected paths and Worker-generated marketplace routes.
+- **Why:** Give DO a repeatable way to spot broken local links and missing assets without crawling private data, external social platforms, or arbitrary devices.
+- **Safety:** Local repository files only; no login, external requests, data writes, firewall bypass, or production configuration changes. Findings are warnings so this first audit cannot block existing releases.
+- **Files:** scripts/do-site-audit.mjs, package.json, CHANGELOG.md.
+- **Regression check:** Run node scripts/do-site-audit.mjs or npm run check; inspect warnings before turning any finding into a release-blocking rule.
+- **Rollback:** Revert these three file changes; no runtime storefront or Worker behaviour is changed.
+
 # Changelog
 
 ## 2026-12-04 — Phase 3: filter products by available size
