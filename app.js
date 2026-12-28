@@ -250,7 +250,7 @@
   function drawSearch(q) {
     q = q.trim().toLowerCase();
     const live = catalog.filter(p => p.status !== "draft");
-    const hits = q ? live.filter(p => (p.name + " " + p.category + " " + p.description).toLowerCase().includes(q)) : S.viewed().map(byId).filter(Boolean).slice(0, 4);
+    const hits = q ? window.DOProductSearch.rank(live, q) : S.viewed().map(byId).filter(Boolean).slice(0, 4);
     const cats = [...new Set(live.map(p => p.category))];
     $("#spBody").innerHTML = `${!q ? `<p class="eyebrow">${hits.length ? "Recently viewed" : "Popular"}</p>` : `<p class="eyebrow">${hits.length} result${hits.length === 1 ? "" : "s"}</p>`}
       <div class="sp-list">${(hits.length || q ? hits : live.slice(0, 4)).map(p => `<a class="sp-row" href="${productPath(p)}"><img src="${esc(p.image)}" alt=""><div><b>${esc(p.name)}</b><span>${esc(p.category)}</span></div><span class="price">${S.priceHTML(p)}</span></a>`).join("") || `<div class="empty" style="padding:28px">No match for “${esc(q)}”. Try “hoodie” or “unique”.</div>`}</div>
@@ -474,7 +474,7 @@
     const minPrice = Math.max(0, Number(params.get("min") || 0));
     const maxPrice = Math.max(0, Number(params.get("max") || 0));
     const sizeOptions = ["XS", "S", "M", "L", "XL", "XXL", "One Size"].filter(value => catalog.some(p => Number(p.stock?.[value] || 0) > 0));
-    const matchesQuery = p => !q || (p.name + " " + p.category + " " + p.description + " " + (p.sellerName || "")).toLowerCase().includes(q);
+    const matchesQuery = p => !q || window.DOProductSearch.score(p, q) > 0;
     const pr = p => S.priceInfo(p).amount;
     let list = catalog.filter(p =>
       (c === "all" || slug(p.category) === c) &&
@@ -486,7 +486,13 @@
       (!maxPrice || pr(p) <= maxPrice)
     );
     const cmp = { new: (a, b) => String(b.createdAt).localeCompare(String(a.createdAt)), low: (a, b) => pr(a) - pr(b), high: (a, b) => pr(b) - pr(a), stock: (a, b) => S.totalStock(b) - S.totalStock(a) }[sort];
-    list.sort(cmp);
+    list.sort((a, b) => {
+      if (q && sort === "new") {
+        const relevance = window.DOProductSearch.score(b, q) - window.DOProductSearch.score(a, q);
+        if (relevance) return relevance;
+      }
+      return cmp(a, b);
+    });
     const link = (k, v) => { const p = new URLSearchParams(params); if (v === "all" || v === "") p.delete(k); else p.set(k, v); const s = p.toString(); return "#/shop" + (s ? "?" + s : ""); };
     return `<section class="section" style="padding-top:48px"><div class="wrap">
       <div class="section-head"><div><p class="eyebrow">Shop</p><h2 class="display">All products</h2></div><p data-shop-count>${list.length} ${list.length === 1 ? "piece" : "pieces"}${c !== "all" ? " in " + esc(cats.find(x => slug(x) === c) || c) : ""}</p></div>
