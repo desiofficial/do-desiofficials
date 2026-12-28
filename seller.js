@@ -224,7 +224,7 @@
         <div class="tprice"><b>${inr(p.price)}</b>${p.mrp ? `<s>${inr(p.mrp)}</s>` : ""}</div>
         <div class="tstock ${total <= 2 ? "low" : ""}"><b>${total}</b><small>in stock</small></div>
         <div>${pill(st, { live: "Live", hidden: "Hidden", review: "In review", rejected: "Needs changes", withdrawn: "Withdrawn" }[st])}</div>
-        <div class="tact"><a class="sh-btn ghost sm" href="#/edit/${encodeURIComponent(p.id)}">Edit</a><button class="sh-btn ghost sm" data-stock="${esc(p.id)}">Stock</button>${p.review_status === "approved" ? `<button class="sh-btn ghost sm" data-vis="${esc(p.id)}" data-live="${p.status !== "live"}">${p.status === "live" ? "Hide" : "Go live"}</button>` : ""}<button class="sh-btn ghost sm danger" data-del="${esc(p.id)}" aria-label="Delete ${esc(p.name)}">Delete</button></div>
+        <div class="tact"><a class="sh-btn ghost sm" href="#/edit/${encodeURIComponent(p.id)}">Edit</a><button class="sh-btn ghost sm" data-stock="${esc(p.id)}">Stock</button><a class="sh-btn ghost sm" href="#/copy/${encodeURIComponent(p.id)}">Copy</a>${p.review_status === "approved" ? `<button class="sh-btn ghost sm" data-vis="${esc(p.id)}" data-live="${p.status !== "live"}">${p.status === "live" ? "Hide" : "Go live"}</button>` : ""}<button class="sh-btn ghost sm danger" data-del="${esc(p.id)}" aria-label="Delete ${esc(p.name)}">Delete</button></div>
         <form class="stock-edit" data-stock-form="${esc(p.id)}" hidden>${SIZES.map(sz => `<label><span>${sz}</span><input type="number" min="0" max="9999" name="${sz}" value="${Number((p.stock_by_size || {})[sz] || 0)}"></label>`).join("")}<button class="sh-btn sm" type="submit">Save stock</button></form>
       </article>`; }).join("")}</div>` : `<div class="empty"><b>${all.length ? "Nothing in this tab" : "No listings yet"}</b><p>${all.length ? "Try another tab." : "Add your first product. The DO team reviews it, then it goes live in the store."}</p><a class="sh-btn" href="#/new">Add listing</a></div>`}`;
   }
@@ -244,9 +244,9 @@
   }
 
   /* ---------- Add / edit listing ---------- */
-  function editor(p) {
+  function editor(p, copyMode = false) {
     const v = p || { name: "", category: CATEGORIES[0], price: "", mrp: "", image_url: "", back_image_url: "", description: "", stock_by_size: {} };
-    return `<div class="sh-head"><div><p class="eyebrow">${p ? "Edit listing" : "Add listing"}</p><h1 class="h1">${p ? esc(p.name) : "New product"}</h1></div><a class="sh-btn ghost" href="#/listings">Cancel</a></div>
+    return `<div class="sh-head"><div><p class="eyebrow">${copyMode ? "Copy listing" : p ? "Edit listing" : "Add listing"}</p><h1 class="h1">${copyMode ? "Create a similar product" : p ? esc(p.name) : "New product"}</h1></div><a class="sh-btn ghost" href="#/listings">Cancel</a></div>
       ${p && p.review_status === "approved" ? `<div class="note">Saving changes to name, price, photo or description sends the listing back to DO review and hides it until approved. To change only stock, use <b>Stock</b> on the listings page.</div>` : ""}
       <div class="listing-guide"><b>DO SMART LISTING STUDIO</b><span>1. Add clear product photos.</span><span>2. Enter the product name, category and accurate description.</span><span>3. Set price and stock, then review before submitting to DO.</span><small>Only regular colour products are accepted here. Unique DO drops and auctions are managed separately by DO.</small></div><p class="note">No per-product listing fee. The ₹999 / 30-day store plan unlocks seller tools and themes; DO commission is 5% of each paid sale.</p>
       <div class="editor">
@@ -259,12 +259,12 @@
           <label class="fld full"><span>Back photo · optional, recommended for spin preview</span><input name="back_image_url" value="${esc(v.back_image_url || "")}" placeholder="Paste HTTPS link or upload a back photo" inputmode="url"><input class="file-input" type="file" name="back_upload" accept="image/jpeg,image/png,image/webp,image/avif"><small class="hint" data-upload-status="back">Optional: add a back photo for a second product view. One clear front photo is enough to submit.</small><small class="err" data-err="back_image_url"></small></label>
           <label class="fld full"><span>Description</span><textarea name="description" rows="4" maxlength="4000" placeholder="Fabric, GSM, fit, wash care…">${esc(v.description)}</textarea></label>
           <fieldset class="fld full"><legend>Stock by size</legend><div class="sizes">${SIZES.map(sz => `<label><span>${sz}</span><input type="number" min="0" max="9999" step="1" name="stock_${sz.replace(" ", "_")}" value="${Number((v.stock_by_size || {})[sz] || 0)}"></label>`).join("")}</div><small class="err" data-err="stock"></small></fieldset>
-          <div class="full row"><button class="sh-btn" type="submit">${p ? "Save and send for review" : "Send for DO review"}</button><div class="seller-price-breakdown full" aria-live="polite"><span>Estimated per-sale breakdown</span><strong id="earn">—</strong><small id="commissionPreview">Enter a selling price to see the 5% DO commission and your estimated amount.</small><small>Estimate only · excludes applicable taxes, shipping and other costs.</small></div></div>
+          <div class="full row"><button class="sh-btn" type="submit">${copyMode ? "Create copy and send for review" : p ? "Save and send for review" : "Send for DO review"}</button><div class="seller-price-breakdown full" aria-live="polite"><span>Estimated per-sale breakdown</span><strong id="earn">—</strong><small id="commissionPreview">Enter a selling price to see the 5% DO commission and your estimated amount.</small><small>Estimate only · excludes applicable taxes, shipping and other costs.</small></div></div>
         </form>
         <aside class="preview"><p class="eyebrow">Buyer preview</p><div class="turn-preview" id="sellerTurn"><img id="turnPreviewImage" src="${esc(v.image_url)}" alt="Front view preview"><div class="turn-controls"><button type="button" data-turn-side="front" aria-pressed="true">Front</button><button type="button" data-turn-side="back" aria-pressed="false" ${v.back_image_url ? "" : "disabled"}>Back</button></div><small>Buyer preview · check the front and optional back photo before submitting</small></div><div class="pcard"><div class="pimg"><img id="pvImg" alt="" src="${esc(v.image_url)}" onerror="this.style.visibility='hidden'" onload="this.style.visibility='visible'"></div><div class="pbody"><small id="pvCat">${esc(v.category)}</small><b id="pvName">${esc(v.name || "Product name")}</b><span class="by">by ${esc(state.seller?.shop_name || "")}</span><span id="pvPrice" class="pprice"></span></div></div></aside>
       </div>`;
   }
-  function bindEditor(p) {
+  function bindEditor(p, copyMode = false) {
     const f = $("#prodForm"); if (!f) return;
     // Reorganise the existing, validated form into a guided four-step flow.
     const getField = name => f.elements[name]?.closest(".fld");
@@ -418,7 +418,7 @@
       if (body.mrp !== null && body.mrp < body.price) { showErrors(f, { mrp: "MRP must be equal to or higher than the selling price." }); toast("Please check the MRP.", true); return; }
       const btn = $("button[type=submit]", f); btn.disabled = true;
       try {
-        const d = await api(p ? "/api/seller/products/" + encodeURIComponent(p.id) : "/api/seller/products", { method: p ? "PUT" : "POST", body: JSON.stringify(body) });
+        const d = await api(p && !copyMode ? "/api/seller/products/" + encodeURIComponent(p.id) : "/api/seller/products", { method: p && !copyMode ? "PUT" : "POST", body: JSON.stringify(body) });
         toast(d.message); await refresh(false); location.hash = "#/listings?f=review";
       } catch (err) { showErrors(f, err.fields); toast(err.message, true); } finally { btn.disabled = false; }
     });
@@ -591,6 +591,7 @@
     else if (page === "collab") { html = collabPage(); bind = bindCollab; title = "Collab theme · DO Seller Hub"; }
     else if (page === "new" && !planActive()) { html = planLock("Adding listings"); title = "Add listing · DO Seller Hub"; }
     else if (page === "new") { html = editor(null); bind = () => bindEditor(null); title = "Add listing · DO Seller Hub"; }
+    else if (page === "copy") { const source = (state.products || []).find(x => x.id === decodeURIComponent(parts[1] || "")); const copy = source ? { ...source, id: undefined, name: source.name + " (copy)", review_status: undefined, status: undefined } : null; html = copy ? editor(copy, true) : `<div class="empty"><b>Product to copy not found</b><a class="sh-btn" href="#/listings">Back to listings</a></div>`; bind = () => copy && bindEditor(copy, true); title = "Copy listing · DO Seller Hub"; }
     else if (page === "edit") { const p = (state.products || []).find(x => x.id === decodeURIComponent(parts[1] || "")); html = p ? editor({ ...p, mrp: p.mrp || "" }) : `<div class="empty"><b>Listing not found</b><a class="sh-btn" href="#/listings">Back to listings</a></div>`; bind = () => p && bindEditor(p); }
     else if (page === "orders") { html = orders(params); bind = bindOrders; title = "Orders · DO Seller Hub"; }
     else if (page === "payments") { html = payments(); title = "Payments · DO Seller Hub"; }
