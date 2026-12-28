@@ -57,6 +57,10 @@ const context = {
 };
 const ranked = rankDOISources("seller onboarding", context);
 assert.equal(ranked[0].path, "/seller.html");
+assert.equal(rankDOISources("tee", context).length, 0, "short product terms must not match inside unrelated words");
+const teeContext = {...context, liveProducts:[...context.liveProducts,{name:"DO Graphic Tee",slug:"do-graphic-tee",category:"T-Shirts",description:"Graphic cotton tee",price:799,sizes:["S","M"]}]};
+assert.equal(rankDOISources("tee", teeContext)[0].title, "DO Graphic Tee");
+
 const owner = answerDOIQuestion({question:"Who is Rakesh Kumar Sunda?",context});
 assert.match(owner.answer, /owner of DO/);
 assert.match(owner.answer, /founder.html/);
