@@ -61,3 +61,12 @@
 - Scope: DOI retrieval engine and its tests only; no Worker, payment, account, database, or production changes.
 - Validation: GitHub Actions quality workflow for the preceding site-audit commit passed; this DOI change awaits its own workflow result.
 - Rollback: revert the DOI engine and test commits together.
+
+
+## 2026-12-28 — Add seller copy-listing shortcut
+- **What:** Sellers can copy an existing listing into a new product draft, carrying over reusable product details, images, category, price and size stock. The new item receives a fresh product record and goes through DO review; the original listing is unchanged.
+- **Why:** Reduce repeated typing for colourways, similar products and recurring catalogue items, following Amazon's documented copy-listing pattern.
+- **Files:** seller.js, CHANGELOG.md.
+- **Safety:** Existing seller authentication, plan checks, server validation and DO review remain in force. No direct publication or payment changes.
+- **Validation:** GitHub Actions result for this commit is not yet available; do not treat this change as release-ready until CI and mobile seller-flow checks pass.
+- **Rollback:** Revert the seller.js and changelog commits.
