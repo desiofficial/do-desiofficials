@@ -145,20 +145,20 @@ export function rankDOISources(question, context = {}, limit = 5) {
   if (!terms.length) return [];
   const docs = documentSet(context);
   const ranked = docs.map(doc => {
-    const title = normalizeDOIText(doc.title);
-    const path = normalizeDOIText(doc.path.replace(/[\/_-]+/g, " "));
-    const body = normalizeDOIText(doc.text);
+    // Match whole normalized tokens, not arbitrary substrings (e.g. "tee" in "streetwear").
+    const titleTerms = new Set(tokenizeDOI(doc.title));
+    const pathTerms = new Set(tokenizeDOI(doc.path.replace(/[\\/_-]+/g, " ")));
+    const bodyTerms = new Set(tokenizeDOI(doc.text));
     let score = 0;
     let matched = 0;
     for (const term of terms) {
       let weight = 0;
-      if (title.includes(term)) weight += 5;
-      if (path.includes(term)) weight += 4;
-      if (body.includes(term)) weight += 1;
+      if (titleTerms.has(term)) weight += 5;
+      if (pathTerms.has(term)) weight += 4;
+      if (bodyTerms.has(term)) weight += 1;
       if (weight) matched++;
       score += weight;
     }
-    if (query.length > 4 && (title + " " + body).includes(query)) score += 8;
     const coverage = matched / terms.length;
     score = score * (0.65 + coverage * 0.7);
     return { ...doc, score: Number(score.toFixed(2)), coverage };
