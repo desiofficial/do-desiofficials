@@ -53,3 +53,11 @@
 - **Files:** `scripts/do-identity-controller.mjs`, `DO-SEARCH-IDENTITY.md`, `package.json`, `CHANGELOG.md`.
 - **Regression check:** Run `node scripts/do-identity-controller.mjs`; optionally add `--live` to inspect deployed homepage, sitemap and robots endpoints.
 - **Rollback:** Revert these additions; no production crawler rules or Cloudflare settings are changed.
+
+
+## 2026-12-28 — Improve DOI catalogue search precision
+- Changed DOI source matching to compare normalized whole tokens rather than arbitrary substrings, preventing short queries such as “tee” from matching unrelated words such as “streetwear”.
+- Added regression coverage for false-positive prevention and genuine tee matches.
+- Scope: DOI retrieval engine and its tests only; no Worker, payment, account, database, or production changes.
+- Validation: GitHub Actions quality workflow for the preceding site-audit commit passed; this DOI change awaits its own workflow result.
+- Rollback: revert the DOI engine and test commits together.
