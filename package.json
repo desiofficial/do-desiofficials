@@ -2,11 +2,9 @@
   "name": "do-desiofficials",
   "private": true,
   "version": "1.0.0",
-  "engines": {
-    "node": ">=20"
-  },
+  "engines": { "node": ">=20" },
   "scripts": {
-    "check": "node --check dai/engine.mjs && node scripts/test-doi.mjs && node scripts/check-project.mjs && node --check assets/js/do-experiences.js && node --check admin/intelligence.js && node scripts/do-identity-controller.mjs && python3 scripts/test-migrations.py",
+    "check": "node --check dai/engine.mjs && node scripts/test-doi.mjs && node scripts/check-project.mjs && node --check assets/js/do-experiences.js && node --check admin/intelligence.js && node scripts/do-identity-controller.mjs && node scripts/do-site-audit.mjs && python3 scripts/test-migrations.py",
     "build": "npm run check",
     "preview": "wrangler preview",
     "migrate:preview": "wrangler d1 migrations apply PREVIEW_DB --remote --config wrangler.preview-migrations.jsonc",
@@ -14,8 +12,5 @@
     "seed:preview": "node scripts/seed-preview.mjs",
     "test:doi": "node scripts/test-doi.mjs"
   },
-  "devDependencies": {
-    "wrangler": "4.135.0",
-    "playwright": "1.58.2"
-  }
+  "devDependencies": { "wrangler": "4.135.0", "playwright": "1.58.2" }
 }
