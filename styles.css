@@ -1472,7 +1472,7 @@ html[data-theme] .hero-media::after{background:linear-gradient(90deg,var(--bg) 0
 .do-map-canvas .leaflet-tile { filter:grayscale(.75) invert(.88) hue-rotate(180deg) brightness(.78) contrast(.9); }
 .do-map-canvas .leaflet-control-zoom a { color:#111; background:#f2f2f2; }
 .do-map-canvas .leaflet-control-attribution { font-size:10px; }
-.do-map-canvas .leaflet-popup-content-wrapper,.do-map-canvas .leaflet-popup-tip { color:#f4f6ef; background:#101311; border:1px solid rgba(198,255,26,.42); }
+.do-map-canvas .leaflet-popup-content-wrapper,.do-map-canvas .leaflet-popup-tip { color:var(--text); background:var(--surface); border:1px solid color-mix(in srgb,var(--accent) 58%,var(--line)); }
 .do-map-canvas .leaflet-popup-content { margin:12px 14px; }
 .do-map-results { display:flex; min-height:540px; flex-direction:column; overflow:hidden; border:1px solid var(--line); border-radius:18px; background:var(--surface); }
 .do-map-results-head { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:18px 18px 14px; border-bottom:1px solid var(--line); }
@@ -1491,9 +1491,9 @@ html[data-theme] .hero-media::after{background:linear-gradient(90deg,var(--bg) 0
 .do-map-store > a { display:inline-block; margin:11px 0 0 44px; color:var(--accent); font-size:12px; font-weight:700; text-decoration:none; }
 .do-map-store > a:hover { text-decoration:underline; }
 .do-map-popup { display:grid; gap:5px; min-width:150px; font-family:inherit; }
-.do-map-popup b { color:#f2f6ea; font-size:14px; }
-.do-map-popup span,.do-map-popup small { color:#b5bcb2; font-size:11px; }
-.do-map-popup a { margin-top:4px; color:#c6ff1a; font-size:12px; font-weight:700; }
+.do-map-popup b { color:var(--text); font-size:14px; }
+.do-map-popup span,.do-map-popup small { color:var(--muted); font-size:11px; }
+.do-map-popup a { margin-top:4px; color:var(--accent); font-size:12px; font-weight:700; }
 .do-map-privacy { max-width:100ch; margin:18px 0 0; color:var(--muted); font-size:11px; line-height:1.65; }
 @media(max-width:900px) {
   .do-map-layout { grid-template-columns:1fr; }
