@@ -1077,6 +1077,19 @@
     const mapAccent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#c6ff1a";
     let stores = [], userPoint = null, userMarker = null, storeMarkers = new Map();
     let selectedRadius = radius?.value || "50", areaQuery = "", loading = false, loaded = false;
+    let activeController = null, resizeObserver = null, invalidateTimer = null, disposed = false;
+    const onOrientationChange = () => { if (!disposed) map.invalidateSize(); };
+    const cleanup = () => {
+      if (disposed) return;
+      disposed = true;
+      activeController?.abort();
+      if (resizeObserver) resizeObserver.disconnect();
+      if (invalidateTimer) clearTimeout(invalidateTimer);
+      window.removeEventListener("orientationchange", onOrientationChange);
+      map.remove();
+    };
+    window.addEventListener("hashchange", cleanup, { once: true });
+    window.addEventListener("pagehide", cleanup, { once: true });
 
     const distanceKm = (a, b) => {
       const rad = n => n * Math.PI / 180;
@@ -1151,6 +1164,7 @@
       if (!stores.length) list.innerHTML = '<div class="empty">Loading public DO stores…</div>';
       try {
         const controller = new AbortController();
+        activeController = controller;
         const timeout = setTimeout(() => controller.abort(), 12000);
         let response;
         try {
@@ -1195,6 +1209,7 @@
         $("#doMapRetry")?.addEventListener("click", loadStores, { once: true });
       } finally {
         loading = false;
+        activeController = null;
       }
     };
 
@@ -1254,11 +1269,11 @@
     });
 
     if (typeof ResizeObserver !== "undefined") {
-      const observer = new ResizeObserver(() => map.invalidateSize({ pan: false }));
-      observer.observe(canvas);
+      resizeObserver = new ResizeObserver(() => { if (!disposed) map.invalidateSize({ pan: false }); });
+      resizeObserver.observe(canvas);
     }
-    window.addEventListener("orientationchange", () => setTimeout(() => map.invalidateSize(), 180), { passive: true });
-    setTimeout(() => map.invalidateSize(), 150);
+    window.addEventListener("orientationchange", onOrientationChange, { passive: true });
+    invalidateTimer = setTimeout(() => { if (!disposed) map.invalidateSize(); }, 150);
     loadStores();
   }
   /* ---------- Router ---------- */
