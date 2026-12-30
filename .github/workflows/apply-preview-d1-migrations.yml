@@ -42,6 +42,7 @@ jobs:
           node -e "const fs=require('fs'); const c=JSON.parse(fs.readFileSync('wrangler.preview-migrations.jsonc','utf8')); const d=c.d1_databases?.find(x=>x.binding==='PREVIEW_DB'); if(!d || d.database_name!=='do-desiofficials-test' || d.database_id==='7b953da5-e3db-4f0a-a562-464888f1ec3b') process.exit(1); console.log('Preview D1 target verified:',d.database_name)"
           test -s migrations/0009_seller_commission_five_percent.sql
           test -s migrations/0010_product_back_image.sql
+          test -s migrations/0013_public_shop_map_location.sql
 
       - name: Validate project before applying migrations
         run: npm run check
