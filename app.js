@@ -1049,13 +1049,14 @@
     const map = L.map(canvas, { scrollWheelZoom: false, zoomControl: true }).setView([22.9734, 78.6569], 5);
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(map);
     const layer = L.featureGroup().addTo(map);
+    const mapAccent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#c6ff1a";
     let stores = [], userPoint = null, userMarker = null, storeMarkers = new Map(), selectedRadius = "50", areaQuery = "";
     const distanceKm = (a,b) => { const rad = n => n * Math.PI / 180, dLat=rad(b.latitude-a.latitude), dLon=rad(b.longitude-a.longitude), x=Math.sin(dLat/2)**2+Math.cos(rad(a.latitude))*Math.cos(rad(b.latitude))*Math.sin(dLon/2)**2; return 6371*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x)); };
     const visibleStores = () => stores.map(s => ({...s,distance:userPoint?distanceKm(userPoint,s):null})).filter(s => userPoint ? (selectedRadius === "all" || s.distance <= Number(selectedRadius)) : (areaQuery && String(s.city||"").toLowerCase().includes(areaQuery))).sort((a,b) => userPoint ? a.distance-b.distance : a.name.localeCompare(b.name));
     const draw = () => {
       const visible = visibleStores(); layer.clearLayers(); storeMarkers.clear(); count.textContent = String(visible.length);
       visible.forEach(s => {
-        const marker = L.circleMarker([s.latitude,s.longitude], { radius: 9, color: "#c6ff1a", weight: 2, fillColor: "#c6ff1a", fillOpacity: .9 });
+        const marker = L.circleMarker([s.latitude,s.longitude], { radius: 9, color: mapAccent, weight: 2, fillColor: mapAccent, fillOpacity: .9 });
         marker.bindPopup('<div class="do-map-popup"><b>'+esc(s.name)+'</b><span>'+esc(s.city||"India")+'</span><small>'+s.product_count+' live clothing products</small><a href="/s/'+encodeURIComponent(s.slug)+'">Visit store ↗</a></div>');
         marker.addTo(layer); storeMarkers.set(s.slug, marker);
       });
