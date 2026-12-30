@@ -18,6 +18,7 @@ EXPECTED = [
     "0010_product_back_image.sql",
     "0011_razorpay_checkout.sql",
     "0012_dai_support_cases.sql",
+    "0013_public_shop_map_location.sql",
 ]
 assert [path.name for path in FILES] == EXPECTED, (
     "Migration files/order changed. Review the real sorted D1 migration sequence: "
@@ -63,6 +64,11 @@ def assert_final_schema(db, context):
 
     product_columns = {row[1] for row in db.execute("PRAGMA table_info(products)")}
     assert "back_image_url" in product_columns, f"{context}: rear product image column is missing"
+
+    seller_columns = {row[1] for row in db.execute("PRAGMA table_info(sellers)")}
+    assert {"store_latitude", "store_longitude", "map_location_public"} <= seller_columns, (
+        f"{context}: public DO Maps opt-in columns are incomplete"
+    )
 
     indexes = {
         row[0] for row in db.execute(
