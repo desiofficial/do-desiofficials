@@ -1521,4 +1521,10 @@ html[data-theme] .hero-media::after{background:linear-gradient(90deg,var(--bg) 0
 .do-map-city input { min-width:0; width:180px; height:42px; padding:0 12px; border:1px solid var(--line); border-radius:10px; color:var(--text); background:var(--surface); font:inherit; font-size:12px; }
 .do-map-city input:focus { outline:2px solid color-mix(in srgb,var(--accent) 50%,transparent); outline-offset:1px; }
 .do-map-city .btn { min-height:42px; padding:0 14px; }
+.do-map-radius-note { color:var(--muted); font-size:10px; flex:1 1 100%; }
+.do-map-store[role="button"] { cursor:pointer; border-radius:10px; }
+.do-map-store[role="button"]:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.do-map-store[role="button"]:hover { background:color-mix(in srgb,var(--accent) 5%,transparent); }
+.do-map-store > a { position:relative; z-index:1; }
+#doMapLocate:disabled { opacity:.65; cursor:wait; }
 @media(max-width:600px) { .do-map-city { flex:1 1 100%; } .do-map-city input { flex:1; width:auto; } .do-map-city .btn { flex:0 0 auto; } }
