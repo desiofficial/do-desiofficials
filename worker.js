@@ -3364,9 +3364,13 @@ async function publicShop(env, slug) {
 }
 
 /* Public DO Maps directory: opted-in public shop pins only; active clothing stores. */
-async function publicMapStores(env) {
+async function publicMapStores(env, url) {
   const categories = ["T-shirts", "Shirts", "Hoodies & sweatshirts", "Jackets", "Joggers & track pants", "Jeans & cargos", "Co-ord sets"];
   const marks = categories.map(() => "?").join(", ");
+  const requestedOffset = Number(url.searchParams.get("offset") || 0);
+  const offset = Number.isSafeInteger(requestedOffset) && requestedOffset >= 0 && requestedOffset <= 1000000
+    ? requestedOffset : 0;
+  const pageSize = 200;
   const result = await env.DB.prepare(`
     SELECT s.shop_name, s.shop_slug, s.city, s.store_latitude, s.store_longitude,
       COUNT(DISTINCT p.id) AS product_count,
@@ -3381,17 +3385,18 @@ async function publicMapStores(env) {
       AND s.store_longitude BETWEEN -180 AND 180
       AND p.category IN (${marks})
     GROUP BY s.id
-    ORDER BY s.shop_name COLLATE NOCASE
-    LIMIT 200
-  `).bind(...categories).all();
-  return json({ stores: (result.results || []).map(row => ({
+    ORDER BY s.shop_name COLLATE NOCASE, s.shop_slug
+    LIMIT ? OFFSET ?
+  `).bind(...categories, pageSize + 1, offset).all();
+  const rows = result.results || [];
+  const hasMore = rows.length > pageSize;
+  return json({ stores: rows.slice(0, pageSize).map(row => ({
     name: row.shop_name, slug: row.shop_slug, city: row.city,
     latitude: Number(row.store_latitude), longitude: Number(row.store_longitude),
     product_count: Number(row.product_count || 0),
     categories: String(row.categories || "").split(",").filter(Boolean)
-  })) });
+  })), has_more: hasMore, next_offset: hasMore ? offset + pageSize : null });
 }
-
 async function handleSellerRoute(request, env, path, method) {
   if (method !== "GET" && !checkOrigin(request)) {
     return json({ error: "Invalid request origin." }, 403);
@@ -4108,7 +4113,7 @@ async function handleRequest(request, env) {
   }
 
   if (path === "/api/maps/stores" && method === "GET") {
-    try { return await publicMapStores(env); } catch (error) { return databaseError(error); }
+    try { return await publicMapStores(env, url); } catch (error) { return databaseError(error); }
   }
 
   if (path === "/api/terms" && method === "GET") {
