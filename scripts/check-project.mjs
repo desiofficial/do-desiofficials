@@ -584,6 +584,25 @@ assert.ok(worker.includes('new URL("/index.html", url)') && worker.includes("dyn
 assert.ok(frontApp.includes('const productPath = p => "/products/"') && frontApp.includes('route[0] === "products"') && frontApp.includes('route[0] === "s"') && frontApp.includes('route[0] === "category"'), "Storefront must resolve clean product, seller and category URLs");
 assert.ok(frontApp.includes('"@type": "Product"') && frontApp.includes("priceCurrency") && frontApp.includes("INR") && frontApp.includes('link[rel="canonical"]'), "Product pages must update canonical metadata and Product structured data");
 
+/* DO Maps regression guards: shopper route, explicit location consent, safe store eligibility and seller opt-in. */
+const mapsBlock = frontApp.slice(frontApp.indexOf("function mapsPage()"), frontApp.indexOf("/* ---------- Router ---------- */"));
+const mapsWorker = worker.slice(worker.indexOf("async function publicMapStores"), worker.indexOf("async function handleSellerRoute"));
+const sellerSource = readFileSync("seller.js", "utf8");
+const mapMigration = readFileSync("migrations/0013_public_shop_map_location.sql", "utf8");
+assert.ok(front.includes('href="#/maps"') && frontApp.includes('parts[0] === "maps"') && mapsBlock.includes('id="doMap"'), "DO Maps must be reachable from navigation and the client router");
+assert.ok(front.includes('leaflet@1.9.4/dist/leaflet.css') && front.includes('leaflet@1.9.4/dist/leaflet.js'), "DO Maps must load its pinned Leaflet assets");
+assert.ok(mapsBlock.includes('id="doMapLocate"') && mapsBlock.includes('id="doMapCity"') && mapsBlock.includes('id="doMapRadius"'), "DO Maps must provide explicit device-location, city and radius controls");
+assert.ok(mapsBlock.includes("navigator.geolocation.getCurrentPosition") && mapsBlock.includes("enableHighAccuracy: false"), "Shopper location must be requested only after an explicit action");
+assert.ok(mapsBlock.includes("AbortController") && mapsBlock.includes("12000") && mapsBlock.includes("doMapRetry"), "DO Maps must time out failed API requests and provide a retry path");
+assert.ok(mapsBlock.includes("new Set()") && mapsBlock.includes("Number.isFinite(lat)") && mapsBlock.includes('role="button"'), "DO Maps must reject invalid/duplicate pins and keep store selection keyboard accessible");
+assert.ok(mapsWorker.includes("s.status = 'approved'") && mapsWorker.includes("s.map_location_public = 1") && mapsWorker.includes("pl.expires_at > strftime") && mapsWorker.includes("sp.review_status = 'approved'") && mapsWorker.includes("p.status = 'live'"), "Public map must include only approved sellers with active plans and approved live products");
+assert.ok(mapsWorker.includes("p.category IN") && mapsWorker.includes("store_latitude BETWEEN -90 AND 90") && mapsWorker.includes("store_longitude BETWEEN -180 AND 180"), "Public map must limit results to valid public pins and approved clothing categories");
+assert.ok(mapsWorker.includes("name: row.shop_name") && mapsWorker.includes("latitude: Number(row.store_latitude)") && !mapsWorker.includes("phone: row.phone") && !mapsWorker.includes("pincode: row.pincode") && !mapsWorker.includes("upi_id: row.upi_id"), "Public map response must not expose private seller contact or payment details");
+assert.ok(sellerSource.includes('id="setShopPin"') && sellerSource.includes('name="map_location_public"') && sellerSource.includes("f.elements.map_location_public.checked = true"), "Seller Hub must require explicit publication of a public shop pin");
+assert.ok(mapMigration.includes("store_latitude") && mapMigration.includes("store_longitude") && mapMigration.includes("map_location_public") && mapMigration.includes("DEFAULT 0"), "DO Maps migration must add optional, opt-in public coordinates");
+assert.ok(worker.includes("geolocation=(self)") && worker.includes("https://unpkg.com"), "Worker security headers must permit user-consented geolocation and pinned Leaflet assets");
+console.log("PASS DO Maps: shopper controls, resilient loading, seller opt-in, active clothing-store eligibility and public-data privacy");
+
 /* Search discovery and canonical SEO safeguards. */
 const homepageHtml = readFileSync("index.html", "utf8");
 const robotsTxt = readFileSync("robots.txt", "utf8");
