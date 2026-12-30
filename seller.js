@@ -121,6 +121,19 @@
   }
   function bindApply() {
     const f = $("#applyForm"); if (!f) return;
+    $("#setShopPin")?.addEventListener("click", () => {
+      const status = $("#shopPinStatus");
+      if (!navigator.geolocation) { status.textContent = "Location is not available on this device/browser."; return; }
+      status.textContent = "Requesting location permission…";
+      navigator.geolocation.getCurrentPosition(position => {
+        f.elements.store_latitude.value = position.coords.latitude.toFixed(6);
+        f.elements.store_longitude.value = position.coords.longitude.toFixed(6);
+        f.elements.map_location_public.checked = true;
+        status.textContent = "Pin captured. Save profile to publish this shop location.";
+      }, error => {
+        status.textContent = error.code === 1 ? "Location permission was denied. You can enter coordinates manually." : "Could not get location. Try again outdoors or enter coordinates manually.";
+      }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 });
+    });
     f.addEventListener("submit", async e => {
       e.preventDefault(); if (wizardStep !== 4) { toast("Complete the four listing steps before submitting.", true); return; } showErrors(f);
       if (!f.elements.agree.checked) { toast("Please confirm you sell original products.", true); return; }
@@ -555,6 +568,12 @@
         ${field("city", "Pickup city", s.city, 'required maxlength="60"')}
         ${field("pincode", "Pickup pincode", s.pincode, 'required inputmode="numeric" maxlength="6"')}
         ${field("gstin", "GSTIN (optional)", s.gstin, 'maxlength="15"')}
+        <section class="fld full sh-map-pin"><span>Public shop location for DO Maps</span><p class="hint">Only set this while you are physically at your public shop entrance. Never publish a home or private pickup address. Shoppers will see this pin only while your shop and seller plan are active.</p>
+          <div class="row"><button class="sh-btn ghost sm" type="button" id="setShopPin">Use this device's location</button><span class="muted sm" id="shopPinStatus">${s.map_location_public ? "Public shop pin is enabled." : "No public map pin set."}</span></div>
+          <div class="grid2"><label class="fld"><span>Latitude</span><input name="store_latitude" type="number" step="any" min="-90" max="90" value="${s.store_latitude ?? ""}" placeholder="Use location button"></label><label class="fld"><span>Longitude</span><input name="store_longitude" type="number" step="any" min="-180" max="180" value="${s.store_longitude ?? ""}" placeholder="Use location button"></label></div>
+          <label class="check full"><input type="checkbox" name="map_location_public" ${s.map_location_public ? "checked" : ""}> <span>I confirm this is my public shop location (not my home) and agree to show it to DO shoppers on the map.</span></label>
+          <small class="err" data-err="map_location"></small>
+        </section>
         <label class="fld"><span>DO ID</span><input value="${esc(state.customer?.member_id)}" disabled></label>
         <label class="fld full"><span>About your label</span><textarea name="about" rows="3" maxlength="600">${esc(s.about)}</textarea></label>
         <input type="checkbox" name="agree" checked hidden>
