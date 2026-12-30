@@ -1179,6 +1179,7 @@
           ? "DO Maps is temporarily unavailable. Please try again."
           : "Could not load DO stores (server response " + response.status + ").");
         const data = await response.json();
+        if (disposed) return;
         if (!data || !Array.isArray(data.stores)) throw new Error("DO Maps returned an unexpected response. Please try again.");
         const seen = new Set();
         stores = data.stores.filter(s => {
@@ -1199,6 +1200,7 @@
         loaded = true;
         draw();
       } catch (error) {
+        if (disposed) return;
         const message = error?.name === "AbortError"
           ? "Loading DO stores took too long. Check your connection and try again."
           : (error?.message || "Could not load DO stores. Please try again.");
