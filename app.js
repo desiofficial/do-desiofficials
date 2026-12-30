@@ -1158,31 +1158,47 @@
     };
 
     const loadStores = async () => {
-      if (loading) return;
+      if (loading || disposed) return;
       loading = true;
       setStatus("Loading DO clothing stores…");
       if (!stores.length) list.innerHTML = '<div class="empty">Loading public DO stores…</div>';
       try {
         const controller = new AbortController();
         activeController = controller;
-        const timeout = setTimeout(() => controller.abort(), 12000);
-        let response;
+        const timeout = setTimeout(() => controller.abort(), 60000);
+        const allRows = [];
+        let offset = 0, hasMore = true;
         try {
-          response = await fetch("/api/maps/stores", {
-            credentials: "same-origin", cache: "no-store",
-            headers: { accept: "application/json" }, signal: controller.signal
-          });
+          while (hasMore) {
+            const response = await fetch("/api/maps/stores?offset=" + offset, {
+              credentials: "same-origin", cache: "no-store",
+              headers: { accept: "application/json" }, signal: controller.signal
+            });
+            if (!response.ok) throw new Error(response.status === 503
+              ? "DO Maps is temporarily unavailable. Please try again."
+              : "Could not load DO stores (server response " + response.status + ").");
+            const data = await response.json();
+            if (disposed) return;
+            if (!data || !Array.isArray(data.stores) || typeof data.has_more !== "boolean") {
+              throw new Error("DO Maps returned an unexpected response. Please try again.");
+            }
+            allRows.push(...data.stores);
+            setStatus("Loading DO clothing stores… " + allRows.length + " found.");
+            hasMore = data.has_more;
+            if (hasMore) {
+              const next = Number(data.next_offset);
+              if (!Number.isSafeInteger(next) || next <= offset || !data.stores.length) {
+                throw new Error("DO Maps could not continue loading the store directory. Please try again.");
+              }
+              offset = next;
+            }
+          }
         } finally {
           clearTimeout(timeout);
         }
-        if (!response.ok) throw new Error(response.status === 503
-          ? "DO Maps is temporarily unavailable. Please try again."
-          : "Could not load DO stores (server response " + response.status + ").");
-        const data = await response.json();
         if (disposed) return;
-        if (!data || !Array.isArray(data.stores)) throw new Error("DO Maps returned an unexpected response. Please try again.");
         const seen = new Set();
-        stores = data.stores.filter(s => {
+        stores = allRows.filter(s => {
           const lat = Number(s?.latitude), lon = Number(s?.longitude);
           const slug = String(s?.slug || "").trim(), name = String(s?.name || "").trim();
           if (!slug || !name || seen.has(slug) || !Number.isFinite(lat) || !Number.isFinite(lon) ||
