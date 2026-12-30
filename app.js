@@ -1037,51 +1037,230 @@
   function mapsPage() {
     return `<section class="do-maps-page"><div class="wrap">
       <div class="do-maps-heading"><div><p class="eyebrow">DO DISCOVERY MAPS</p><h1 class="display">Find your next store.</h1><p class="do-maps-lede">Explore clothing stores that are live on DO. Only approved shops with an active seller plan and a public shop pin appear here.</p></div><span class="do-map-orbit" aria-hidden="true">DO<br>MAPS</span></div>
-      <div class="do-map-toolbar"><button class="btn solid" type="button" id="doMapLocate">◎ Use my location</button><label class="do-map-city"><span class="sr-only">Search city</span><input id="doMapCity" type="search" maxlength="60" placeholder="Search a city, e.g. Jaipur"><button class="btn ghost" type="button" id="doMapCitySearch">Search city</button></label><label class="do-map-radius"><span>Nearby radius</span><select id="doMapRadius"><option value="10">10 km</option><option value="25">25 km</option><option value="50" selected>50 km</option><option value="100">100 km</option><option value="all">All mapped stores</option></select></label><span class="do-map-status" id="doMapStatus" role="status" aria-live="polite">Loading DO clothing stores…</span></div>
+      <div class="do-map-toolbar"><button class="btn solid" type="button" id="doMapLocate">◎ Use my location</button><label class="do-map-city"><span class="sr-only">Search city</span><input id="doMapCity" type="search" maxlength="60" placeholder="Search a city, e.g. Jaipur"><button class="btn ghost" type="button" id="doMapCitySearch">Search city</button></label><label class="do-map-radius"><span>Nearby radius</span><select id="doMapRadius"><option value="10">10 km</option><option value="25">25 km</option><option value="50" selected>50 km</option><option value="100">100 km</option><option value="all">All mapped stores</option></select></label><span class="do-map-status" id="doMapStatus" role="status" aria-live="polite">Loading DO clothing stores…</span><small class="do-map-radius-note">Radius filtering starts after you choose your location.</small></div>
       <div class="do-map-layout"><div class="do-map-canvas" id="doMap" role="application" aria-label="Map of public DO clothing stores"></div><aside class="do-map-results"><div class="do-map-results-head"><div><p class="eyebrow">THE DO NETWORK</p><h2>Clothing stores</h2></div><b id="doMapCount">—</b></div><div id="doMapStoreList" class="do-map-store-list"><div class="empty">Loading stores…</div></div></aside></div>
       <p class="do-map-privacy">Store pins are published by sellers for their public shop location. DO Maps never displays private pickup or home addresses, customer locations, or delivery-partner tracking. Your location is requested only when you press “Use my location” and is used in this session to calculate nearby stores.</p>
     </div></section>`;
   }
   function bindMaps() {
     const canvas = $("#doMap"), list = $("#doMapStoreList"), status = $("#doMapStatus"), count = $("#doMapCount");
-    if (!canvas || !list) return;
-    if (!window.L) { status.textContent = "The map library could not load. Please refresh to try again."; list.innerHTML = '<div class="empty">Map unavailable right now. Please refresh to try again.</div>'; return; }
-    const map = L.map(canvas, { scrollWheelZoom: false, zoomControl: true }).setView([22.9734, 78.6569], 5);
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(map);
+    const locate = $("#doMapLocate"), cityInput = $("#doMapCity"), citySearch = $("#doMapCitySearch"), radius = $("#doMapRadius");
+    if (!canvas || !list || !status || !count) return;
+
+    const setStatus = message => { status.textContent = message; };
+    if (!window.L) {
+      setStatus("The map library could not load. Refresh the page to try again.");
+      list.innerHTML = '<div class="empty"><b>Map unavailable</b><p>The map service did not load. Check your connection and refresh this page.</p></div>';
+      return;
+    }
+
+    let map;
+    try {
+      map = L.map(canvas, { scrollWheelZoom: false, zoomControl: true, preferCanvas: true }).setView([22.9734, 78.6569], 5);
+    } catch (error) {
+      setStatus("The map could not start. Please refresh and try again.");
+      list.innerHTML = '<div class="empty">Map unavailable right now. Please refresh to try again.</div>';
+      return;
+    }
+
+    const tiles = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'
+    }).addTo(map);
+    let tileErrors = 0;
+    tiles.on("tileerror", () => {
+      tileErrors++;
+      if (tileErrors >= 3) setStatus("Map imagery is temporarily unavailable. Store results may still be explored below.");
+    });
+
     const layer = L.featureGroup().addTo(map);
     const mapAccent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#c6ff1a";
-    let stores = [], userPoint = null, userMarker = null, storeMarkers = new Map(), selectedRadius = "50", areaQuery = "";
-    const distanceKm = (a,b) => { const rad = n => n * Math.PI / 180, dLat=rad(b.latitude-a.latitude), dLon=rad(b.longitude-a.longitude), x=Math.sin(dLat/2)**2+Math.cos(rad(a.latitude))*Math.cos(rad(b.latitude))*Math.sin(dLon/2)**2; return 6371*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x)); };
-    const visibleStores = () => stores.map(s => ({...s,distance:userPoint?distanceKm(userPoint,s):null})).filter(s => userPoint ? (selectedRadius === "all" || s.distance <= Number(selectedRadius)) : (areaQuery && String(s.city||"").toLowerCase().includes(areaQuery))).sort((a,b) => userPoint ? a.distance-b.distance : a.name.localeCompare(b.name));
-    const draw = () => {
-      const visible = visibleStores(); layer.clearLayers(); storeMarkers.clear(); count.textContent = String(visible.length);
-      visible.forEach(s => {
-        const marker = L.circleMarker([s.latitude,s.longitude], { radius: 9, color: mapAccent, weight: 2, fillColor: mapAccent, fillOpacity: .9 });
-        marker.bindPopup('<div class="do-map-popup"><b>'+esc(s.name)+'</b><span>'+esc(s.city||"India")+'</span><small>'+s.product_count+' live clothing products</small><a href="/s/'+encodeURIComponent(s.slug)+'">Visit store ↗</a></div>');
-        marker.addTo(layer); storeMarkers.set(s.slug, marker);
-      });
-      list.innerHTML = visible.length ? visible.map(s => '<article class="do-map-store" data-map-store="'+esc(s.slug)+'"><div class="do-map-store-top"><span class="do-map-pin">✳</span><span><b>'+esc(s.name)+'</b><small>'+esc(s.city||"India")+' · '+s.product_count+' live clothing '+(s.product_count===1?"product":"products")+'</small></span>'+(s.distance!==null?'<em>'+s.distance.toFixed(1)+' km</em>':'')+'</div><a href="/s/'+encodeURIComponent(s.slug)+'">Explore store <span aria-hidden="true">↗</span></a></article>').join("") : '<div class="empty"><b>'+(userPoint?'No clothing stores in this radius yet':areaQuery?'No mapped clothing stores found in this city':'Choose your area to begin')+'</b>'+(userPoint?'Try a wider radius.':areaQuery?'Try another city name.':'Use your location or search a city to see nearby DO clothing stores.')+' Only public DO clothing-store pins are shown.</div>';
-      if (visible.length && !userPoint) { if (visible.length===1) map.setView([visible[0].latitude,visible[0].longitude],13); else map.fitBounds(layer.getBounds().pad(.18),{maxZoom:12}); }
-      else if (visible.length && userPoint) map.setView([userPoint.latitude,userPoint.longitude], Math.min(map.getZoom(),11));
-      status.textContent = userPoint ? visible.length+' clothing store'+(visible.length===1?'':'s')+' within '+(selectedRadius==='all'?'all distances':selectedRadius+' km')+'.' : areaQuery ? visible.length+' clothing store'+(visible.length===1?'':'s')+' listed in '+areaQuery+'.' : 'Choose your location or search a city to see nearby clothing stores.';
-    };
-    fetch("/api/maps/stores",{credentials:"same-origin",cache:"no-store",headers:{accept:"application/json"}}).then(r=>{if(!r.ok)throw new Error("Store map is unavailable.");return r.json();}).then(data=>{
-      stores=(Array.isArray(data.stores)?data.stores:[]).filter(s=>Number.isFinite(s.latitude)&&Number.isFinite(s.longitude)&&s.latitude>=-90&&s.latitude<=90&&s.longitude>=-180&&s.longitude<=180);
-      if(!stores.length){count.textContent="0";status.textContent="No public clothing-store pins yet.";list.innerHTML='<div class="empty"><b>DO Maps is ready for its first stores.</b><p>Approved clothing stores will appear after their owners add and publish a public shop pin in Seller Hub → Shop profile. Existing private pickup details are never used.</p><a class="btn ghost" href="/seller.html">Seller Hub</a></div>';return;}
-      draw();
-    }).catch(error=>{status.textContent=error.message;list.innerHTML='<div class="empty">Could not load DO stores. Please try again later.</div>';});
-    list.addEventListener("click",e=>{const card=e.target.closest("[data-map-store]");if(!card)return;const marker=storeMarkers.get(card.dataset.mapStore);if(marker){map.setView(marker.getLatLng(),14);marker.openPopup();}});
-    $("#doMapCitySearch")?.addEventListener("click",()=>{areaQuery=String($("#doMapCity")?.value||"").trim().toLowerCase();userPoint=null;if(userMarker){map.removeLayer(userMarker);userMarker=null;}if(!areaQuery){status.textContent="Enter a city name to search nearby DO stores.";draw();return;}draw();});
-    $("#doMapCity")?.addEventListener("keydown",e=>{if(e.key==="Enter")$("#doMapCitySearch")?.click();});
-    $("#doMapRadius")?.addEventListener("change",e=>{selectedRadius=e.target.value;draw();});
-    $("#doMapLocate")?.addEventListener("click",()=>{
-      if(!navigator.geolocation){status.textContent="Location is not supported by this browser.";return;}
-      status.textContent="Waiting for location permission…";
-      navigator.geolocation.getCurrentPosition(pos=>{userPoint={latitude:pos.coords.latitude,longitude:pos.coords.longitude};areaQuery="";if($("#doMapCity"))$("#doMapCity").value="";if(userMarker)map.removeLayer(userMarker);userMarker=L.circleMarker([userPoint.latitude,userPoint.longitude],{radius:7,color:"#fff",weight:2,fillColor:"#2787ff",fillOpacity:1}).addTo(map).bindPopup("Your location (visible only on this device)");map.setView([userPoint.latitude,userPoint.longitude],11);draw();},err=>{status.textContent=err.code===1?"Location permission denied. You can still browse public DO store pins.":"Could not get your location. Try again or browse mapped stores.";},{enableHighAccuracy:false,timeout:10000,maximumAge:60000});
-    });
-    setTimeout(()=>map.invalidateSize(),120);
-  }
+    let stores = [], userPoint = null, userMarker = null, storeMarkers = new Map();
+    let selectedRadius = radius?.value || "50", areaQuery = "", loading = false, loaded = false;
 
+    const distanceKm = (a, b) => {
+      const rad = n => n * Math.PI / 180;
+      const dLat = rad(b.latitude - a.latitude), dLon = rad(b.longitude - a.longitude);
+      const x = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.latitude)) * Math.cos(rad(b.latitude)) * Math.sin(dLon / 2) ** 2;
+      return 6371 * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
+    };
+    const visibleStores = () => stores
+      .map(s => ({ ...s, distance: userPoint ? distanceKm(userPoint, s) : null }))
+      .filter(s => userPoint
+        ? (selectedRadius === "all" || s.distance <= Number(selectedRadius))
+        : (areaQuery && String(s.city || "").toLocaleLowerCase().includes(areaQuery)))
+      .sort((a, b) => userPoint ? a.distance - b.distance : a.name.localeCompare(b.name));
+
+    const draw = () => {
+      const visible = visibleStores();
+      layer.clearLayers();
+      storeMarkers.clear();
+      count.textContent = String(visible.length);
+
+      visible.forEach(s => {
+        const marker = L.circleMarker([s.latitude, s.longitude], {
+          radius: 9, color: mapAccent, weight: 2, fillColor: mapAccent, fillOpacity: .9
+        });
+        marker.bindPopup('<div class="do-map-popup"><b>' + esc(s.name) + '</b><span>' + esc(s.city || "India") +
+          '</span><small>' + s.product_count + ' live clothing products</small><a href="/s/' +
+          encodeURIComponent(s.slug) + '">Visit store ↗</a></div>');
+        marker.addTo(layer);
+        storeMarkers.set(s.slug, marker);
+      });
+
+      if (visible.length) {
+        list.innerHTML = visible.map(s =>
+          '<article class="do-map-store" data-map-store="' + esc(s.slug) + '" tabindex="0" role="button" aria-label="Show ' +
+          esc(s.name) + ' on the map"><div class="do-map-store-top"><span class="do-map-pin" aria-hidden="true">✳</span><span><b>' +
+          esc(s.name) + '</b><small>' + esc(s.city || "India") + ' · ' + s.product_count + ' live clothing ' +
+          (s.product_count === 1 ? "product" : "products") + '</small></span>' +
+          (s.distance !== null ? '<em>' + s.distance.toFixed(1) + ' km</em>' : '') +
+          '</div><a href="/s/' + encodeURIComponent(s.slug) + '">Explore store <span aria-hidden="true">↗</span></a></article>'
+        ).join("");
+        if (!userPoint) {
+          if (visible.length === 1) map.setView([visible[0].latitude, visible[0].longitude], 13);
+          else map.fitBounds(layer.getBounds().pad(.18), { maxZoom: 12 });
+        } else {
+          map.setView([userPoint.latitude, userPoint.longitude], Math.min(map.getZoom(), 11));
+        }
+      } else {
+        list.innerHTML = '<div class="empty"><b>' +
+          (userPoint ? 'No clothing stores in this radius yet' : areaQuery ? 'No mapped clothing stores found in this city' : 'Choose your area to begin') +
+          '</b><p>' + (userPoint ? 'Try a wider radius or choose all mapped stores.' :
+            areaQuery ? 'Check the spelling or search another city.' :
+            'Use your location or search a city to see nearby DO clothing stores.') +
+          ' Only public DO clothing-store pins are shown.</p></div>';
+      }
+
+      if (userPoint) {
+        setStatus(visible.length + ' clothing store' + (visible.length === 1 ? '' : 's') +
+          ' within ' + (selectedRadius === 'all' ? 'all distances' : selectedRadius + ' km') + '.');
+      } else if (areaQuery) {
+        setStatus(visible.length + ' clothing store' + (visible.length === 1 ? '' : 's') + ' listed in ' + areaQuery + '.');
+      } else if (loaded && !stores.length) {
+        setStatus("No public clothing-store pins yet.");
+      } else if (!loading) {
+        setStatus("Choose your location or search a city to see nearby clothing stores.");
+      }
+    };
+
+    const loadStores = async () => {
+      if (loading) return;
+      loading = true;
+      setStatus("Loading DO clothing stores…");
+      if (!stores.length) list.innerHTML = '<div class="empty">Loading public DO stores…</div>';
+      try {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 12000);
+        let response;
+        try {
+          response = await fetch("/api/maps/stores", {
+            credentials: "same-origin", cache: "no-store",
+            headers: { accept: "application/json" }, signal: controller.signal
+          });
+        } finally {
+          clearTimeout(timeout);
+        }
+        if (!response.ok) throw new Error(response.status === 503
+          ? "DO Maps is temporarily unavailable. Please try again."
+          : "Could not load DO stores (server response " + response.status + ").");
+        const data = await response.json();
+        if (!data || !Array.isArray(data.stores)) throw new Error("DO Maps returned an unexpected response. Please try again.");
+        const seen = new Set();
+        stores = data.stores.filter(s => {
+          const lat = Number(s?.latitude), lon = Number(s?.longitude);
+          const slug = String(s?.slug || "").trim(), name = String(s?.name || "").trim();
+          if (!slug || !name || seen.has(slug) || !Number.isFinite(lat) || !Number.isFinite(lon) ||
+              lat < -90 || lat > 90 || lon < -180 || lon > 180) return false;
+          seen.add(slug);
+          return true;
+        }).map(s => ({
+          name: String(s.name).slice(0, 100),
+          slug: String(s.slug),
+          city: String(s.city || "").slice(0, 80),
+          latitude: Number(s.latitude),
+          longitude: Number(s.longitude),
+          product_count: Number.isFinite(Number(s.product_count)) ? Math.max(0, Math.floor(Number(s.product_count))) : 0
+        }));
+        loaded = true;
+        draw();
+      } catch (error) {
+        const message = error?.name === "AbortError"
+          ? "Loading DO stores took too long. Check your connection and try again."
+          : (error?.message || "Could not load DO stores. Please try again.");
+        setStatus(message);
+        count.textContent = "—";
+        list.innerHTML = '<div class="empty"><b>Stores could not be loaded</b><p>' + esc(message) +
+          '</p><button class="btn ghost" type="button" id="doMapRetry">Try again</button></div>';
+        $("#doMapRetry")?.addEventListener("click", loadStores, { once: true });
+      } finally {
+        loading = false;
+      }
+    };
+
+    list.addEventListener("click", e => {
+      if (e.target.closest("a")) return;
+      const card = e.target.closest("[data-map-store]");
+      if (!card) return;
+      const marker = storeMarkers.get(card.dataset.mapStore);
+      if (marker) { map.setView(marker.getLatLng(), 14); marker.openPopup(); }
+    });
+    list.addEventListener("keydown", e => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      const card = e.target.closest("[data-map-store]");
+      if (!card || e.target.closest("a")) return;
+      e.preventDefault();
+      const marker = storeMarkers.get(card.dataset.mapStore);
+      if (marker) { map.setView(marker.getLatLng(), 14); marker.openPopup(); }
+    });
+
+    citySearch?.addEventListener("click", () => {
+      areaQuery = String(cityInput?.value || "").trim().toLocaleLowerCase();
+      userPoint = null;
+      if (userMarker) { map.removeLayer(userMarker); userMarker = null; }
+      draw();
+    });
+    cityInput?.addEventListener("keydown", e => {
+      if (e.key === "Enter") { e.preventDefault(); citySearch?.click(); }
+    });
+    radius?.addEventListener("change", e => {
+      selectedRadius = e.target.value;
+      if (userPoint) draw();
+    });
+    locate?.addEventListener("click", () => {
+      if (!navigator.geolocation) {
+        setStatus("Location is not supported by this browser. Search a city instead.");
+        return;
+      }
+      setStatus("Waiting for your location permission…");
+      locate.disabled = true;
+      navigator.geolocation.getCurrentPosition(position => {
+        userPoint = { latitude: position.coords.latitude, longitude: position.coords.longitude };
+        areaQuery = "";
+        if (cityInput) cityInput.value = "";
+        if (userMarker) map.removeLayer(userMarker);
+        userMarker = L.circleMarker([userPoint.latitude, userPoint.longitude], {
+          radius: 7, color: "#fff", weight: 2, fillColor: "#2787ff", fillOpacity: 1
+        }).addTo(map).bindPopup("Your location (visible only on this device)");
+        map.setView([userPoint.latitude, userPoint.longitude], 11);
+        draw();
+        locate.disabled = false;
+      }, error => {
+        setStatus(error.code === 1
+          ? "Location permission denied. You can still search a city or browse public DO pins."
+          : "Could not get your location. Try again or search a city.");
+        locate.disabled = false;
+      }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
+    });
+
+    if (typeof ResizeObserver !== "undefined") {
+      const observer = new ResizeObserver(() => map.invalidateSize({ pan: false }));
+      observer.observe(canvas);
+    }
+    window.addEventListener("orientationchange", () => setTimeout(() => map.invalidateSize(), 180), { passive: true });
+    setTimeout(() => map.invalidateSize(), 150);
+    loadStores();
+  }
   /* ---------- Router ---------- */
   function setActiveNav(path) { $$("#nav a").forEach(a => { const on = a.getAttribute("href")?.split("?")[0] === "#" + path; on ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"); }); }
   function render(keepScroll) {
