@@ -80,7 +80,7 @@
   const initials = n => String(n || "DO").split(/\s+/).map(x => x[0]).join("").slice(0, 2).toUpperCase();
 
   /* Full menu (all screen sizes). 09 = the classic DO store. */
-  const MENU = [["#/", "Home", "Back to the DO homepage"], ["#/account", "My profile", "Your DO ID, details and settings"], ["#/shop?c=unique-do", "Unique DO", "One-of-one pieces, bid with your DO ID"], ["#/account/orders", "Orders & tracking", "Pay by UPI, track status"], ["#/account/saved", "Saved", "Pieces you hearted"], ["#/themes", "Style & themes", "Colour themes and layouts"], ["/seller.html", "Sell on DO", "Create your seller ID and storefront"], ["#/careers", "Careers", "Work and collaborate with DO"], ["#/account/membership", "Membership plans", "From ₹49 · lifetime or timed"]];
+  const MENU = [["#/", "Home", "Back to the DO homepage"], ["#/account", "My profile", "Your DO ID, details and settings"], ["#/shop?c=unique-do", "Unique DO", "One-of-one pieces, bid with your DO ID"], ["#/account/orders", "Orders & tracking", "Pay by UPI, track status"], ["#/account/saved", "Saved", "Pieces you hearted"], ["#/themes", "Style & themes", "Colour themes and layouts"], ["#/maps", "DO Maps", "Find nearby clothing stores on the DO map"], ["/seller.html", "Sell on DO", "Create your seller ID and storefront"], ["#/careers", "Careers", "Work and collaborate with DO"], ["#/account/membership", "Membership plans", "From ₹49 · lifetime or timed"]];
   function renderMenu() {
     const here = location.hash || "#/";
     const theme = THEMES.find(t => t.id === S.theme()) || THEMES[0];
@@ -430,7 +430,7 @@
 
     <section class="section seller-directory" aria-label="Find your DO seller storefronts">
       <div class="wrap">
-        <div class="section-head"><div><p class="eyebrow">Independent brands · organised on DO</p><h2 class="display">Find your DO!</h2></div><a class="shelf-link" href="#/shop?source=sellers">Shop all seller products <span aria-hidden="true">↗</span></a></div>
+        <div class="section-head"><div><p class="eyebrow">Independent brands · organised on DO</p><h2 class="display">Find your DO!</h2></div><div class="seller-directory-actions"><a class="shelf-link" href="#/maps">DO Maps <span aria-hidden="true">↗</span></a><a class="shelf-link" href="#/shop?source=sellers">Shop all seller products <span aria-hidden="true">↗</span></a></div></div>
         ${sellerSections || `<div class="empty"><b>New independent brands are on the way</b>Seller storefronts and their published products will appear here when they are live on DO.</div>`}
       </div>
     </section>
@@ -1033,6 +1033,51 @@
     observeReveal();
   }
 
+  /* ---------- DO Maps: opt-in public clothing-store discovery ---------- */
+  function mapsPage() {
+    return `<section class="do-maps-page"><div class="wrap">
+      <div class="do-maps-heading"><div><p class="eyebrow">DO DISCOVERY MAPS</p><h1 class="display">Find your next store.</h1><p class="do-maps-lede">Explore clothing stores that are live on DO. Only approved shops with an active seller plan and a public shop pin appear here.</p></div><span class="do-map-orbit" aria-hidden="true">DO<br>MAPS</span></div>
+      <div class="do-map-toolbar"><button class="btn solid" type="button" id="doMapLocate">◎ Use my location</button><label class="do-map-radius"><span>Nearby radius</span><select id="doMapRadius"><option value="10">10 km</option><option value="25">25 km</option><option value="50" selected>50 km</option><option value="100">100 km</option><option value="all">All mapped stores</option></select></label><span class="do-map-status" id="doMapStatus" role="status" aria-live="polite">Loading DO clothing stores…</span></div>
+      <div class="do-map-layout"><div class="do-map-canvas" id="doMap" role="application" aria-label="Map of public DO clothing stores"></div><aside class="do-map-results"><div class="do-map-results-head"><div><p class="eyebrow">THE DO NETWORK</p><h2>Clothing stores</h2></div><b id="doMapCount">—</b></div><div id="doMapStoreList" class="do-map-store-list"><div class="empty">Loading stores…</div></div></aside></div>
+      <p class="do-map-privacy">Store pins are published by sellers for their public shop location. DO Maps never displays private pickup or home addresses, customer locations, or delivery-partner tracking. Your location is requested only when you press “Use my location” and is used in this session to calculate nearby stores.</p>
+    </div></section>`;
+  }
+  function bindMaps() {
+    const canvas = $("#doMap"), list = $("#doMapStoreList"), status = $("#doMapStatus"), count = $("#doMapCount");
+    if (!canvas || !list) return;
+    if (!window.L) { status.textContent = "The map library could not load. Please refresh to try again."; list.innerHTML = '<div class="empty">Map unavailable right now. Please refresh to try again.</div>'; return; }
+    const map = L.map(canvas, { scrollWheelZoom: false, zoomControl: true }).setView([22.9734, 78.6569], 5);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(map);
+    const layer = L.featureGroup().addTo(map);
+    let stores = [], userPoint = null, selectedRadius = "50";
+    const distanceKm = (a,b) => { const rad = n => n * Math.PI / 180, dLat=rad(b.latitude-a.latitude), dLon=rad(b.longitude-a.longitude), x=Math.sin(dLat/2)**2+Math.cos(rad(a.latitude))*Math.cos(rad(b.latitude))*Math.sin(dLon/2)**2; return 6371*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x)); };
+    const visibleStores = () => stores.map(s => ({...s,distance:userPoint?distanceKm(userPoint,s):null})).filter(s => !userPoint || selectedRadius === "all" || s.distance <= Number(selectedRadius)).sort((a,b) => userPoint ? a.distance-b.distance : a.name.localeCompare(b.name));
+    const draw = () => {
+      const visible = visibleStores(); layer.clearLayers(); count.textContent = String(visible.length);
+      visible.forEach(s => {
+        const marker = L.circleMarker([s.latitude,s.longitude], { radius: 9, color: "#c6ff1a", weight: 2, fillColor: "#c6ff1a", fillOpacity: .9 });
+        marker.bindPopup('<div class="do-map-popup"><b>'+esc(s.name)+'</b><span>'+esc(s.city||"India")+'</span><small>'+s.product_count+' live clothing products</small><a href="/s/'+encodeURIComponent(s.slug)+'">Visit store ↗</a></div>');
+        marker.addTo(layer);
+      });
+      list.innerHTML = visible.length ? visible.map(s => '<article class="do-map-store"><div class="do-map-store-top"><span class="do-map-pin">✳</span><span><b>'+esc(s.name)+'</b><small>'+esc(s.city||"India")+' · '+s.product_count+' live clothing '+(s.product_count===1?"product":"products")+'</small></span>'+(s.distance!==null?'<em>'+s.distance.toFixed(1)+' km</em>':'')+'</div><a href="/s/'+encodeURIComponent(s.slug)+'">Explore store <span aria-hidden="true">↗</span></a></article>').join("") : '<div class="empty"><b>No clothing stores in this radius yet</b>Try a wider radius or view all mapped stores. Only stores that have chosen to publish a shop pin are shown.</div>';
+      if (visible.length && !userPoint) { if (visible.length===1) map.setView([visible[0].latitude,visible[0].longitude],13); else map.fitBounds(layer.getBounds().pad(.18),{maxZoom:12}); }
+      else if (visible.length && userPoint) map.setView([userPoint.latitude,userPoint.longitude], Math.min(map.getZoom(),11));
+      status.textContent = userPoint ? visible.length+' clothing store'+(visible.length===1?'':'s')+' within '+(selectedRadius==='all'?'all distances':selectedRadius+' km')+'.' : visible.length+' public DO clothing store'+(visible.length===1?'':'s')+' mapped. Enable location to see what is nearby.';
+    };
+    fetch("/api/maps/stores",{credentials:"same-origin",cache:"no-store",headers:{accept:"application/json"}}).then(r=>{if(!r.ok)throw new Error("Store map is unavailable.");return r.json();}).then(data=>{
+      stores=(Array.isArray(data.stores)?data.stores:[]).filter(s=>Number.isFinite(s.latitude)&&Number.isFinite(s.longitude)&&s.latitude>=-90&&s.latitude<=90&&s.longitude>=-180&&s.longitude<=180);
+      if(!stores.length){count.textContent="0";status.textContent="No public clothing-store pins yet.";list.innerHTML='<div class="empty"><b>DO Maps is ready for its first stores.</b><p>Approved clothing stores will appear after their owners add and publish a public shop pin in Seller Hub → Shop profile. Existing private pickup details are never used.</p><a class="btn ghost" href="/seller.html">Seller Hub</a></div>';return;}
+      draw();
+    }).catch(error=>{status.textContent=error.message;list.innerHTML='<div class="empty">Could not load DO stores. Please try again later.</div>';});
+    $("#doMapRadius")?.addEventListener("change",e=>{selectedRadius=e.target.value;draw();});
+    $("#doMapLocate")?.addEventListener("click",()=>{
+      if(!navigator.geolocation){status.textContent="Location is not supported by this browser.";return;}
+      status.textContent="Waiting for location permission…";
+      navigator.geolocation.getCurrentPosition(pos=>{userPoint={latitude:pos.coords.latitude,longitude:pos.coords.longitude};L.circleMarker([userPoint.latitude,userPoint.longitude],{radius:7,color:"#fff",weight:2,fillColor:"#2787ff",fillOpacity:1}).addTo(map).bindPopup("Your location (visible only on this device)");map.setView([userPoint.latitude,userPoint.longitude],11);draw();},err=>{status.textContent=err.code===1?"Location permission denied. You can still browse public DO store pins.":"Could not get your location. Try again or browse mapped stores.";},{enableHighAccuracy:false,timeout:10000,maximumAge:60000});
+    });
+    setTimeout(()=>map.invalidateSize(),120);
+  }
+
   /* ---------- Router ---------- */
   function setActiveNav(path) { $$("#nav a").forEach(a => { const on = a.getAttribute("href")?.split("?")[0] === "#" + path; on ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"); }); }
   function render(keepScroll) {
@@ -1059,6 +1104,7 @@
     else if (parts[0] === "order") { const oid = decodeURIComponent(parts[1] || ""); html = order(oid); bind = () => bindOrder(oid); title = "Pay by UPI · DO"; }
     else if (parts[0] === "lookbook") { html = lookbook(); title = "Lookbook · DO"; }
     else if (parts[0] === "careers") { html = careers(); bind = bindCareers; title = "Careers · DO"; }
+    else if (parts[0] === "maps") { html = mapsPage(); bind = bindMaps; title = "DO Maps · Nearby clothing stores"; }
     else if (parts[0] === "themes") { html = themes(); title = "Style & themes · DO"; }
     else if (parts[0] === "account") { const tab = parts[1] || ""; html = accountShell(tab); bind = () => { if (user) accountBody(tab); else pendingAfterSignIn = location.hash; }; title = "My account · DO"; }
     else html = `<div class="wrap"><div class="empty" style="margin:80px 0"><b>Page not found</b><a class="accent" href="#/">Go home</a></div></div>`;
