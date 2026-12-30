@@ -135,7 +135,7 @@
       }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 });
     });
     f.addEventListener("submit", async e => {
-      e.preventDefault(); if (wizardStep !== 4) { toast("Complete the four listing steps before submitting.", true); return; } showErrors(f);
+      e.preventDefault(); showErrors(f);
       if (!f.elements.agree.checked) { toast("Please confirm you sell original products.", true); return; }
       if (f.elements.accept_terms && !f.elements.accept_terms.checked) { toast("Please accept the DO Terms & Conditions.", true); return; }
       const body = Object.fromEntries(new FormData(f)); delete body.agree;
