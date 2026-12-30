@@ -41,7 +41,7 @@ Existing sellers will not automatically appear on the map. Each seller must deli
 
 ## Reliability and interaction safeguards
 
-- The public directory request has a 12-second timeout and a visible retry action; malformed coordinates and duplicate shop slugs are ignored before rendering.
+- The public directory is returned in stable 200-shop pages and the browser loads every page; it does not silently stop at the first 200 stores. The complete load has a 60-second timeout and a visible retry action; malformed coordinates and duplicate shop slugs are ignored before rendering.
 - Store cards can be activated by touch, mouse, Enter, or Space. The direct store link remains a separate navigation action.
 - The map instance, pending directory request, resize observer, and orientation listener are cleaned up when the shopper navigates away.
 - If map tiles fail, the directory remains available and the page reports that map imagery is unavailable.
