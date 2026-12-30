@@ -39,6 +39,15 @@ The new D1 columns must be applied to the **Preview D1 database only** using the
 
 Existing sellers will not automatically appear on the map. Each seller must deliberately add and publish a public shop pin. This is intentional: the current database has no trustworthy public storefront coordinates.
 
+## Reliability and interaction safeguards
+
+- The public directory request has a 12-second timeout and a visible retry action; malformed coordinates and duplicate shop slugs are ignored before rendering.
+- Store cards can be activated by touch, mouse, Enter, or Space. The direct store link remains a separate navigation action.
+- The map instance, pending directory request, resize observer, and orientation listener are cleaned up when the shopper navigates away.
+- If map tiles fail, the directory remains available and the page reports that map imagery is unavailable.
+- The radius selector applies to a shopper's explicitly selected device location. City search matches the city values published by DO sellers; it does not silently geocode or infer a shopper location.
+- Regression guards in `scripts/check-project.mjs` cover route wiring, explicit location consent, request timeout/retry, resource cleanup, seller eligibility, public-coordinate validation, and the public response's privacy boundary.
+
 ## Known first-release boundaries
 
 - No store will be placed using only its city or pickup pincode.
