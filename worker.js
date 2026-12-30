@@ -3130,7 +3130,10 @@ function sellerPublic(seller) {
     admin_note: seller.admin_note || "",
     commission_pct: Number(seller.commission_pct ?? DEFAULT_SELLER_COMMISSION),
     created_at: seller.created_at,
-    decided_at: seller.decided_at
+    decided_at: seller.decided_at,
+    store_latitude: seller.map_location_public ? Number(seller.store_latitude) : null,
+    store_longitude: seller.map_location_public ? Number(seller.store_longitude) : null,
+    map_location_public: !!seller.map_location_public
   };
 }
 
@@ -3147,7 +3150,10 @@ function validateSellerApplication(body) {
     upi_id: String(body.upi_id || "").trim().toLowerCase(),
     gstin: String(body.gstin || "").trim().toUpperCase(),
     category: cleanText(body.category, 60),
-    about: String(body.about || "").trim().slice(0, 600)
+    about: String(body.about || "").trim().slice(0, 600),
+    store_latitude: body.store_latitude === "" || body.store_latitude == null ? null : Number(body.store_latitude),
+    store_longitude: body.store_longitude === "" || body.store_longitude == null ? null : Number(body.store_longitude),
+    map_location_public: body.map_location_public === true || body.map_location_public === "true" || body.map_location_public === "on"
   };
   const errors = {};
   if (data.shop_name.length < 3) errors.shop_name = "Shop name needs at least 3 characters.";
@@ -3156,6 +3162,8 @@ function validateSellerApplication(body) {
   if (!/^[1-9]\d{5}$/.test(data.pincode)) errors.pincode = "Enter a 6-digit pincode.";
   if (!/^[a-z0-9.\-_]{2,256}@[a-z]{2,64}$/.test(data.upi_id)) errors.upi_id = "Enter a valid UPI ID, for example name@okaxis.";
   if (data.gstin && !/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(data.gstin)) errors.gstin = "GSTIN looks wrong. Leave it empty if you don't have one.";
+  if (data.map_location_public && (!Number.isFinite(data.store_latitude) || data.store_latitude < -90 || data.store_latitude > 90 || !Number.isFinite(data.store_longitude) || data.store_longitude < -180 || data.store_longitude > 180)) errors.map_location = "Set a valid public shop location before publishing it.";
+  if (!data.map_location_public) { data.store_latitude = null; data.store_longitude = null; }
   return { data, errors };
 }
 
@@ -3355,6 +3363,35 @@ async function publicShop(env, slug) {
   });
 }
 
+/* Public DO Maps directory: opted-in public shop pins only; active clothing stores. */
+async function publicMapStores(env) {
+  const categories = ["T-shirts", "Shirts", "Hoodies & sweatshirts", "Jackets", "Joggers & track pants", "Jeans & cargos", "Co-ord sets"];
+  const marks = categories.map(() => "?").join(", ");
+  const result = await env.DB.prepare(`
+    SELECT s.shop_name, s.shop_slug, s.city, s.store_latitude, s.store_longitude,
+      COUNT(DISTINCT p.id) AS product_count,
+      GROUP_CONCAT(DISTINCT p.category) AS categories
+    FROM sellers s
+    JOIN seller_plans pl ON pl.seller_id = s.id
+      AND pl.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+    JOIN seller_products sp ON sp.seller_id = s.id AND sp.review_status = 'approved'
+    JOIN products p ON p.id = sp.product_id AND p.status = 'live'
+    WHERE s.status = 'approved' AND s.map_location_public = 1
+      AND s.store_latitude BETWEEN -90 AND 90
+      AND s.store_longitude BETWEEN -180 AND 180
+      AND p.category IN (${marks})
+    GROUP BY s.id
+    ORDER BY s.shop_name COLLATE NOCASE
+    LIMIT 200
+  `).bind(...categories).all();
+  return json({ stores: (result.results || []).map(row => ({
+    name: row.shop_name, slug: row.shop_slug, city: row.city,
+    latitude: Number(row.store_latitude), longitude: Number(row.store_longitude),
+    product_count: Number(row.product_count || 0),
+    categories: String(row.categories || "").split(",").filter(Boolean)
+  })) });
+}
+
 async function handleSellerRoute(request, env, path, method) {
   if (method !== "GET" && !checkOrigin(request)) {
     return json({ error: "Invalid request origin." }, 403);
@@ -3407,24 +3444,24 @@ async function handleSellerRoute(request, env, path, method) {
       if (existing) {
         if (existing.status === "approved" || existing.status === "paused") {
           await env.DB.prepare(`
-            UPDATE sellers SET phone = ?, city = ?, pincode = ?, upi_id = ?, gstin = ?, category = ?, about = ?, updated_at = ?
+            UPDATE sellers SET phone = ?, city = ?, pincode = ?, upi_id = ?, gstin = ?, category = ?, about = ?, store_latitude = ?, store_longitude = ?, map_location_public = ?, updated_at = ?
             WHERE id = ?
-          `).bind(data.phone, data.city, data.pincode, data.upi_id, data.gstin || null, data.category, data.about, now, existing.id).run();
+          `).bind(data.phone, data.city, data.pincode, data.upi_id, data.gstin || null, data.category, data.about, data.store_latitude, data.store_longitude, data.map_location_public ? 1 : 0, now, existing.id).run();
           return json({ success: true, message: "Shop profile saved.", seller: sellerPublic(await getSellerForCustomer(env, customerId)) });
         }
         await env.DB.prepare(`
-          UPDATE sellers SET shop_name = ?, phone = ?, city = ?, pincode = ?, upi_id = ?, gstin = ?, category = ?, about = ?,
+          UPDATE sellers SET shop_name = ?, phone = ?, city = ?, pincode = ?, upi_id = ?, gstin = ?, category = ?, about = ?, store_latitude = ?, store_longitude = ?, map_location_public = ?,
             status = 'pending', admin_note = NULL, updated_at = ?
           WHERE id = ?
-        `).bind(data.shop_name, data.phone, data.city, data.pincode, data.upi_id, data.gstin || null, data.category, data.about, now, existing.id).run();
+        `).bind(data.shop_name, data.phone, data.city, data.pincode, data.upi_id, data.gstin || null, data.category, data.about, data.store_latitude, data.store_longitude, data.map_location_public ? 1 : 0, now, existing.id).run();
         return json({ success: true, message: "Application updated. The DO team will review it.", seller: sellerPublic(await getSellerForCustomer(env, customerId)) });
       }
 
       const shopSlug = (slugify(data.shop_name) || "shop") + "-" + randomString(4).toLowerCase();
       await env.DB.prepare(`
-        INSERT INTO sellers (id, customer_id, shop_name, shop_slug, phone, city, pincode, upi_id, gstin, category, about, status, commission_pct, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)
-      `).bind(randomString(18), customerId, data.shop_name, shopSlug, data.phone, data.city, data.pincode, data.upi_id, data.gstin || null, data.category, data.about, DEFAULT_SELLER_COMMISSION, now, now).run();
+        INSERT INTO sellers (id, customer_id, shop_name, shop_slug, phone, city, pincode, upi_id, gstin, category, about, store_latitude, store_longitude, map_location_public, status, commission_pct, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)
+      `).bind(randomString(18), customerId, data.shop_name, shopSlug, data.phone, data.city, data.pincode, data.upi_id, data.gstin || null, data.category, data.about, data.store_latitude, data.store_longitude, data.map_location_public ? 1 : 0, DEFAULT_SELLER_COMMISSION, now, now).run();
       return json({ success: true, message: "Application sent. The DO team will review it.", seller: sellerPublic(await getSellerForCustomer(env, customerId)) }, 201);
     }
 
@@ -4068,6 +4105,10 @@ async function handleRequest(request, env) {
   const shopMatch = path.match(/^\/api\/shops\/([^/]+)$/);
   if (shopMatch && method === "GET") {
     try { return await publicShop(env, decodeURIComponent(shopMatch[1])); } catch (error) { return databaseError(error); }
+  }
+
+  if (path === "/api/maps/stores" && method === "GET") {
+    try { return await publicMapStores(env); } catch (error) { return databaseError(error); }
   }
 
   if (path === "/api/terms" && method === "GET") {
