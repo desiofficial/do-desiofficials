@@ -1049,17 +1049,17 @@
     const map = L.map(canvas, { scrollWheelZoom: false, zoomControl: true }).setView([22.9734, 78.6569], 5);
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(map);
     const layer = L.featureGroup().addTo(map);
-    let stores = [], userPoint = null, selectedRadius = "50";
+    let stores = [], userPoint = null, userMarker = null, storeMarkers = new Map(), selectedRadius = "50";
     const distanceKm = (a,b) => { const rad = n => n * Math.PI / 180, dLat=rad(b.latitude-a.latitude), dLon=rad(b.longitude-a.longitude), x=Math.sin(dLat/2)**2+Math.cos(rad(a.latitude))*Math.cos(rad(b.latitude))*Math.sin(dLon/2)**2; return 6371*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x)); };
     const visibleStores = () => stores.map(s => ({...s,distance:userPoint?distanceKm(userPoint,s):null})).filter(s => !userPoint || selectedRadius === "all" || s.distance <= Number(selectedRadius)).sort((a,b) => userPoint ? a.distance-b.distance : a.name.localeCompare(b.name));
     const draw = () => {
-      const visible = visibleStores(); layer.clearLayers(); count.textContent = String(visible.length);
+      const visible = visibleStores(); layer.clearLayers(); storeMarkers.clear(); count.textContent = String(visible.length);
       visible.forEach(s => {
         const marker = L.circleMarker([s.latitude,s.longitude], { radius: 9, color: "#c6ff1a", weight: 2, fillColor: "#c6ff1a", fillOpacity: .9 });
         marker.bindPopup('<div class="do-map-popup"><b>'+esc(s.name)+'</b><span>'+esc(s.city||"India")+'</span><small>'+s.product_count+' live clothing products</small><a href="/s/'+encodeURIComponent(s.slug)+'">Visit store ↗</a></div>');
-        marker.addTo(layer);
+        marker.addTo(layer); storeMarkers.set(s.slug, marker);
       });
-      list.innerHTML = visible.length ? visible.map(s => '<article class="do-map-store"><div class="do-map-store-top"><span class="do-map-pin">✳</span><span><b>'+esc(s.name)+'</b><small>'+esc(s.city||"India")+' · '+s.product_count+' live clothing '+(s.product_count===1?"product":"products")+'</small></span>'+(s.distance!==null?'<em>'+s.distance.toFixed(1)+' km</em>':'')+'</div><a href="/s/'+encodeURIComponent(s.slug)+'">Explore store <span aria-hidden="true">↗</span></a></article>').join("") : '<div class="empty"><b>No clothing stores in this radius yet</b>Try a wider radius or view all mapped stores. Only stores that have chosen to publish a shop pin are shown.</div>';
+      list.innerHTML = visible.length ? visible.map(s => '<article class="do-map-store" data-map-store="'+esc(s.slug)+'"><div class="do-map-store-top"><span class="do-map-pin">✳</span><span><b>'+esc(s.name)+'</b><small>'+esc(s.city||"India")+' · '+s.product_count+' live clothing '+(s.product_count===1?"product":"products")+'</small></span>'+(s.distance!==null?'<em>'+s.distance.toFixed(1)+' km</em>':'')+'</div><a href="/s/'+encodeURIComponent(s.slug)+'">Explore store <span aria-hidden="true">↗</span></a></article>').join("") : '<div class="empty"><b>No clothing stores in this radius yet</b>Try a wider radius or view all mapped stores. Only stores that have chosen to publish a shop pin are shown.</div>';
       if (visible.length && !userPoint) { if (visible.length===1) map.setView([visible[0].latitude,visible[0].longitude],13); else map.fitBounds(layer.getBounds().pad(.18),{maxZoom:12}); }
       else if (visible.length && userPoint) map.setView([userPoint.latitude,userPoint.longitude], Math.min(map.getZoom(),11));
       status.textContent = userPoint ? visible.length+' clothing store'+(visible.length===1?'':'s')+' within '+(selectedRadius==='all'?'all distances':selectedRadius+' km')+'.' : visible.length+' public DO clothing store'+(visible.length===1?'':'s')+' mapped. Enable location to see what is nearby.';
@@ -1069,11 +1069,12 @@
       if(!stores.length){count.textContent="0";status.textContent="No public clothing-store pins yet.";list.innerHTML='<div class="empty"><b>DO Maps is ready for its first stores.</b><p>Approved clothing stores will appear after their owners add and publish a public shop pin in Seller Hub → Shop profile. Existing private pickup details are never used.</p><a class="btn ghost" href="/seller.html">Seller Hub</a></div>';return;}
       draw();
     }).catch(error=>{status.textContent=error.message;list.innerHTML='<div class="empty">Could not load DO stores. Please try again later.</div>';});
+    list.addEventListener("click",e=>{const card=e.target.closest("[data-map-store]");if(!card)return;const marker=storeMarkers.get(card.dataset.mapStore);if(marker){map.setView(marker.getLatLng(),14);marker.openPopup();}});
     $("#doMapRadius")?.addEventListener("change",e=>{selectedRadius=e.target.value;draw();});
     $("#doMapLocate")?.addEventListener("click",()=>{
       if(!navigator.geolocation){status.textContent="Location is not supported by this browser.";return;}
       status.textContent="Waiting for location permission…";
-      navigator.geolocation.getCurrentPosition(pos=>{userPoint={latitude:pos.coords.latitude,longitude:pos.coords.longitude};L.circleMarker([userPoint.latitude,userPoint.longitude],{radius:7,color:"#fff",weight:2,fillColor:"#2787ff",fillOpacity:1}).addTo(map).bindPopup("Your location (visible only on this device)");map.setView([userPoint.latitude,userPoint.longitude],11);draw();},err=>{status.textContent=err.code===1?"Location permission denied. You can still browse public DO store pins.":"Could not get your location. Try again or browse mapped stores.";},{enableHighAccuracy:false,timeout:10000,maximumAge:60000});
+      navigator.geolocation.getCurrentPosition(pos=>{userPoint={latitude:pos.coords.latitude,longitude:pos.coords.longitude};if(userMarker)map.removeLayer(userMarker);userMarker=L.circleMarker([userPoint.latitude,userPoint.longitude],{radius:7,color:"#fff",weight:2,fillColor:"#2787ff",fillOpacity:1}).addTo(map).bindPopup("Your location (visible only on this device)");map.setView([userPoint.latitude,userPoint.longitude],11);draw();},err=>{status.textContent=err.code===1?"Location permission denied. You can still browse public DO store pins.":"Could not get your location. Try again or browse mapped stores.";},{enableHighAccuracy:false,timeout:10000,maximumAge:60000});
     });
     setTimeout(()=>map.invalidateSize(),120);
   }
