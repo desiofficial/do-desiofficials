@@ -18,6 +18,6 @@ assert.equal(search.rank(products, "north label")[0].id, "1", "seller names are 
 assert.equal(search.rank(products, "utility")[0].id, "2", "descriptions are searchable");
 assert.equal(search.rank(products, "joggers")[0].id, "2");
 assert.equal(search.rank(products, "zzzzunknown").length, 0, "unrelated terms do not produce false positives");
-assert.equal(search.score(products[2], "tee"), 0, "short terms are not typo-expanded");
+assert.equal(search.score(products[2], "tef"), 0, "short terms are not typo-expanded");
 assert.equal(search.rank(products, "premium hoodie")[0].id, "1", "exact phrase receives a relevance boost");
 console.log("PASS DO product discovery: normalization, typo tolerance, seller/description search and relevance ranking");
