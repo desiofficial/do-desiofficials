@@ -584,26 +584,29 @@ assert.ok(worker.includes('new URL("/index.html", url)') && worker.includes("dyn
 assert.ok(frontApp.includes('const productPath = p => "/products/"') && frontApp.includes('route[0] === "products"') && frontApp.includes('route[0] === "s"') && frontApp.includes('route[0] === "category"'), "Storefront must resolve clean product, seller and category URLs");
 assert.ok(frontApp.includes('"@type": "Product"') && frontApp.includes("priceCurrency") && frontApp.includes("INR") && frontApp.includes('link[rel="canonical"]'), "Product pages must update canonical metadata and Product structured data");
 
-/* DO Maps regression guards: shopper route, explicit location consent, safe store eligibility and seller opt-in. */
+/* DO Maps regression guards: map-first nearby clothing discovery, privacy and seller opt-in. */
 const mapsBlock = frontApp.slice(frontApp.indexOf("function mapsPage()"), frontApp.indexOf("/* ---------- Router ---------- */"));
-const mapsWorker = worker.slice(worker.indexOf("async function publicMapStores"), worker.indexOf("async function handleSellerRoute"));
+const mapsWorker = worker.slice(worker.indexOf("async function publicNearbyClothingPlaces"), worker.indexOf("async function handleSellerRoute"));
 const sellerSource = readFileSync("seller.js", "utf8");
 const mapMigration = readFileSync("migrations/0013_public_shop_map_location.sql", "utf8");
 assert.ok(front.includes('href="#/maps"') && frontApp.includes('parts[0] === "maps"') && mapsBlock.includes('id="doMap"'), "DO Maps must be reachable from navigation and the client router");
 assert.ok(front.includes('leaflet@1.9.4/dist/leaflet.css') && front.includes('leaflet@1.9.4/dist/leaflet.js'), "DO Maps must load its pinned Leaflet assets");
-assert.ok(mapsBlock.includes('id="doMapLocate"') && mapsBlock.includes('id="doMapCity"') && mapsBlock.includes('id="doMapRadius"'), "DO Maps must provide explicit device-location, city and radius controls");
-assert.ok(mapsBlock.includes("navigator.geolocation.getCurrentPosition") && mapsBlock.includes("enableHighAccuracy: false"), "Shopper location must be requested only after an explicit action");
-assert.ok(mapsBlock.includes("AbortController") && mapsBlock.includes("12000") && mapsBlock.includes("doMapRetry"), "DO Maps must time out failed API requests and provide a retry path");
-assert.ok(mapsBlock.includes('window.addEventListener("hashchange", cleanup') && mapsBlock.includes("activeController?.abort()") && mapsBlock.includes("resizeObserver.disconnect()"), "DO Maps must release fetches, observers and map resources when shoppers navigate away");
-assert.ok(mapsBlock.includes("new Set()") && mapsBlock.includes("Number.isFinite(lat)") && mapsBlock.includes('role="button"'), "DO Maps must reject invalid/duplicate pins and keep store selection keyboard accessible");
-assert.ok(mapsWorker.includes("s.status = 'approved'") && mapsWorker.includes("s.map_location_public = 1") && mapsWorker.includes("pl.expires_at > strftime") && mapsWorker.includes("sp.review_status = 'approved'") && mapsWorker.includes("p.status = 'live'"), "Public map must include only approved sellers with active plans and approved live products");
-assert.ok(mapsWorker.includes("p.category IN") && mapsWorker.includes("store_latitude BETWEEN -90 AND 90") && mapsWorker.includes("store_longitude BETWEEN -180 AND 180"), "Public map must limit results to valid public pins and approved clothing categories");
-assert.ok(mapsWorker.includes("LIMIT ? OFFSET ?") && mapsWorker.includes("has_more: hasMore") && mapsBlock.includes("data.next_offset") && mapsBlock.includes("while (hasMore)"), "DO Maps must page through the full directory instead of silently stopping at the first 200 shops");
-assert.ok(mapsWorker.includes("name: row.shop_name") && mapsWorker.includes("latitude: Number(row.store_latitude)") && !mapsWorker.includes("phone: row.phone") && !mapsWorker.includes("pincode: row.pincode") && !mapsWorker.includes("upi_id: row.upi_id"), "Public map response must not expose private seller contact or payment details");
+assert.ok(mapsBlock.includes('id="doMapLocate"') && mapsBlock.includes('id="doMapRefresh"'), "DO Maps must provide explicit location and area-search controls");
+assert.ok(mapsBlock.includes("navigator.geolocation.getCurrentPosition") && mapsBlock.includes("enableHighAccuracy:false"), "Shopper location must be requested only after an explicit action");
+assert.ok(mapsBlock.includes("AbortController") && mapsBlock.includes("requestController?.abort()"), "Nearby map requests must be cancellable when the map moves or page closes");
+assert.ok(mapsBlock.includes('window.addEventListener("hashchange",clean') && mapsBlock.includes("resizeObserver?.disconnect()") && mapsBlock.includes("map.remove()"), "DO Maps must release fetches, observers and map resources when shoppers navigate away");
+assert.ok(mapsBlock.includes('role="button"') && mapsBlock.includes("data-map-id") && mapsBlock.includes("map.on(\"moveend\""), "Nearby map cards must be keyboard accessible and update when the map moves");
+assert.ok(mapsBlock.includes("/api/maps/nearby?bbox=") && mapsBlock.includes("/api/maps/stores?offset=") && mapsBlock.includes("while(more"), "Map must combine nearby public clothing listings with all paginated DO stores");
+assert.ok(mapsWorker.includes('shop') && mapsWorker.includes('clothes|fashion|boutique') && mapsWorker.includes("OpenStreetMap") && mapsWorker.includes("caches.default"), "Nearby public shop API must use cached OpenStreetMap clothing listings");
+assert.ok(mapsWorker.includes("north - south > 0.35") && mapsWorker.includes("east - west > 0.35"), "Nearby public shop API must restrict query area size");
+assert.ok(mapsWorker.includes("s.status = 'approved'") && mapsWorker.includes("s.map_location_public = 1") && mapsWorker.includes("pl.expires_at > strftime") && mapsWorker.includes("sp.review_status = 'approved'") && mapsWorker.includes("p.status = 'live'"), "DO public map must include only approved sellers with active plans and approved live products");
+assert.ok(mapsWorker.includes("p.category IN") && mapsWorker.includes("store_latitude BETWEEN -90 AND 90") && mapsWorker.includes("store_longitude BETWEEN -180 AND 180"), "DO public map must limit results to valid public pins and approved clothing categories");
+assert.ok(mapsWorker.includes("LIMIT ? OFFSET ?") && mapsWorker.includes("has_more: hasMore"), "DO public store endpoint must page through the full directory");
+assert.ok(mapsWorker.includes("name: row.shop_name") && mapsWorker.includes("latitude: Number(row.store_latitude)") && !mapsWorker.includes("phone: row.phone") && !mapsWorker.includes("pincode: row.pincode") && !mapsWorker.includes("upi_id: row.upi_id"), "DO public map response must not expose private seller contact or payment details");
 assert.ok(sellerSource.includes('id="setShopPin"') && sellerSource.includes('name="map_location_public"') && sellerSource.includes("f.elements.map_location_public.checked = true"), "Seller Hub must require explicit publication of a public shop pin");
 assert.ok(mapMigration.includes("store_latitude") && mapMigration.includes("store_longitude") && mapMigration.includes("map_location_public") && mapMigration.includes("DEFAULT 0"), "DO Maps migration must add optional, opt-in public coordinates");
 assert.ok(worker.includes("geolocation=(self)") && worker.includes("https://unpkg.com"), "Worker security headers must permit user-consented geolocation and pinned Leaflet assets");
-console.log("PASS DO Maps: shopper controls, resilient loading, seller opt-in, active clothing-store eligibility and public-data privacy");
+console.log("PASS DO Maps: map-first public clothing discovery, cached OSM listings, DO seller eligibility, privacy and opt-in safeguards");
 
 /* Search discovery and canonical SEO safeguards. */
 const homepageHtml = readFileSync("index.html", "utf8");
