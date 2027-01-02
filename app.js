@@ -1060,7 +1060,7 @@
       maxZoom:19, attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>'
     }).addTo(map);
     const pins=L.featureGroup().addTo(map);
-    let doStores=[], publicPlaces=[], userPoint=null, requestController=null, timer=null, disposed=false, loading=false;
+    let doStores=[], publicPlaces=[], userPoint=null, requestController=null, timer=null, disposed=false;
     let resizeObserver=null, resizeTimer=null;
     const clean=()=>{ if(disposed)return; disposed=true; clearTimeout(timer); clearTimeout(resizeTimer); requestController?.abort(); resizeObserver?.disconnect(); window.removeEventListener("orientationchange",onResize); map.remove(); };
     const onResize=()=>{ if(!disposed)map.invalidateSize({pan:false}); };
@@ -1103,12 +1103,12 @@
       doStores=all.filter(s=>{const lat=Number(s.latitude),lon=Number(s.longitude),slug=String(s.slug||"");if(!slug||seen.has(slug)||!Number.isFinite(lat)||!Number.isFinite(lon)||lat < -90||lat>90||lon < -180||lon>180)return false;seen.add(slug);return true;}).map(s=>({...s,id:"do-"+s.slug,latitude:Number(s.latitude),longitude:Number(s.longitude)}));
     };
     const searchArea=async()=>{
-      if(disposed||loading)return;
+      if(disposed)return;
       if(map.getZoom()<11){setStatus("Zoom in closer to discover nearby clothing stores.");return;}
       const b=map.getBounds(), sw=b.getSouthWest(),ne=b.getNorthEast();
       let south=sw.lat,west=sw.lng,north=ne.lat,east=ne.lng;
       if(north-south>.34||east-west>.34){setStatus("Zoom in a little more to search this area.");return;}
-      requestController?.abort();const controller=new AbortController();requestController=controller;loading=true;
+      requestController?.abort();const controller=new AbortController();requestController=controller;let timedOut=false;const timeout=setTimeout(()=>{timedOut=true;controller.abort();},30000);
       setStatus("Finding clothing shops in this area…");
       try{
         const response=await fetch("/api/maps/nearby?bbox="+[south,west,north,east].map(n=>n.toFixed(3)).join(","),{credentials:"same-origin",cache:"default",signal:controller.signal,headers:{accept:"application/json"}});
@@ -1116,8 +1116,8 @@
         if(disposed||controller.signal.aborted)return;
         publicPlaces=(Array.isArray(data.places)?data.places:[]).filter(p=>p&&p.id&&p.name&&Number.isFinite(Number(p.latitude))&&Number.isFinite(Number(p.longitude))).map(p=>({...p,latitude:Number(p.latitude),longitude:Number(p.longitude)}));
         draw();setStatus(publicPlaces.length+" public clothing listing"+(publicPlaces.length===1?"":"s")+" found in this map area. DO stores are shown separately.");
-      }catch(error){if(error.name!=="AbortError"&&!disposed){setStatus(error.message||"Could not load nearby shops. Try again.");draw();}}
-      finally{if(requestController===controller)requestController=null;loading=false;}
+      }catch(error){if(!disposed&&error.name!=="AbortError"){setStatus(error.message||"Could not load nearby shops. Try again.");draw();}else if(!disposed&&timedOut){setStatus("Nearby shop search timed out. Tap Search this area to retry.");}}
+      finally{clearTimeout(timeout);if(requestController===controller)requestController=null;}
     };
     const scheduleSearch=()=>{clearTimeout(timer);timer=setTimeout(searchArea,450);};
     map.on("moveend",()=>{draw();scheduleSearch();});
