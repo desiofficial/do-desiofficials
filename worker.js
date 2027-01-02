@@ -3364,6 +3364,82 @@ async function publicShop(env, slug) {
 }
 
 /* Public DO Maps directory: opted-in public shop pins only; active clothing stores. */
+async function publicNearbyClothingPlaces(env, url) {
+  const raw = String(url.searchParams.get("bbox") || "");
+  const parts = raw.split(",").map(Number);
+  if (parts.length !== 4 || parts.some(n => !Number.isFinite(n))) {
+    return json({ error: "A valid map bounding box is required." }, 400);
+  }
+  const [south, west, north, east] = parts;
+  if (south < -85 || north > 85 || west < -180 || east > 180 ||
+      south >= north || west >= east || north - south > 0.35 || east - west > 0.35) {
+    return json({ error: "Zoom in to explore clothing shops in a smaller area." }, 400);
+  }
+  const rounded = [south, west, north, east].map(n => n.toFixed(3));
+  const cacheUrl = new URL(url.origin + "/api/maps/nearby-cache?bbox=" + rounded.join(","));
+  const cacheKey = new Request(cacheUrl.toString(), { method: "GET" });
+  const cache = caches.default;
+  const cached = await cache.match(cacheKey);
+  if (cached) return new Response(cached.body, cached);
+
+  const bbox = rounded.join(",");
+  const query = '[out:json][timeout:20];(nwr["shop"~"^(clothes|fashion|boutique)$"](' + bbox + '););out center tags;';
+  const endpoints = ["https://overpass.private.coffee/api/interpreter"];
+  let upstream;
+  for (const endpoint of endpoints) {
+    try {
+      upstream = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "content-type": "application/x-www-form-urlencoded;charset=UTF-8",
+          "user-agent": "DO-DesiOfficials-Maps/1.0 (+https://desiofficials.com/)",
+          "accept": "application/json"
+        },
+        body: "data=" + encodeURIComponent(query),
+        signal: AbortSignal.timeout(25000)
+      });
+      if (upstream.ok) break;
+    } catch (_) { upstream = null; }
+  }
+  if (!upstream || !upstream.ok) {
+    return json({ error: "Nearby public map listings are temporarily unavailable. DO seller pins are still shown." }, 502, {
+      "Cache-Control": "no-store"
+    });
+  }
+  let payload;
+  try { payload = await upstream.json(); } catch (_) {
+    return json({ error: "The public map source returned unreadable data." }, 502);
+  }
+  const places = (Array.isArray(payload.elements) ? payload.elements : []).map(item => {
+    const tags = item.tags || {};
+    const latitude = Number(item.lat ?? item.center?.lat);
+    const longitude = Number(item.lon ?? item.center?.lon);
+    const name = String(tags.name || tags.brand || tags.operator || "").trim();
+    if (!name || !Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+    const category = tags.shop === "boutique" ? "Boutique" :
+      tags.shop === "fashion" ? "Fashion store" : "Clothing store";
+    const address = [tags["addr:housenumber"], tags["addr:street"], tags["addr:suburb"], tags["addr:city"]]
+      .filter(Boolean).join(", ").slice(0, 240);
+    const website = String(tags.website || tags["contact:website"] || "").trim();
+    const phone = String(tags.phone || tags["contact:phone"] || "").trim();
+    const brand = String(tags.brand || "").trim();
+    return {
+      id: "osm-" + item.type + "-" + item.id,
+      name: name.slice(0, 120), brand: brand.slice(0, 100), category,
+      latitude, longitude, address,
+      city: String(tags["addr:city"] || "").slice(0, 80),
+      website: /^https?:\/\//i.test(website) ? website.slice(0, 300) : "",
+      phone: phone.slice(0, 50),
+      source: "OpenStreetMap"
+    };
+  }).filter(Boolean);
+  const response = json({ places, source: "OpenStreetMap", attribution: "© OpenStreetMap contributors" }, 200, {
+    "Cache-Control": "public, max-age=3600"
+  });
+  await cache.put(cacheKey, response.clone());
+  return response;
+}
+
 async function publicMapStores(env, url) {
   const categories = ["T-shirts", "Shirts", "Hoodies & sweatshirts", "Jackets", "Joggers & track pants", "Jeans & cargos", "Co-ord sets"];
   const marks = categories.map(() => "?").join(", ");
@@ -4110,6 +4186,12 @@ async function handleRequest(request, env) {
   const shopMatch = path.match(/^\/api\/shops\/([^/]+)$/);
   if (shopMatch && method === "GET") {
     try { return await publicShop(env, decodeURIComponent(shopMatch[1])); } catch (error) { return databaseError(error); }
+  }
+
+  if (path === "/api/maps/nearby" && method === "GET") {
+    try { return await publicNearbyClothingPlaces(env, url); } catch (error) {
+      return json({ error: "Nearby public map listings are temporarily unavailable." }, 502, { "Cache-Control": "no-store" });
+    }
   }
 
   if (path === "/api/maps/stores" && method === "GET") {
