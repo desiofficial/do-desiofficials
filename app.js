@@ -1054,13 +1054,13 @@
     const setStatus = message => { status.textContent = message; };
     if (!window.L) { setStatus("Map library unavailable. Refresh to try again."); return; }
     let map;
-    try { map = L.map(canvas, { scrollWheelZoom: true, zoomControl: true, preferCanvas: true }).setView([22.9734,78.6569],5); }
+    try { map = L.map(canvas, { scrollWheelZoom: true, zoomControl: true, preferCanvas: true }).setView([26.9124,75.7873],12); }
     catch (_) { setStatus("Map could not start. Please refresh."); return; }
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom:19, attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>'
     }).addTo(map);
     const pins=L.featureGroup().addTo(map);
-    let doStores=[], publicPlaces=[], userPoint=null, requestController=null, timer=null, disposed=false;
+    let doStores=[], publicPlaces=[], userPoint=null, requestController=null, timer=null, disposed=false, publicSearchDone=false;
     let resizeObserver=null, resizeTimer=null;
     const clean=()=>{ if(disposed)return; disposed=true; clearTimeout(timer); clearTimeout(resizeTimer); requestController?.abort(); resizeObserver?.disconnect(); window.removeEventListener("orientationchange",onResize); map.remove(); };
     const onResize=()=>{ if(!disposed)map.invalidateSize({pan:false}); };
@@ -1115,7 +1115,7 @@
         const data=await response.json();if(!response.ok)throw new Error(data.error||"Nearby shop data is unavailable.");
         if(disposed||controller.signal.aborted)return;
         publicPlaces=(Array.isArray(data.places)?data.places:[]).filter(p=>p&&p.id&&p.name&&Number.isFinite(Number(p.latitude))&&Number.isFinite(Number(p.longitude))).map(p=>({...p,latitude:Number(p.latitude),longitude:Number(p.longitude)}));
-        draw();setStatus(publicPlaces.length+" public clothing listing"+(publicPlaces.length===1?"":"s")+" found in this map area. DO stores are shown separately.");
+        publicSearchDone=true;draw();setStatus(publicPlaces.length+" public clothing listing"+(publicPlaces.length===1?"":"s")+" found in this map area. DO stores are shown separately.");
       }catch(error){if(!disposed&&error.name!=="AbortError"){setStatus(error.message||"Could not load nearby shops. Try again.");draw();}else if(!disposed&&timedOut){setStatus("Nearby shop search timed out. Tap Search this area to retry.");}}
       finally{clearTimeout(timeout);if(requestController===controller)requestController=null;}
     };
@@ -1136,7 +1136,8 @@
     if(typeof ResizeObserver!=="undefined"){resizeObserver=new ResizeObserver(onResize);resizeObserver.observe(canvas);}
     window.addEventListener("orientationchange",onResize,{passive:true});
     resizeTimer=setTimeout(onResize,150);
-    loadDO().then(()=>{if(!disposed){draw();setStatus("DO store pins loaded. Use your location or zoom into an area to find other clothing shops.");}}).catch(()=>setStatus("DO seller pins could not load. Nearby public map search is still available."));
+    loadDO().then(()=>{if(!disposed){draw();if(!publicSearchDone)setStatus("DO store pins loaded. Searching for nearby clothing shops…");}}).catch(()=>{if(!disposed)setStatus("DO seller pins could not load. Nearby public map search is still available.");});
+    scheduleSearch();
   }
   /* ---------- Router ---------- */
   function setActiveNav(path) { $$("#nav a").forEach(a => { const on = a.getAttribute("href")?.split("?")[0] === "#" + path; on ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"); }); }
