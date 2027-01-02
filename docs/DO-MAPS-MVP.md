@@ -1,58 +1,59 @@
-# DO Maps — first discovery release
+# DO Maps — nearby clothing discovery
 
 **Route:** `#/maps`  
-**API:** `GET /api/maps/stores`  
+**APIs:** `GET /api/maps/stores`, `GET /api/maps/nearby?bbox=south,west,north,east`  
 **Branch:** `do-improvements` only
 
-## What shoppers see
+## Shopper experience
 
-DO Maps is a shopper-facing discovery map for clothing stores that are actually participating in DO. The left-side menu includes **DO Maps**, the desktop navigation includes it, and the home-page **Find your DO!** directory links to the map.
+DO Maps is now a map-first clothing discovery screen. The map occupies the main area; the nearby results panel is secondary. Shoppers can pan and zoom, ask the map to search the visible area, or explicitly share device location to jump to their current area. Nearby results refresh when the map view changes.
 
-The first release is intentionally limited to these clothing categories: T-shirts, Shirts, Hoodies & sweatshirts, Jackets, Joggers & track pants, Jeans & cargos, and Co-ord sets. Accessories, footwear, auctions, draft listings, and unrelated map businesses are excluded.
+Two pin types are shown:
+- **Blue pins:** public clothing and fashion shop listings from OpenStreetMap, including `shop=clothes`, `shop=fashion`, and `shop=boutique`.
+- **Neon DO pins:** eligible DO seller stores whose owners explicitly published a public shop location.
 
-A shop appears only when all of these are true:
+Selecting a pin or result card opens the matching map popup. Public shop results may include their OSM name, category, brand, public address and website where those tags exist. Missing fields are not invented. Distance is straight-line distance from the shopper's explicitly shared device location, not road distance or travel time.
+
+## Public map data and operational limits
+
+The Worker queries the Private.coffee-hosted Overpass instance for the current map bounding box. The query is allowed only after the shopper zooms into a small area (maximum 0.35 degrees in each dimension); it does not download an entire city or country. Results are cached at the Worker edge for one hour using a rounded bounding-box cache key. Requests are sequential and each upstream request has a timeout.
+
+The selected Overpass instance currently documents commercial use and no fixed request limit, but it is an independently operated community service with no availability guarantee. It can be changed in the Worker without changing the shopper interface. If it is unavailable, DO pins remain usable and the page reports that nearby public listings could not be loaded. This free public data source is suitable for the current preview, not a promise of Google Maps-level completeness, freshness, or uptime.
+
+OpenStreetMap data is community contributed. It may omit shops, contain outdated entries, or have incomplete addresses and brand information. DO does not claim that third-party listings have been independently verified. Map tiles and public shop data carry visible OpenStreetMap attribution; users should not assume that every clothing store in an area is present.
+
+## DO seller eligibility and privacy
+
+A DO shop appears only when:
 - the seller is approved by DO;
 - the DO Seller plan is active;
-- at least one product is live and DO-approved in an allowed clothing category;
+- at least one DO-approved product is live in an allowed clothing category;
 - the seller explicitly publishes a public shop pin.
 
-## Public shop pin and privacy
+Migration `0013_public_shop_map_location.sql` adds optional latitude/longitude and an opt-in flag. In Seller Hub → Shop profile, the seller can capture the device location while physically at the public shop entrance and confirm that the pin is a public storefront—not a home or private pickup address.
 
-The existing seller record had city and pickup pincode, but no public storefront coordinates. DO Maps must not guess a shop entrance from a postal code or expose the private pickup address.
+The DO public endpoint returns only shop name, slug, city, published coordinates, live clothing product count, and clothing categories. It does not return seller phone, UPI, pincode, customer details, account IDs, or private pickup address. Shopper location is requested only after the shopper presses **Use my location**; it remains in page memory and is not submitted to DO.
 
-Migration `0013_public_shop_map_location.sql` adds optional latitude/longitude and an explicit opt-in flag. In Seller Hub → Shop profile, the seller can capture the device location while physically at the public shop entrance, review the coordinates, and explicitly confirm that the pin is a public shop location—not a home or private pickup address. Unchecking the opt-in removes the pin from the public map.
+## Technology and safeguards
 
-The public endpoint returns only shop name, slug, city, coordinates that the seller chose to publish, live clothing product count, and clothing categories. It does not return phone, UPI, pincode, customer details, seller account IDs, or private pickup address.
-
-Shopper location is requested only after the shopper presses **Use my location**. It is kept in page memory and used to calculate distances and filter stores by the selected radius; it is not submitted to DO or saved. If permission is denied, shoppers can still browse the public store pins.
-
-## Map technology
-
-- Leaflet 1.9.4 for touch-friendly pan/zoom and store markers.
-- OpenStreetMap standard tiles with visible attribution.
-- The map uses DO's active theme tokens and a restrained dark/neon treatment.
-- The map remains separate from order tracking, delivery-partner tracking, and live location sharing. Those are not part of this release.
+- Leaflet 1.9.4 provides touch-friendly pan, zoom and markers.
+- OpenStreetMap standard tiles display geographic context and required attribution.
+- Nearby place discovery is proxied through the DO Worker; the browser does not call the public Overpass endpoint directly.
+- Bounding boxes are validated and limited before upstream requests.
+- Edge cache uses a one-hour lifetime; requests have timeouts and are cancellable when the shopper moves the map or leaves the page.
+- Map controls and results are keyboard accessible; resize observers, pending requests and map instances are cleaned up on navigation.
+- The public DO directory remains paginated and preserves the approved-seller, active-plan, live-product, allowed-category and public-pin checks.
 
 ## Preview rollout
 
 The new D1 columns must be applied to the **Preview D1 database only** using the existing manual workflow **Apply Preview D1 migrations** on branch `do-improvements`, with its exact confirmation phrase. This does not authorize or apply the migration to production D1.
 
-Existing sellers will not automatically appear on the map. Each seller must deliberately add and publish a public shop pin. This is intentional: the current database has no trustworthy public storefront coordinates.
+Existing DO sellers will not automatically appear until they deliberately publish a public shop pin. No location is guessed from a city or pickup pincode. No customer or courier tracking is included.
 
-## Reliability and interaction safeguards
+## Known limitations
 
-- The public directory is returned in stable 200-shop pages and the browser loads every page; it does not silently stop at the first 200 stores. The complete load has a 60-second timeout and a visible retry action; malformed coordinates and duplicate shop slugs are ignored before rendering.
-- Store cards can be activated by touch, mouse, Enter, or Space. The direct store link remains a separate navigation action.
-- The map instance, pending directory request, resize observer, and orientation listener are cleaned up when the shopper navigates away.
-- If map tiles fail, the directory remains available and the page reports that map imagery is unavailable.
-- The radius selector applies to a shopper's explicitly selected device location. City search matches the city values published by DO sellers; it does not silently geocode or infer a shopper location.
-- Regression guards in `scripts/check-project.mjs` cover route wiring, explicit location consent, request timeout/retry, resource cleanup, seller eligibility, public-coordinate validation, and the public response's privacy boundary.
-
-## Known first-release boundaries
-
-- No store will be placed using only its city or pickup pincode.
-- The map does not show non-DO shops or general clothing businesses.
-- It does not expose customer or courier locations.
-- Distance is straight-line distance from the shopper's current device location, not road distance or a travel-time estimate.
-- A seller-provided public pin is not represented as independently verified by DO.
-- The map does not promise that a store is open at this moment; store hours are not yet part of the seller data model.
+- Public map coverage is not exhaustive and listing accuracy depends on community-maintained OSM data.
+- Public map listings may lack addresses, websites or brand fields.
+- Nearby public discovery is currently enabled after zooming into a small map area; wide-area/country-scale searches are deliberately blocked.
+- The free upstream service has no SLA; a production-scale service with guaranteed availability would require a maintained data feed or contracted provider.
+- Store opening hours and open-now status are not yet available, so DO Maps does not claim a shop is currently open.
